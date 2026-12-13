@@ -24,6 +24,7 @@
 #include <QJsonObject>
 #include <QJsonDocument>
 #include <QStandardPaths>
+#include "appdirs.h"
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QJsonArray>
@@ -48,6 +49,7 @@
 
 #include "about.h"
 #include "loggedinwidget.h"
+#include "safeactions.h"
 #include "account.h"
 #include "esdbmodel.h"
 #include "resetdevice.h"
@@ -76,6 +78,7 @@ extern "C" {
 };
 
 #include "changemasterpassword.h"
+#include "hardwarekeydialog.h"
 #include "esdbgenericmodule.h"
 #include "esdbbookmarkmodule.h"
 #include "esdbaccountmodule.h"
@@ -122,6 +125,7 @@ MainWindow::MainWindow(QWidget *parent) :
 	m_wipeDeviceAction(nullptr),
 	m_eraseDeviceAction(nullptr),
 	m_changePasswordAction(nullptr),
+	m_hardwareKeyAction(nullptr),
 	m_signetdevCmdToken(-1),
 	m_startedExport(false),
 	m_deviceType(SIGNETDEV_DEVICE_NONE),
@@ -153,6 +157,9 @@ MainWindow::MainWindow(QWidget *parent) :
 		this, SLOT(connectionError()));
 
 	QObject::connect(&m_resetTimer, SIGNAL(timeout()), this, SLOT(resetTimer()));
+	m_autoLockTimer.setSingleShot(true);
+	QObject::connect(&m_autoLockTimer, SIGNAL(timeout()), this, SLOT(autoLockTimeout()));
+	qApp->installEventFilter(this);
 
 	QObject::connect(&m_connectingTimer, SIGNAL(timeout()), this, SLOT(connectingTimer()));
 	QMenuBar *bar = new QMenuBar();
@@ -230,6 +237,10 @@ MainWindow::MainWindow(QWidget *parent) :
 	QObject::connect(m_changePasswordAction, SIGNAL(triggered(bool)),
 			 this, SLOT(changePasswordUi()));
 
+	m_hardwareKeyAction = m_deviceMenu->addAction("YubiKey...");
+	QObject::connect(m_hardwareKeyAction, SIGNAL(triggered(bool)),
+			 this, SLOT(hardwareKeyUi()));
+
 	m_eraseDeviceAction = m_deviceMenu->addAction("Reset");
 	QObject::connect(m_eraseDeviceAction, SIGNAL(triggered(bool)),
 			 this, SLOT(eraseDeviceUi()));
@@ -248,6 +259,7 @@ MainWindow::MainWindow(QWidget *parent) :
 	m_eraseDeviceAction->setVisible(false);
 	m_wipeDeviceAction->setVisible(false);
 	m_changePasswordAction->setVisible(false);
+	m_hardwareKeyAction->setVisible(false);
 	m_backupAction->setVisible(false);
 	m_restoreAction->setVisible(false);
 	m_passwordSlots->setVisible(false);
@@ -580,7 +592,9 @@ void MainWindow::signetdevReadAllUIdsResp(signetdevCmdRespInfo info, int id, QBy
 		esdbTypeModule *typeModule = nullptr;
 		QString typeName;
 
-		switch (tmp.type) {
+		// A damaged entry (too short to hold its own header) is skipped.
+		// decodeEntry() below also returns nullptr for damaged entries.
+		switch (blk->readError ? -1 : tmp.type) {
 		case ESDB_TYPE_ACCOUNT:
 			typeModule = m_accountTypeModule;
 			break;
@@ -616,8 +630,13 @@ void MainWindow::signetdevReadAllUIdsResp(signetdevCmdRespInfo info, int id, QBy
 					int index = exportType.m_exportFieldMap[field.name];
 					csvEntry[index] = field.value;
 				}
+				// This copy is only needed for the export, so wipe and free it.
+				entry->clearSecrets();
+				delete entry;
 			}
 		}
+		blk->data.fill(0);
+		delete blk;
 	}
 	if (!info.messages_remaining) {
 		QMap<QString, exportType>::iterator exportType;
@@ -654,10 +673,21 @@ void MainWindow::signetdevReadAllUIdsResp(signetdevCmdRespInfo info, int id, QBy
 			QByteArray outUTF8 = outStr.toUtf8();
 			zipWriteInFileInZip(m_backupZipFile, outUTF8.data() , outUTF8.size());
 			zipCloseFileInZip(m_backupZipFile);
+			outUTF8.fill(0);
+			outStr.fill(QChar(0));
 
 		}
 		zipClose(m_backupZipFile, NULL);
 		m_backupZipFile = nullptr;
+		// Wipe the exported passwords from memory now the file is written.
+		for (auto x = m_exportData.begin(); x != m_exportData.end(); x++) {
+			for (QVector<QString> &row : x.value().m_data) {
+				for (QString &value : row) {
+					value.fill(QChar(0));
+				}
+			}
+		}
+		m_exportData.clear();
 		QMessageBox *box = new QMessageBox(QMessageBox::Information,
 						   "Export database to CSV",
 						   "Export successful",
@@ -781,6 +811,7 @@ void MainWindow::messageReceived(QString message)
 
 void MainWindow::quit()
 {
+	SafeActions::clearClipboard();
 	m_quitting = true;
 	emit close();
 }
@@ -791,6 +822,14 @@ void MainWindow::changePasswordUi()
 	connect(cmp, SIGNAL(abort()), this, SLOT(abort()));
 	connect(cmp, SIGNAL(finished(int)), cmp, SLOT(deleteLater()));
 	cmp->show();
+}
+
+void MainWindow::hardwareKeyUi()
+{
+	HardwareKeyDialog *d = new HardwareKeyDialog(this);
+	connect(d, SIGNAL(abort()), this, SLOT(abort()));
+	connect(d, SIGNAL(finished(int)), d, SLOT(deleteLater()));
+	d->show();
 }
 
 void MainWindow::closeEvent(QCloseEvent *event)
@@ -832,6 +871,47 @@ MainWindow::~MainWindow()
 	delete m_genericTypeModule;
 	delete m_accountTypeModule;
 	delete m_bookmarkTypeModule;
+}
+
+void MainWindow::restartAutoLockTimer()
+{
+	int minutes = m_settings.autoLockMinutes;
+	if (m_deviceState == SignetApplication::STATE_LOGGED_IN && minutes > 0) {
+		m_autoLockTimer.start(minutes * 60 * 1000);
+	} else {
+		m_autoLockTimer.stop();
+	}
+}
+
+bool MainWindow::eventFilter(QObject *watched, QEvent *event)
+{
+	// Any keyboard or mouse use in the app counts as activity.
+	switch (event->type()) {
+	case QEvent::KeyPress:
+	case QEvent::MouseButtonPress:
+	case QEvent::MouseMove:
+	case QEvent::Wheel:
+		if (m_autoLockTimer.isActive()) {
+			restartAutoLockTimer();
+		}
+		break;
+	default:
+		break;
+	}
+	return QMainWindow::eventFilter(watched, event);
+}
+
+void MainWindow::autoLockTimeout()
+{
+	if (m_deviceState != SignetApplication::STATE_LOGGED_IN) {
+		return;
+	}
+	// Don't interrupt something waiting for a button press on the device.
+	if (m_buttonWaitWidget || m_signetdevCmdToken != -1) {
+		m_autoLockTimer.start(60 * 1000);
+		return;
+	}
+	logoutUi();
 }
 
 void MainWindow::logoutUi()
@@ -883,8 +963,7 @@ extern "C" {
 
 void MainWindow::saveSettings()
 {
-	QString configFileName = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) +
-				 "/signet/config.json";
+	QString configFileName = AppDirs::configDir() + "/config.json";
 	QFile configFile(configFileName);
 	if (!configFile.open(QFile::WriteOnly)) {
 		auto box = SignetApplication::get()->messageBoxError(QMessageBox::Warning, "Couldn't write settings",
@@ -895,6 +974,8 @@ void MainWindow::saveSettings()
 	}
 	QJsonDocument doc;
 	QJsonObject obj;
+	// Marks a config.json next to the program as Signet's own (see appdirs.h)
+	obj.insert("portable", QJsonValue(AppDirs::isPortable()));
 	obj.insert("localBackups", QJsonValue(m_settings.localBackups));
 	obj.insert("localBackupPath", QJsonValue(m_settings.localBackupPath));
 	obj.insert("localBackupInterval", QJsonValue(m_settings.localBackupInterval));
@@ -904,6 +985,7 @@ void MainWindow::saveSettings()
 	obj.insert("removableBackupInterval", QJsonValue(m_settings.removableBackupInterval));
 	obj.insert("lastRemoveableBackup", QJsonValue(m_settings.lastRemoveableBackup.toString()));
 	obj.insert("activeKeyboardLayout", QJsonValue(m_settings.activeKeyboardLayout));
+	obj.insert("autoLockMinutes", QJsonValue(m_settings.autoLockMinutes));
 #ifndef Q_OS_MACOS
 	obj.insert("minimizeToTray", QJsonValue(m_settings.minimizeToTray));
 #endif
@@ -1096,14 +1178,8 @@ void MainWindow::backupDatabasePromptDialogFinished(int rc)
 
 void MainWindow::loadSettings()
 {
-	QString genericConfigPath = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
-	QString appConfigPath = genericConfigPath + "/signet";
-
-	QDir configDir(genericConfigPath);
-	QDir appConfigDir(appConfigPath);
-	if (!appConfigDir.exists()) {
-		configDir.mkdir("signet");
-	}
+	QString appConfigPath = AppDirs::configDir();
+	QDir().mkpath(appConfigPath);
 
 	QString configFileName = appConfigPath + "/config.json";
 
@@ -1170,6 +1246,13 @@ void MainWindow::loadSettings()
 		m_settings.lastRemoveableBackup = QDateTime();
 	}
 
+	QJsonValue autoLockMinutes = obj.value("autoLockMinutes");
+	if (autoLockMinutes.isDouble()) {
+		m_settings.autoLockMinutes = qBound(0, autoLockMinutes.toInt(), 240);
+	} else {
+		m_settings.autoLockMinutes = 10;
+	}
+
 #ifdef Q_OS_MACOS
 	m_settings.minimizeToTray = false;
 #else
@@ -1219,7 +1302,8 @@ void MainWindow::loadSettings()
 				QString keyS = entry.first().toString();
 				if (keyS.size() != 1)
 					continue;
-				signetdev_key key;
+				// Start from all zeros so fields not set below aren't random.
+				signetdev_key key = {};
 				key.key = keyS.at(0).unicode();
 
 				int codes[4];
@@ -1373,6 +1457,7 @@ void MainWindow::enterDeviceState(int state)
 	}
 
 	m_deviceState = static_cast<enum SignetApplication::device_state>(state);
+	restartAutoLockTimer();
 
 	switch (m_deviceState) {
 	case SignetApplication::STATE_DISCONNECTING: {
@@ -1565,6 +1650,8 @@ void MainWindow::enterDeviceState(int state)
 		}
 
 		m_changePasswordAction->setVisible(false);
+
+		m_hardwareKeyAction->setVisible(false);
 		m_passwordSlots->setVisible(false);
 
 		m_uninitPrompt = new QWidget();
@@ -1585,6 +1672,7 @@ void MainWindow::enterDeviceState(int state)
 	}
 	break;
 	case SignetApplication::STATE_LOGGED_OUT: {
+		SafeActions::clearClipboard();
 		m_loggedIn = false;
 		m_deviceMenu->setDisabled(false);
 		m_fileMenu->setDisabled(false);
@@ -1600,6 +1688,7 @@ void MainWindow::enterDeviceState(int state)
 		}
 		m_wipeDeviceAction->setVisible(true);
 		m_changePasswordAction->setVisible(true);
+		m_hardwareKeyAction->setVisible(true);
 		m_eraseDeviceAction->setVisible(true);
 		m_eraseDeviceAction->setText("Reinitialize");
 		m_passwordSlots->setVisible(false);
@@ -1629,6 +1718,7 @@ void MainWindow::enterDeviceState(int state)
 			m_backupAction->setVisible(true);
 		}
 		m_changePasswordAction->setVisible(true);
+		m_hardwareKeyAction->setVisible(true);
 		SignetApplication *app = SignetApplication::get();
 		int major;
 		int minor;
@@ -1673,6 +1763,7 @@ void MainWindow::settingDialogFinished(int rc)
 {
 	if (!rc) {
 		saveSettings();
+		restartAutoLockTimer();
 	}
 }
 
@@ -1818,6 +1909,16 @@ void MainWindow::backupDeviceUi()
 
 void MainWindow::exportCSVUi()
 {
+	QMessageBox warning(QMessageBox::Warning, "Export to CSV archive",
+		"The export file will contain all your passwords in plain, unencrypted text. "
+		"Anyone who can open the file can read them.\n\n"
+		"Save it somewhere private (not a folder synced to OneDrive, iCloud or similar) "
+		"and delete it as soon as you no longer need it.",
+		QMessageBox::Ok | QMessageBox::Cancel, this);
+	warning.setDefaultButton(QMessageBox::Cancel);
+	if (warning.exec() != QMessageBox::Ok) {
+		return;
+	}
 	QFileDialog *fd = new QFileDialog(this, "Export device to CSV archive");
 	QStringList filters;
 	filters.append("*.zip");
@@ -1840,7 +1941,15 @@ void MainWindow::exportCSVUi()
 	fd->deleteLater();
 	if (sl.empty())
 		return;
-	m_backupZipFile = zipOpen(sl.first().toLatin1().data(), APPEND_STATUS_CREATE);
+	{
+		// Create the file first so only this user can read it.
+		QFile exportFile(sl.first());
+		if (exportFile.open(QFile::WriteOnly | QFile::Truncate)) {
+			exportFile.setPermissions(QFile::ReadOwner | QFile::WriteOwner);
+			exportFile.close();
+		}
+	}
+	m_backupZipFile = zipOpen(QFile::encodeName(sl.first()).constData(), APPEND_STATUS_CREATE);
 	if (!m_backupZipFile) {
 		SignetApplication::messageBoxError(QMessageBox::Warning, "Export to CSV archive", "Failed to create CSV archive", this);
 		return;
@@ -1947,14 +2056,16 @@ void MainWindow::restoreDeviceUi()
 		return;
 	}
 	m_restoreFile = new QFile(sl.first());
-	bool result = m_restoreFile->open(QFile::ReadWrite);
+	bool result = m_restoreFile->open(QFile::ReadOnly);
 	if (!result) {
 		delete m_restoreFile;
+		m_restoreFile = nullptr;
 		SignetApplication::messageBoxError(QMessageBox::Warning, "Restore device from file", "Failed to open backup file", this);
 		return;
 	}
 	if (m_restoreFile->size() != ::signetdev_device_block_size() * (::signetdev_device_num_data_blocks() + ::signetdev_device_num_root_blocks())) {
 		delete m_restoreFile;
+		m_restoreFile = nullptr;
 		SignetApplication::messageBoxError(QMessageBox::Warning, "Restore device from file", "Backup file has wrong size", this);
 		return;
 	}

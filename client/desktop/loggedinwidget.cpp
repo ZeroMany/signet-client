@@ -98,6 +98,7 @@ LoggedInWidget::LoggedInWidget(QProgressBar *loading_progress, MainWindow *mw, Q
 	m_newAcctButton(nullptr),
 	m_populating(true),
 	m_populatingCantRead(0),
+	m_populatingDamaged(0),
 	m_searchListbox(nullptr),
 	m_loadingProgress(loading_progress),
 	m_filterEdit(nullptr),
@@ -108,6 +109,9 @@ LoggedInWidget::LoggedInWidget(QProgressBar *loading_progress, MainWindow *mw, Q
 	m_buttonWaitWidget(nullptr)
 {
 	m_genericIcon = QIcon(":images/generic-entry.png");
+
+	m_clearSecretsTimer.setSingleShot(true);
+	connect(&m_clearSecretsTimer, SIGNAL(timeout()), this, SLOT(clearSecrets()));
 
 	m_activeTypeIndex = 0;
 
@@ -235,6 +239,8 @@ LoggedInWidget::LoggedInWidget(QProgressBar *loading_progress, MainWindow *mw, Q
 	m_filterLabel->setEnabled(false);
 	m_populating = true;
 	m_populatingCantRead = 0;
+	m_populatingDamaged = 0;
+	m_unreadableIds.clear();
 	m_loadingProgress->setMinimum(0);
 	m_loadingProgress->setMaximum(1);
 
@@ -303,7 +309,16 @@ void LoggedInWidget::signetdevReadAllUIdsResp(signetdevCmdRespInfo info, int uid
 							   " You must upgrade your client to access all of your data",
 							   this);
 		}
+		if (m_populatingDamaged) {
+			SignetApplication::messageBoxError(QMessageBox::Warning,
+							   "Unlocking",
+							   QString::number(m_populatingDamaged) +
+							   " entries could not be read because their data on the device appears to be damaged."
+							   " They have been left untouched on the device",
+							   this);
+		}
 		m_populatingCantRead = 0;
+		m_populatingDamaged = 0;
 		m_populating = false;
 		for (auto entry : m_entries) {
 			int index = entryToIndex(entry);
@@ -358,8 +373,38 @@ void LoggedInWidget::currentTypeIndexChanged(int idx)
 	}
 }
 
+// How long an opened password stays in memory after it was read from the
+// device. Every action that needs it (copy, type, open) reads it again from
+// the device, so clearing it doesn't change what the user sees.
+static const int clearSecretsSeconds = 60;
+
+void LoggedInWidget::secretsInMemory()
+{
+	m_clearSecretsTimer.start(clearSecretsSeconds * 1000);
+}
+
+void LoggedInWidget::clearSecrets()
+{
+	// Wait if something may still be using an opened entry: a device task
+	// in progress, a button prompt, or a question box on screen.
+	if (m_idTask != ID_TASK_NONE || m_buttonWaitWidget || QApplication::activeModalWidget()) {
+		m_clearSecretsTimer.start(10 * 1000);
+		return;
+	}
+	for (esdbEntry *entry : m_entries) {
+		if (entry) {
+			entry->clearSecrets();
+		}
+	}
+}
+
 LoggedInWidget::~LoggedInWidget()
 {
+	for (esdbEntry *entry : m_entries) {
+		if (entry) {
+			entry->clearSecrets();
+		}
+	}
 	if (m_accounts)
 		delete m_accounts;
 }
@@ -491,6 +536,7 @@ esdbTypeModule *LoggedInWidget::esdbEntryToModule(esdbEntry *entry)
 
 void LoggedInWidget::entryChanged(int id)
 {
+	secretsInMemory();
 	esdbEntry *entry = m_entries[id];
 	if (entry) {
 		entryIconCheck(entry);
@@ -797,9 +843,25 @@ void LoggedInWidget::getEntryDone(int id, int code, block *blk, bool task)
 	if (blk && code == OKAY) {
 		esdbEntry_1 tmp(id);
 		tmp.fromBlock(blk);
-		esdbTypeModule *module = getTypeModule(static_cast<enum esdbTypes>(tmp.type));
+		esdbTypeModule *module = nullptr;
+		bool damaged = blk->readError;
+		if (!damaged) {
+			module = getTypeModule(static_cast<enum esdbTypes>(tmp.type));
+		}
 		if (module) {
-			entry = module->decodeEntry(id, tmp.revision, entry, blk);
+			esdbEntry *prev = entry;
+			if (prev) {
+				// Check the data decodes cleanly before decoding it into the
+				// existing entry, so a damaged entry can't half-overwrite it.
+				esdbEntry *probe = module->decodeEntry(id, tmp.revision, nullptr, blk);
+				bool decodable = (probe != nullptr);
+				damaged = blk->readError;
+				delete probe;
+				entry = decodable ? module->decodeEntry(id, tmp.revision, prev, blk) : nullptr;
+			} else {
+				entry = module->decodeEntry(id, tmp.revision, nullptr, blk);
+				damaged = blk->readError;
+			}
 			if (entry) {
 				if (bar) {
 					bar->idTaskComplete(false, id, entry, idTask, m_taskIntent);
@@ -810,11 +872,29 @@ void LoggedInWidget::getEntryDone(int id, int code, block *blk, bool task)
 					}
 				}
 			} else if (m_populating) {
-				m_populatingCantRead++;
+				if (damaged) {
+					m_populatingDamaged++;
+				} else {
+					m_populatingCantRead++;
+				}
+			}
+		} else if (damaged && m_populating) {
+			m_populatingDamaged++;
+		}
+		if (!entry) {
+			if (bar) {
+				// Let the action bar finish its task instead of waiting forever.
+				bar->idTaskComplete(true, id, nullptr, idTask, m_taskIntent);
+			}
+			if (!exists) {
+				m_unreadableIds.insert(id);
 			}
 		}
 	}
 
+	if (entry && !m_populating) {
+		secretsInMemory();
+	}
 	if (entry) {
 		if (!exists) {
 			entryIconCheck(entry);
@@ -940,6 +1020,11 @@ int LoggedInWidget::getUnusedId(const QSet<int> &reserved)
 	for (auto r : reserved) {
 		entriesValid[r] = 1;
 	}
+	for (auto r : m_unreadableIds) {
+		if (r >= MIN_UID && r <= MAX_UID) {
+			entriesValid[r] = 1;
+		}
+	}
 	for (auto entry : m_entries) {
 		entriesValid[entry->id] = 1;
 	}
@@ -1020,6 +1105,7 @@ void LoggedInWidget::addGenericType(genericTypeDesc *genericTypeDesc)
 void LoggedInWidget::entryCreated(QString typeName, esdbEntry *entry)
 {
 	if (entry) {
+		secretsInMemory();
 		m_searchListbox->setFilterText(QString());
 		entryIconCheck(entry);
 		m_entries[entry->id] = entry;

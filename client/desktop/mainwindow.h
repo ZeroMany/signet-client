@@ -74,8 +74,11 @@ class MainWindow : public QMainWindow
 	LoggedInWidget *m_loggedInWidget;
 
 public:
+	// Writes the settings to config.json (see appdirs.h for where).
+	void saveSettings();
 	explicit MainWindow(QWidget *parent = 0);
 	void closeEvent(QCloseEvent *event);
+	bool eventFilter(QObject *watched, QEvent *event);
 	~MainWindow();
 
 	static QString csvQuote(const QString &s);
@@ -102,6 +105,9 @@ private:
 	ButtonWaitWidget *m_buttonWaitWidget;
 	bool m_loggedIn;
 	QTimer m_connectingTimer;
+	// Logs out after a while without keyboard or mouse use in the app
+	QTimer m_autoLockTimer;
+	void restartAutoLockTimer();
 	bool m_wasConnected;
 	bool m_autoBackupCheckPerformed;
 
@@ -142,6 +148,7 @@ private:
 	QAction *m_wipeDeviceAction;
 	QAction *m_eraseDeviceAction;
 	QAction *m_changePasswordAction;
+	QAction *m_hardwareKeyAction;
 	QMessageBox *m_wipeDeviceDialog;
 	enum signetdev_device_type m_deviceType;
 	int m_signetdevCmdToken;
@@ -159,7 +166,6 @@ private:
 #endif
 
 	void loadSettings();
-	void saveSettings();
 	void autoBackupCheck();
 	void showEvent(QShowEvent *event);
 	void backupDevice(QString fileName);
@@ -176,6 +182,7 @@ public:
 	void endButtonWait();
 	ButtonWaitWidget *beginButtonWait(QString action, bool longPress);
 private slots:
+	void autoLockTimeout();
 	void settingDialogFinished(int rc);
 	void restoreError();
 	void backupError();
@@ -210,6 +217,7 @@ public slots:
 	void enterDeviceState(int);
 	void logoutUi();
 	void changePasswordUi();
+	void hardwareKeyUi();
 	void eraseDeviceUi();
 	void backupDeviceUi();
 	void restoreDeviceUi();

@@ -215,6 +215,7 @@ HEADERS +=  esdb-gui/esdbmodel.h \
 #
 
 SOURCES += signetapplication.cpp \
+        hwkey/loginkey.cpp \
         keygeneratorthread.cpp
 
 HEADERS  += signetapplication.h \
@@ -304,6 +305,8 @@ SOURCES += desktop/main.cpp \
         desktop/resetdevice.cpp \
         desktop/loggedinwidget.cpp \
         desktop/entryiconprovider.cpp \
+        desktop/appdirs.cpp \
+        desktop/safeactions.cpp \
         desktop/aspectratiopixmaplabel.cpp \
         desktop/changemasterpassword.cpp \
         desktop/searchlistbox.cpp \
@@ -311,6 +314,8 @@ SOURCES += desktop/main.cpp \
         desktop/buttonwaitwidget.cpp \
         desktop/searchfilteredit.cpp \
         desktop/loginwindow.cpp \
+        desktop/touchprompt.cpp \
+        desktop/hardwarekeydialog.cpp \
 	desktop/cleartextpasswordeditor.cpp \
 	desktop/cleartextpasswordselector.cpp \
 	desktop/datatypelistmodel.cpp
@@ -325,6 +330,8 @@ HEADERS +=  desktop/mainwindow.h \
         desktop/resetdevice.h \
         desktop/loggedinwidget.h \
         desktop/entryiconprovider.h \
+        desktop/appdirs.h \
+        desktop/safeactions.h \
         desktop/aspectratiopixmaplabel.h \
         desktop/changemasterpassword.h \
         desktop/searchlistbox.h \
@@ -332,6 +339,8 @@ HEADERS +=  desktop/mainwindow.h \
         desktop/buttonwaitwidget.h \
         desktop/searchfilteredit.h \
         desktop/loginwindow.h \
+        desktop/touchprompt.h \
+        desktop/hardwarekeydialog.h \
 	desktop/cleartextpasswordeditor.h \
 	desktop/cleartextpasswordselector.h \
 	desktop/datatypelistmodel.h
@@ -461,6 +470,8 @@ HEADERS += ../keepassx/src/core/AutoTypeAssociations.h \
 win32 {
 RC_FILE = signet.rc
 }
+
+include(hwkey/hwkey.pri)
 
 }
 
