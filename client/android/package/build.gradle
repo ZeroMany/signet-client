@@ -1,5 +1,8 @@
 // Based on Qt 5.15's Android build template. Qt's build tool
 // (androiddeployqt) fills in the values in gradle.properties.
+// Uses the Android Gradle plugin 7.4 (with Gradle 7.6, see
+// gradle/wrapper) instead of Qt 5.15's old 3.6, so the app can target a
+// current Android version.
 buildscript {
     repositories {
         google()
@@ -7,7 +10,7 @@ buildscript {
     }
 
     dependencies {
-        classpath 'com.android.tools.build:gradle:3.6.0'
+        classpath 'com.android.tools.build:gradle:7.4.2'
     }
 }
 
@@ -23,6 +26,7 @@ dependencies {
 }
 
 android {
+    namespace 'com.nthdimtech.SignetClient'
     compileSdkVersion androidCompileSdkVersion.toInteger()
 
     buildToolsVersion androidBuildToolsVersion
@@ -74,6 +78,14 @@ android {
     // Do not compress Qt binary resources file
     aaptOptions {
         noCompress 'rcc'
+    }
+
+    // Qt 5 loads its libraries from files on disk, so keep them unpacked
+    // at install time (same as android:extractNativeLibs="true").
+    packagingOptions {
+        jniLibs {
+            useLegacyPackaging true
+        }
     }
 
     defaultConfig {

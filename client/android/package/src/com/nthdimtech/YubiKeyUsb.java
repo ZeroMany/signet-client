@@ -71,7 +71,7 @@ public class YubiKeyUsb {
 				answered.countDown();
 			}
 		};
-		context.registerReceiver(receiver, new IntentFilter(ACTION_PERMISSION));
+		SignetActivity.registerUsbReceiver(context, receiver, new IntentFilter(ACTION_PERMISSION));
 		try {
 			Intent intent = new Intent(ACTION_PERMISSION);
 			intent.setPackage(context.getPackageName());

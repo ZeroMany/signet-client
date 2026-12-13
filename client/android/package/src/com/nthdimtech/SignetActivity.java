@@ -93,6 +93,17 @@ public class SignetActivity extends QtActivity {
 		}
 	};
 
+	// Android 13+ wants to know whether other apps may send to a receiver.
+	// Ours only gets Android's own USB messages and our own permission
+	// answers, so it is closed to other apps.
+	static void registerUsbReceiver(Context context, BroadcastReceiver receiver, IntentFilter filter) {
+		if (Build.VERSION.SDK_INT >= 33) {
+			context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
+		} else {
+			context.registerReceiver(receiver, filter);
+		}
+	}
+
 	@Override
 	public void onCreate(Bundle savedInstanceState) {
 		super.onCreate(savedInstanceState);
@@ -106,7 +117,7 @@ public class SignetActivity extends QtActivity {
 		filter.addAction(ACTION_USB_PERMISSION);
 		filter.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);
 		filter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
-		registerReceiver(mUsbReceiver, filter);
+		registerUsbReceiver(this, mUsbReceiver, filter);
 		checkForDevices();
 	}
 

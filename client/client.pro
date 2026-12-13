@@ -524,9 +524,12 @@ DEFINES += IOAPI_NO_64
 # 64-bit ARM, which covers phones from roughly 2017 on.
 ANDROID_ABIS = arm64-v8a
 ANDROID_MIN_SDK_VERSION = 23
-ANDROID_TARGET_SDK_VERSION = 30
+# Android 14. Newer targets (35+) make the app draw under the status and
+# navigation bars, which Qt 5 can't handle; 34 is still recent enough that
+# Android doesn't warn about an old app on phones up to Android 16.
+ANDROID_TARGET_SDK_VERSION = 34
 ANDROID_VERSION_NAME = 0.9.17.1
-ANDROID_VERSION_CODE = 3
+ANDROID_VERSION_CODE = 4
 
 ANDROID_PACKAGE_SOURCE_DIR = $$PWD/android/package
 
