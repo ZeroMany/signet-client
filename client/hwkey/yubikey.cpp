@@ -6,7 +6,10 @@
 #include <QElapsedTimer>
 #include <cstring>
 
-#if defined(_WIN32)
+// Android has no PC/SC; it reaches the key over NFC (yubikey_android.cpp).
+#if defined(Q_OS_ANDROID)
+// nothing
+#elif defined(_WIN32)
 #include <windows.h>
 #include <winscard.h>
 #define HWKEY_LIST_READERS SCardListReadersA
@@ -32,6 +35,8 @@ namespace {
 QAtomicPointer<ChallengeResponder> g_testResponder;
 QAtomicInt g_minimumTouchMs(250);
 QAtomicInt g_retryPauseMs(1200);
+
+#ifndef Q_OS_ANDROID
 
 // The YubiKey "OTP" application, which holds the two challenge-response
 // slots. Selecting it by this ID also tells us the card is a YubiKey.
@@ -125,6 +130,7 @@ struct Session {
 		}
 	}
 };
+#endif // !Q_OS_ANDROID
 
 } // namespace
 
@@ -160,6 +166,7 @@ void setRetryPauseMsForTesting(int ms)
 	g_retryPauseMs.storeRelease(ms);
 }
 
+#ifndef Q_OS_ANDROID
 namespace {
 
 // The key's serial number, or 0 if it doesn't show it.
@@ -323,6 +330,7 @@ Status PcscYubiKey::challengeResponse(int slot, const QByteArray &challenge, QBy
 	wipe(reply);
 	return result;
 }
+#endif // !Q_OS_ANDROID
 
 QString statusMessage(Status status, int slot)
 {
@@ -340,17 +348,45 @@ QString statusMessage(Status status, int slot)
 #else
 		return "The computer's smart-card service isn't available, so the app can't talk to your YubiKey.";
 #endif
-	case STATUS_NO_KEY:
-		return "No YubiKey found. Plug it in and try again. (Its smart-card interface, CCID, must be "
-		       "switched on. It is by default.)";
 	case STATUS_MULTIPLE_KEYS:
 		return "More than one YubiKey is plugged in. Leave only the one you want to use, and try again.";
 	case STATUS_SLOT_NOT_CONFIGURED:
 		return QString("Your YubiKey's %1 isn't set up for challenge-response. Set it up in YubiKey "
 			       "Manager (Applications, OTP, Challenge-response) with 'Require touch' ticked.").arg(slotText);
+#ifdef Q_OS_ANDROID
+	case STATUS_NO_KEY:
+	case STATUS_TOUCH_TIMEOUT:
+		return "No YubiKey was held to the phone in time. Try again: hold the YubiKey flat against the "
+		       "back of the phone, near the NFC reader (often near the camera), until the message closes.";
+	case STATUS_NO_NFC:
+		return "This phone has no NFC, so it can't reach a YubiKey without a cable. Connect the Signet "
+		       "and the YubiKey through a USB hub, or unlock with your recovery secret.";
+	case STATUS_NFC_OFF:
+		return "NFC is switched off on this phone. Switch it on in the phone's Settings (search for NFC), "
+		       "then try again.";
+	case STATUS_NOT_A_YUBIKEY:
+		return "Something was held to the phone, but it didn't answer like a YubiKey. Use a YubiKey 5 NFC "
+		       "(or NEO). If it is one, check in YubiKey Manager that OTP is switched on for NFC "
+		       "(Interfaces, NFC).";
+	case STATUS_SAME_KEY:
+		return "That is the same YubiKey. Take it away and use your backup YubiKey instead.";
+	case STATUS_ACCESS_DENIED:
+		return "Android didn't let the app use the USB YubiKey. Unplug it, plug it back in, and allow "
+		       "Signet to use it when asked. Or unplug it and hold it to the phone (NFC) instead.";
+#else
+	case STATUS_NO_KEY:
+		return "No YubiKey found. Plug it in and try again. (Its smart-card interface, CCID, must be "
+		       "switched on. It is by default.)";
 	case STATUS_TOUCH_TIMEOUT:
 		return "The YubiKey wasn't touched in time. Try again and touch the key while it blinks.";
+#endif
 	case STATUS_TOUCH_NOT_REQUIRED:
+#ifdef Q_OS_ANDROID
+		return QString("Your YubiKey's %1 answered twice straight away. If the key was lying on the "
+			       "phone, take it away, try again, and hold it to the phone only when asked. "
+			       "If it was plugged in over USB, turn on 'Require touch' for this slot in "
+			       "YubiKey Manager, keeping the same secret.").arg(slotText);
+#endif
 		return QString("Your YubiKey's %1 answered twice without waiting for a touch. For safety the "
 			       "app only accepts a slot that requires a touch. If your finger was resting on "
 			       "the key, try again and touch it only when it blinks. Otherwise turn on "
@@ -364,6 +400,7 @@ QString statusMessage(Status status, int slot)
 	case STATUS_PROOF_MISMATCH:
 		return "That doesn't give the same answer as your YubiKey, so it couldn't be used to recover "
 		       "your vault. Check the secret (or that the backup key's slot holds the same secret) and try again.";
+#ifndef Q_OS_ANDROID
 	case STATUS_SAME_KEY:
 		return "That is the same YubiKey. Unplug it and plug in your backup YubiKey instead.";
 	case STATUS_ACCESS_DENIED:
@@ -377,12 +414,17 @@ QString statusMessage(Status status, int slot)
 #else
 		return "The computer didn't let the app open your YubiKey. Unplug it, plug it back in, and try again.";
 #endif
+#endif // !Q_OS_ANDROID
 	case STATUS_TOUCH_UNAVAILABLE:
 		return "Your YubiKey refused at once, because its slot needs a touch and the app could only reach "
 		       "the key's smart-card interface, which can't wait for one. In YubiKey Manager, under "
 		       "Interfaces, make sure OTP is switched on for USB, then unplug and replug the key.";
 	case STATUS_ERROR:
 	default:
+#ifdef Q_OS_ANDROID
+		return "Something went wrong talking to the YubiKey. Hold it still against the phone until the "
+		       "message closes (or unplug and replug a USB YubiKey), and try again.";
+#endif
 		return "Something went wrong talking to the YubiKey. Unplug it, plug it back in, and try again.";
 	}
 }

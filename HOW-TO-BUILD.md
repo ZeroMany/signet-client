@@ -87,4 +87,9 @@ separate folder (on Windows use `mingw32-make` and `release/hwkey_tests.exe`):
 	$ make
 	$ ./hwkey_tests
 
-The automatic builds run these tests on Windows, Linux and Mac.
+Add `CONFIG+=qt_crypto` to the `qmake` line to run them with the crypto
+code the Android app uses (Qt's HMAC instead of libgcrypt). The
+known-answer test checks that both give exactly the same login keys.
+
+The automatic builds run these tests on Windows, Linux and Mac (and on
+Linux a second time with `qt_crypto`).

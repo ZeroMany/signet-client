@@ -212,6 +212,11 @@ Status openOtpHidDevices(QList<OtpHidDevice *> &devices)
 
 } // namespace HwKey
 
+#elif defined(__ANDROID__)
+// ---------------------------------------------------------------- Android
+// Apps can't open /dev/hidraw on Android; see yubikey_android.cpp, which
+// goes through Android's USB permission and passes the reports from Java.
+
 #elif defined(__linux__)
 // ---------------------------------------------------------------- Linux
 #include <QDir>

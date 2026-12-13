@@ -18,6 +18,7 @@
 #include "hwkey/loginkeybuilder.h"
 #include "hwkey/rekey.h"
 #include "hwkey/yubikeyhid.h"
+#include "hwkey/yubikeyapdu.h"
 
 #ifdef QT_NETWORK_LIB
 #error "The YubiKey feature and its tests must not use the network module"
@@ -159,6 +160,67 @@ public:
 		response = softwareResponse(sec, challenge, pm);
 		return STATUS_OK;
 	}
+};
+
+// Behaves like a YubiKey's OTP application reached as a smart card, the
+// way the Android app reaches it over NFC.
+class SimCard : public ApduTransport
+{
+public:
+	QByteArray secret = QByteArray(20, 0x5c);
+	int slot = 2;
+	bool isYubiKey = true;
+	bool chunked = false;    // answer in pieces ("61 xx", then GET RESPONSE)
+	int loseAfter = -1;      // stop answering after this many commands
+	quint32 serial = 0x00a1b2c3;
+	QList<QByteArray> sent;
+
+	bool transmit(const QByteArray &apdu, QByteArray &reply) override
+	{
+		sent.append(apdu);
+		if (loseAfter >= 0 && sent.size() > loseAfter) {
+			return false;
+		}
+		const unsigned char *a = (const unsigned char *)apdu.constData();
+		QByteArray ok = QByteArray::fromHex("9000");
+		if (a[1] == 0xA4) {
+			bool otp = apdu.mid(5) == QByteArray::fromHex("a0000005272001");
+			reply = (otp && isYubiKey) ? QByteArray::fromHex("0507029000") : QByteArray::fromHex("6a82");
+			return true;
+		}
+		if (a[1] == 0xC0) {
+			reply = m_rest + ok;
+			m_rest.clear();
+			return true;
+		}
+		if (a[1] != 0x01) {
+			reply = QByteArray::fromHex("6d00");
+			return true;
+		}
+		if (a[2] == 0x10) {
+			reply = QByteArray::fromHex(QByteArray::number(serial, 16).rightJustified(8, '0')) + ok;
+			return true;
+		}
+		int s = a[2] == 0x30 ? 1 : (a[2] == 0x38 ? 2 : 0);
+		if (s == 0 || apdu.size() != 5 + CHALLENGE_SIZE || a[4] != CHALLENGE_SIZE) {
+			reply = QByteArray::fromHex("6a86");
+			return true;
+		}
+		if (s != slot) {
+			reply = ok; // empty slot: no data
+			return true;
+		}
+		QByteArray resp = softwareResponse(secret, apdu.mid(5), PAD_VARIABLE);
+		if (chunked) {
+			m_rest = resp.mid(8);
+			reply = resp.left(8) + QByteArray::fromHex("610c");
+		} else {
+			reply = resp + ok;
+		}
+		return true;
+	}
+private:
+	QByteArray m_rest;
 };
 
 // Behaves like a YubiKey's keyboard interface at the feature-report level.
@@ -1039,6 +1101,133 @@ private slots:
 		QCOMPARE(otpHidCommand(key, OTP_CMD_CHAL_HMAC2, challengeForSalt(randomBytes(32)),
 				       RESPONSE_SIZE, answer, &cancel), STATUS_CANCELED);
 		QVERIFY(key.resets >= 1); // told the key to stop waiting
+	}
+
+	// ---- Known answers ----
+	// Fixed inputs and the exact bytes they must give. The expected values
+	// were computed independently (Python's hashlib/hmac, following the
+	// recipe in YUBIKEY.md). The test program is built twice: with the
+	// desktop's libgcrypt, and with HWKEY_QT_CRYPTO (Qt's HMAC, which the
+	// Android app uses). Both must give these bytes, so a Signet set up on
+	// a computer unlocks on the phone and the other way round.
+
+	void knownAnswers()
+	{
+		const QString password = QString::fromUtf8("correct horse battery staple \xc3\xbc");
+		QByteArray salt;
+		for (int i = 0; i < 32; i++) {
+			salt.append((char)i);
+		}
+		const QByteArray secret = QByteArray::fromHex("0123456789abcdef0123456789abcdef01234567");
+		ScryptParams p;
+		p.log2N = 12;
+		p.r = 8;
+		p.p = 1;
+		Config c;
+		c.required = true;
+		c.slot = 2;
+		c.padMode = PAD_VARIABLE;
+		QByteArray hashfn = buildHashfn(p, c);
+		QCOMPARE(hexOf(hashfn), QString("020c0800010201010000000000000000"));
+
+		QByteArray pk;
+		passwordKey(password, hashfn, salt, KEY_LEN, pk);
+		QCOMPARE(hexOf(pk), QString("56b83ab079a9fc25a700a5d01f17c13b49946fc8dcd466ce412d7a3aab08f72b"));
+
+		QByteArray ch = challengeForSalt(salt);
+		QCOMPARE(hexOf(ch), QString("5e84d8b57590c730f7eedc96810d3b90e3855277dc90970c8e34bdbe3211133a"
+					    "0000000000000000000000000000000000000000000000000000000000000000"));
+
+		QByteArray rv = softwareResponse(secret, ch, PAD_VARIABLE);
+		QByteArray rf = softwareResponse(secret, ch, PAD_FIXED64);
+		QCOMPARE(hexOf(rv), QString("38b531682ee9636008cdac6adc110050012e2332"));
+		QCOMPARE(hexOf(rf), QString("22790ec91a1a548251df0722f1e21021c133c232"));
+
+		QCOMPARE(hexOf(combine(pk, rv, KEY_LEN)),
+			 QString("d850b7b75aac6b89dfadb6a11a7491a3ebb48dd2eb7d2b5c238469bb479e615e"));
+		QCOMPARE(hexOf(combine(pk, rf, KEY_LEN)),
+			 QString("78c5f430e5c856e66e7a561047c36b7b968af1758fbaa5fcf3df75ccf118b17d"));
+
+		// The whole unlock path (as the login screen runs it) with a
+		// YubiKey holding that secret gives the same login key.
+		LoginKeyBuilder b;
+		QSignalSpy done(&b, SIGNAL(finished(int)));
+		b.start(password, hashfn, salt, KEY_LEN);
+		QVERIFY(done.wait(20000));
+		QCOMPARE(done.first().first().toInt(), (int)STATUS_OK);
+		QCOMPARE(hexOf(b.takeKey()), QString("d850b7b75aac6b89dfadb6a11a7491a3ebb48dd2eb7d2b5c238469bb479e615e"));
+
+		// And so does the recovery secret.
+		LoginKeyBuilder r;
+		QSignalSpy rdone(&r, SIGNAL(finished(int)));
+		r.start(password, hashfn, salt, KEY_LEN, secret);
+		QVERIFY(rdone.wait(20000));
+		QCOMPARE(rdone.first().first().toInt(), (int)STATUS_OK);
+		QCOMPARE(hexOf(r.takeKey()), QString("d850b7b75aac6b89dfadb6a11a7491a3ebb48dd2eb7d2b5c238469bb479e615e"));
+	}
+
+	// ---- The smart-card (NFC) commands, with a simulated YubiKey ----
+
+	void apduChallenge()
+	{
+		SimCard card;
+		QByteArray challenge = challengeForSalt(randomBytes(32));
+		QByteArray answer;
+		quint32 serial = 0;
+		QCOMPARE(otpApduChallenge(card, 2, challenge, answer, &serial), STATUS_OK);
+		QCOMPARE(answer, softwareResponse(card.secret, challenge, PAD_VARIABLE));
+		QCOMPARE(serial, (quint32)0x00a1b2c3);
+		// Exactly the desktop smart-card driver's commands.
+		QCOMPARE(card.sent.size(), 3);
+		QCOMPARE(card.sent.at(0), QByteArray::fromHex("00a4040007a0000005272001"));
+		QCOMPARE(card.sent.at(1), QByteArray::fromHex("0001100004"));
+		QCOMPARE(card.sent.at(2), QByteArray::fromHex("0001380040") + challenge);
+	}
+
+	void apduSlot1AndChunkedAnswer()
+	{
+		SimCard card;
+		card.slot = 1;
+		card.chunked = true;
+		QByteArray challenge = challengeForSalt(randomBytes(32));
+		QByteArray answer;
+		QCOMPARE(otpApduChallenge(card, 1, challenge, answer, nullptr), STATUS_OK);
+		QCOMPARE(answer, softwareResponse(card.secret, challenge, PAD_VARIABLE));
+		QCOMPARE(card.sent.at(1), QByteArray::fromHex("0001300040") + challenge);
+		QCOMPARE(card.sent.last(), QByteArray::fromHex("00c000000c"));
+	}
+
+	void apduNotAYubiKey()
+	{
+		SimCard card;
+		card.isYubiKey = false;
+		QByteArray answer;
+		QCOMPARE(otpApduChallenge(card, 2, challengeForSalt(randomBytes(32)), answer, nullptr), STATUS_NO_KEY);
+		QVERIFY(answer.isEmpty());
+		QCOMPARE(card.sent.size(), 1); // nothing sent after the select
+	}
+
+	void apduEmptySlot()
+	{
+		SimCard card;
+		card.slot = 1;
+		QByteArray answer;
+		QCOMPARE(otpApduChallenge(card, 2, challengeForSalt(randomBytes(32)), answer, nullptr),
+			 STATUS_SLOT_NOT_CONFIGURED);
+		QVERIFY(answer.isEmpty());
+	}
+
+	void apduKeyTakenAway()
+	{
+		for (int n = 0; n < 3; n++) {
+			SimCard card;
+			card.loseAfter = n;
+			QByteArray answer;
+			quint32 serial = 0;
+			QCOMPARE(otpApduChallenge(card, 2, challengeForSalt(randomBytes(32)), answer, &serial),
+				 STATUS_ERROR);
+			QVERIFY(answer.isEmpty());
+		}
 	}
 
 	// ---- Offline ----

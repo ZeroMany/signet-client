@@ -1,6 +1,10 @@
 #include "rekey.h"
 
+#ifdef HWKEY_QT_CRYPTO
+#include <QRandomGenerator>
+#else
 #include <gcrypt.h>
+#endif
 
 namespace HwKey {
 
@@ -28,7 +32,13 @@ Rekey::~Rekey()
 QByteArray Rekey::randomSalt()
 {
 	QByteArray salt(32, 0);
+#ifdef HWKEY_QT_CRYPTO
+	// Android: the system's secure random source (getrandom/urandom).
+	QRandomGenerator::system()->generate((quint32 *)salt.data(),
+					     (quint32 *)(salt.data() + salt.size()));
+#else
 	gcry_randomize(salt.data(), (size_t)salt.size(), GCRY_STRONG_RANDOM);
+#endif
 	return salt;
 }
 

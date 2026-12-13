@@ -6,6 +6,11 @@
     <!-- %%INSERT_FEATURES -->
     <!-- Talk to the Signet over USB (On-The-Go adapter) -->
     <uses-feature android:name="android.hardware.usb.host" android:required="true"/>
+    <!-- Reach a YubiKey held against the phone, so the Signet can stay in
+         the phone's only USB port. Phones without NFC can still install
+         the app (and use a USB hub or the recovery secret). -->
+    <uses-permission android:name="android.permission.NFC"/>
+    <uses-feature android:name="android.hardware.nfc" android:required="false"/>
     <supports-screens android:largeScreens="true" android:normalScreens="true" android:anyDensity="true" android:smallScreens="true"/>
     <application android:hardwareAccelerated="true" android:name="org.qtproject.qt5.android.bindings.QtApplication" android:label="Signet" android:icon="@drawable/icon" android:extractNativeLibs="true" android:allowBackup="false">
         <activity android:configChanges="orientation|uiMode|screenLayout|screenSize|smallestScreenSize|layoutDirection|locale|fontScale|keyboard|keyboardHidden|navigation|mcc|mnc|density" android:name="com.nthdimtech.SignetActivity" android:label="Signet" android:screenOrientation="unspecified" android:launchMode="singleTop" android:exported="true">

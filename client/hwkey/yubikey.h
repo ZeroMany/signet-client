@@ -9,7 +9,13 @@
 // - its smart-card ("CCID") interface through PC/SC (PcscYubiKey). Over
 //   this one a slot that requires a touch refuses at once instead of
 //   waiting, so it is only a fallback.
-// YubiKeyDriver picks between them. Nothing here uses the network. Tests
+// YubiKeyDriver picks between them.
+//
+// On Android (phones have one USB port, which the Signet uses) the key is
+// reached over NFC instead (NfcYubiKey, yubikey_android.cpp): the user
+// holds it against the phone. A YubiKey plugged in over USB (through a
+// hub) is tried first, with the same keyboard-interface code as the
+// desktop. Nothing here uses the network. Tests
 // swap in a pretend YubiKey through setResponderForTesting().
 
 #include <QAtomicInt>
@@ -33,7 +39,11 @@ enum Status {
 	STATUS_SAME_KEY,             // the "backup" key is the same YubiKey as the main one
 	STATUS_ACCESS_DENIED,        // the system didn't let the app open the YubiKey
 	STATUS_TOUCH_UNAVAILABLE,    // the smart-card connection can't wait for a touch
-	STATUS_ERROR                 // anything else went wrong talking to the key
+	STATUS_ERROR,                // anything else went wrong talking to the key
+	// Android only (NFC):
+	STATUS_NO_NFC,               // the phone has no NFC
+	STATUS_NFC_OFF,              // NFC is switched off in the phone's settings
+	STATUS_NOT_A_YUBIKEY         // something was held to the phone, but no YubiKey answered
 };
 
 // A message for the user explaining what went wrong and what to do.
@@ -57,6 +67,15 @@ public:
 					 bool *waitedForTouch = nullptr) = 0;
 };
 
+#ifdef Q_OS_ANDROID
+class NfcYubiKey : public ChallengeResponder
+{
+public:
+	Status challengeResponse(int slot, const QByteArray &challenge, QByteArray &response,
+				 quint32 *serial = nullptr, const QAtomicInt *cancel = nullptr,
+				 bool *waitedForTouch = nullptr) override;
+};
+#else
 class PcscYubiKey : public ChallengeResponder
 {
 public:
@@ -64,6 +83,7 @@ public:
 				 quint32 *serial = nullptr, const QAtomicInt *cancel = nullptr,
 				 bool *waitedForTouch = nullptr) override;
 };
+#endif
 
 class HidYubiKey : public ChallengeResponder
 {
@@ -73,7 +93,8 @@ public:
 				 bool *waitedForTouch = nullptr) override;
 };
 
-// The real driver: the keyboard interface first, then the smart-card one.
+// The real driver. Desktop: the keyboard interface first, then the
+// smart-card one. Android: a USB YubiKey if one is plugged in, otherwise NFC.
 class YubiKeyDriver : public ChallengeResponder
 {
 public:
@@ -82,7 +103,11 @@ public:
 				 bool *waitedForTouch = nullptr) override;
 private:
 	HidYubiKey m_hid;
+#ifdef Q_OS_ANDROID
+	NfcYubiKey m_nfc;
+#else
 	PcscYubiKey m_pcsc;
+#endif
 };
 
 // The responder the app uses: the real YubiKey driver unless a test has

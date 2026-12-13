@@ -47,7 +47,9 @@ smart-card interface (CCID). That one can't wait for a touch, so a slot with
 | YubiKey Bio | **No**. It only does FIDO. |
 | Other brands | Not supported. |
 
-Use the key over **USB**. NFC isn't supported.
+On a computer, use the key over **USB**. On an **Android phone**, hold it
+against the phone (**NFC**, see below), so the Signet can stay in the
+phone's only USB port.
 
 The key's **OTP** interface must be on for USB. It is on by default. You can
 check in YubiKey Manager under *Interfaces*.
@@ -59,6 +61,32 @@ check in YubiKey Manager under *Interfaces*.
 | Windows 10 / 11 | Nothing extra. |
 | macOS 15 or newer | The first time, macOS may ask to let Signet use *Input Monitoring*, because the YubiKey's OTP interface looks like a keyboard. Allow it in System Settings → Privacy & Security → Input Monitoring, then restart the app. The app only sends commands to the key. It doesn't read your typing. |
 | Linux | Your user must be allowed to open the YubiKey. Many systems already allow it through Yubico's rules (package `libykpers-1-1` or `yubikey-personalization`). If not, copy `client/hwkey/linux/70-yubikey.rules` (also included with the Linux download) to `/etc/udev/rules.d/`, run `sudo udevadm control --reload`, then unplug and replug the key. The app also needs the `libpcsclite1` library, which most desktops already have. The `pcscd` service is only needed for the smart-card fallback. |
+
+### Android phones
+
+The Android app uses the YubiKey over **NFC**: the Signet stays plugged
+into the phone, and you hold the YubiKey against the back of the phone
+when the app asks. You need:
+
+- a YubiKey with NFC: **YubiKey 5 NFC**, **5C NFC** or **NEO** (the Nano,
+  5C and 5Ci have no NFC),
+- NFC switched on in the phone's settings,
+- the key's **OTP** application switched on for NFC (YubiKey Manager,
+  *Interfaces*, *NFC*). It is on by default.
+
+The slot must be set up on a computer first (below). After that, the phone
+gets exactly the same answer from the key as a computer does, so the same
+Signet unlocks on both.
+
+If your phone has no NFC, or you prefer a cable, a YubiKey plugged in
+over USB also works, as long as the Signet stays plugged in too (through a
+USB hub). Android asks once whether Signet may use the YubiKey. Swapping
+the Signet and the YubiKey in the one port doesn't work, because the app
+needs the Signet while it talks to the key.
+
+Over NFC the YubiKey never asks for a touch: holding it to the phone is
+the touch. The app can't tell whether *Require touch* is on, so it only
+checks that the answer wasn't instant (a key left lying on the phone).
 
 ## Setting up the YubiKey slot
 
@@ -114,7 +142,9 @@ the same answer as your YubiKey. If it doesn't, nothing is changed.
 ## Unlocking
 
 1. Type your master password and press **Unlock**.
-2. Touch the YubiKey when it blinks.
+2. Touch the YubiKey when it blinks. On a phone, hold the YubiKey flat
+   against the back of the phone (near the NFC reader, often by the camera)
+   until the message closes.
 3. Press the Signet's button.
 
 If something goes wrong, the app tells you what happened and sends nothing
@@ -184,16 +214,20 @@ If you have a backup YubiKey, just use it instead.
   Otherwise it refuses answers that come back too quickly for a person to
   have touched the key (after asking once more, in case a finger was
   already on it).
-- **Android isn't covered.** The Android app is paused. It can't unlock a
-  Signet that needs a YubiKey (it fails like a wrong password). It never
-  skips the key.
+- **On a phone, the touch check is weaker.** Over NFC the YubiKey answers
+  as soon as it is held to the phone, whatever its *Require touch* setting.
+- **Android has been tested without real hardware too.** The NFC and USB
+  code on the phone is new; try it with a backed-up Signet first.
 - **Tested without real hardware.** The automatic tests use a pretend
   YubiKey and a pretend Signet. Try it out with a backed-up Signet first.
 
 ## For developers
 
 - Code: `client/hwkey/` (`loginkey.*` maths, `yubikeyhid*` keyboard-interface
-  driver, `yubikey.*` driver choice and PC/SC fallback,
+  driver, `yubikey.*` driver choice and PC/SC fallback, `yubikeyapdu.*` and
+  `yubikey_android.cpp` the Android NFC and USB driver, with its Java half in
+  `client/android/package/src/com/nthdimtech/YubiKeyNfc.java` and
+  `YubiKeyUsb.java`,
   `loginkeybuilder.*` background work, `rekey.*` changes to the login key).
   Screens: `client/desktop/hardwarekeydialog.*`, `touchprompt.*`, and changes
   in `loginwindow.cpp` and `changemasterpassword.cpp`.
@@ -207,6 +241,13 @@ If you have a backup YubiKey, just use it instead.
 - Login key: `HMAC-SHA256(scrypt(password, salt), "signet-yubikey-login-v1" || response)`.
 - The Signet firmware isn't changed. It already treats the login key as an
   opaque 32-byte AES key and stores the settings bytes as they are.
+- Android has no libgcrypt, so it builds `loginkey.cpp` with
+  `HWKEY_QT_CRYPTO` (Qt's HMAC and the system's random source). The tests
+  run both ways (`qmake CONFIG+=qt_crypto`) against fixed known answers, so
+  both give the same login key byte for byte.
+- Over NFC the app sends the same smart-card commands as the desktop's
+  PC/SC fallback: select `A0 00 00 05 27 20 01`, `00 01 10 00 04` (serial),
+  then `00 01 38 00 40` (slot 2; `30` for slot 1) with the 64-byte challenge.
 - Tests: `client/tests/hwkey/` (see HOW-TO-BUILD.md).
 - KeePassXC's smart-card YubiKey driver and Yubico's yubikey-manager
   (`yubikit/core/otp.py`) were used as references for the commands, frame

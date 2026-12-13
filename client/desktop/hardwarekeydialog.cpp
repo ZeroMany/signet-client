@@ -70,7 +70,12 @@ HardwareKeyDialog::HardwareKeyDialog(QWidget *parent) :
 	QLabel *about = new noteText(
 		"With a YubiKey switched on, your Signet can only be unlocked with your master password "
 		"AND a touch of your YubiKey. Everything happens on this computer, with no internet. "
+#ifdef Q_OS_ANDROID
+		"On a phone, hold the YubiKey against the back of the phone (NFC): use a YubiKey 5 NFC or NEO. "
+		"Set up the slot on a computer first, with YubiKey Manager.");
+#else
 		"Works with YubiKey 5 series and YubiKey NEO (not the blue 'Security Key' or YubiKey Bio).");
+#endif
 	about->setWordWrap(true);
 	layout->addWidget(about);
 
@@ -288,8 +293,13 @@ void HardwareKeyDialog::apply()
 void HardwareKeyDialog::backupKeyNeeded()
 {
 	QMessageBox::StandardButton b = QMessageBox::information(this, TITLE,
+#ifdef Q_OS_ANDROID
+		"Your main YubiKey worked.\n\nNow put it away, get your BACKUP YubiKey ready, and press OK. "
+		"You'll be asked to hold the backup key against the phone.",
+#else
 		"Your main YubiKey worked.\n\nNow unplug it, plug in your BACKUP YubiKey, and press OK. "
 		"You'll be asked to touch the backup key.",
+#endif
 		QMessageBox::Ok | QMessageBox::Cancel, QMessageBox::Ok);
 	if (b == QMessageBox::Ok) {
 		m_rekey->continueWithBackupKey();

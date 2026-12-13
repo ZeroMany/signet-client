@@ -535,5 +535,7 @@ DISTFILES += \
     android/package/build.gradle \
     android/package/res/values/libs.xml \
     android/package/res/xml/device_filter.xml \
-    android/package/src/com/nthdimtech/SignetActivity.java
+    android/package/src/com/nthdimtech/SignetActivity.java \
+    android/package/src/com/nthdimtech/YubiKeyNfc.java \
+    android/package/src/com/nthdimtech/YubiKeyUsb.java
 }

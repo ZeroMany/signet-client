@@ -111,6 +111,12 @@ public class SignetActivity extends QtActivity {
 	}
 
 	@Override
+	public void onResume() {
+		super.onResume();
+		YubiKeyNfc.onResume(this);
+	}
+
+	@Override
 	public void onNewIntent(Intent intent) {
 		super.onNewIntent(intent);
 		// Plugging in a Signet while the app is open lands here.
