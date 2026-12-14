@@ -1,5 +1,4 @@
 #include "esdbbookmarkmodule.h"
-#include "bookmarkactionbar.h"
 #include "esdb.h"
 #include "bookmark.h"
 

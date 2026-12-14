@@ -1,5 +1,4 @@
 #include "esdbbookmarkmodule.h"
-#include "genericactionbar.h"
 #include "esdb.h"
 #include "generic.h"
 #include "generictypedesc.h"
