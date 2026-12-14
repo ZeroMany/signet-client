@@ -18,10 +18,40 @@
 
 namespace {
 
-// Lock the Signet after this long without the app being used (the desktop
-// app's default).
-const int IDLE_LOCK_MS = 10 * 60 * 1000;
+// Lock the Signet after this long without the app being used.
+const int IDLE_LOCK_MS = 2 * 60 * 1000;
 
+SignetDeviceManager *g_manager = nullptr;
+// Non-zero while the Signet is unlocked. Read from Android's main thread.
+QAtomicInt g_unlocked(0);
+
+}
+
+void SignetDeviceManager::phoneScreenLocked()
+{
+	if (g_unlocked.fetchAndStoreOrdered(0)) {
+		// The Signet forgets its vault key at once. The answer is ignored
+		// (its token is unknown to the app).
+		int token = -1;
+		::signetdev_logout(nullptr, &token);
+	}
+	if (g_manager) {
+		QMetaObject::invokeMethod(g_manager, "screenLocked", Qt::QueuedConnection);
+	}
+}
+
+void SignetDeviceManager::screenLocked()
+{
+	m_keyBuilder->cancel();
+	if (m_deviceState == SignetApplication::STATE_LOGGED_IN ||
+	    m_deviceState == SignetApplication::STATE_LOGGED_IN_LOADING_ACCOUNTS) {
+		// Already logged out on the Signet by phoneScreenLocked().
+		m_signetdevCmdToken = -1;
+		enterDeviceState(SignetApplication::STATE_LOGGED_OUT);
+	} else if (m_deviceState == SignetApplication::STATE_LOGGED_OUT && m_signetdevCmdToken != -1) {
+		// A login is waiting for the Signet's button.
+		m_lockWhenUnlocked = true;
+	}
 }
 
 class EsdbEntryModel : public QAbstractListModel
@@ -61,6 +91,7 @@ SignetDeviceManager::SignetDeviceManager(QQmlApplicationEngine &engine, QObject 
 	m_qmlEngine(engine),
 	m_keyBuilder(new HwKey::LoginKeyBuilder(this)),
 	m_hwKeyRequired(false),
+	m_lockWhenUnlocked(false),
 	m_hwKeySlot(0),
 	m_loadingProgress(nullptr),
 	m_entriesLoaded(0),
@@ -104,6 +135,8 @@ SignetDeviceManager::SignetDeviceManager(QQmlApplicationEngine &engine, QObject 
 	connect(qApp, &QGuiApplication::applicationStateChanged,
 		this, &SignetDeviceManager::applicationStateChanged);
 
+	g_manager = this;
+
 	enterDeviceState(SignetApplication::STATE_CONNECTING);
 	int rc = signetdev_open_connection();
 	if (rc == 0) {
@@ -113,6 +146,8 @@ SignetDeviceManager::SignetDeviceManager(QQmlApplicationEngine &engine, QObject 
 
 SignetDeviceManager::~SignetDeviceManager()
 {
+	g_manager = nullptr;
+	g_unlocked.storeRelease(0);
 	clearEntries();
 	PhoneSecurity::clearClipboard();
 }
@@ -363,6 +398,7 @@ void SignetDeviceManager::keyBuilderFinished(int status)
 		return;
 	}
 	callQml(login, "setBusy", true, QString("Press the button on your Signet."));
+	m_lockWhenUnlocked = false;
 	::signetdev_login(nullptr, &m_signetdevCmdToken, (u8 *)key.data(), (unsigned int)key.length(), 0);
 	HwKey::wipe(key);
 }
@@ -423,6 +459,8 @@ void SignetDeviceManager::enterDeviceState(int state)
 		clearEntries();
 	}
 	m_deviceState = (SignetApplication::device_state)(state);
+	g_unlocked.storeRelease(m_deviceState == SignetApplication::STATE_LOGGED_IN ||
+				m_deviceState == SignetApplication::STATE_LOGGED_IN_LOADING_ACCOUNTS ? 1 : 0);
 
 	switch (m_deviceState) {
 	case SignetApplication::STATE_CONNECTING: {
@@ -540,6 +578,11 @@ void SignetDeviceManager::signetdevCmdResp(signetdevCmdRespInfo info)
 			callQml(loginComponent(), "loginFailed", m_hwKeyRequired ?
 				QString("Incorrect password, or not the right YubiKey or recovery secret.") :
 				QString("Incorrect password, try again."));
+		} else if (code == OKAY && m_lockWhenUnlocked) {
+			m_lockWhenUnlocked = false;
+			callQml(loginComponent(), "loginFailed",
+				QString("The phone was locked, so the Signet was locked again. Unlock it again."));
+			::signetdev_logout(nullptr, &m_signetdevCmdToken);
 		} else if (code == OKAY) {
 			enterDeviceState(SignetApplication::STATE_LOGGED_IN_LOADING_ACCOUNTS);
 		} else if (code == BUTTON_PRESS_CANCELED || code == BUTTON_PRESS_TIMEOUT) {

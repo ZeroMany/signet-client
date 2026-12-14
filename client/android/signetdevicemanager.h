@@ -34,6 +34,9 @@ class SignetDeviceManager : public QObject, public SignetAsyncListener
 	QQmlApplicationEngine &m_qmlEngine;
 	HwKey::LoginKeyBuilder *m_keyBuilder;
 	bool m_hwKeyRequired;
+	// The phone was locked while the Signet was waiting for its button
+	// press to unlock: log out again as soon as it unlocks.
+	bool m_lockWhenUnlocked;
 	int m_hwKeySlot;
 	void setLoaderSource(QString str);
 	QObject *findQMLObject(QString name);
@@ -63,6 +66,11 @@ public:
 	~SignetDeviceManager() override;
 
 	void signetdevEventAsync(int eventType) override;
+
+	// Called on Android's main thread when the phone's screen turns off.
+	// Logs the Signet out straight away (Qt may already be paused by
+	// then), and has the app show the unlock screen when it resumes.
+	static void phoneScreenLocked();
 signals:
 	void abort();
 public slots:
@@ -85,6 +93,7 @@ private slots:
 	void keyBuilderFinished(int status);
 	void lockSignal();
 	void idleTimeout();
+	void screenLocked();
 	void applicationStateChanged(Qt::ApplicationState state);
 	void filterTextChangedSignal(QString text);
 	void filterGroupChangedSignal(int index);

@@ -18,9 +18,11 @@ import org.qtproject.qt5.android.QtNative;
  * in the "copied" preview and keyboards don't offer it as a suggestion.
  * It is cleared again after a while. The timer runs here, on Android's own
  * thread, because Qt pauses the app's C++ side while the app is in the
- * background, which is exactly when you paste the password elsewhere.
- * (Android doesn't let a background app read the clipboard, so it clears
- * whatever is there by then, like other password managers.)
+ * background, which is exactly when you paste the password elsewhere. A
+ * short foreground service (ClipboardClearService) stops Android from
+ * freezing the app before the timer runs. (Android doesn't let a
+ * background app read the clipboard, so it clears whatever is there by
+ * then, like other password managers.)
  */
 public class SignetClipboard {
 	// ClipDescription.EXTRA_IS_SENSITIVE (Android 13+)
@@ -75,6 +77,10 @@ public class SignetClipboard {
 				final int copy = ++sSecretCopy;
 				sSecretOnClipboard = secret;
 				if (secret && clearAfterMs > 0) {
+					Activity activity = QtNative.activity();
+					if (activity != null) {
+						ClipboardClearService.start(activity, clearAfterMs);
+					}
 					sHandler.postDelayed(new Runnable() {
 						@Override
 						public void run() {

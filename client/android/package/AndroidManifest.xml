@@ -10,6 +10,10 @@
          the phone's only USB port. Phones without NFC can still install
          the app (and use a USB hub or the recovery secret). -->
     <uses-permission android:name="android.permission.NFC"/>
+    <!-- Stay awake for the 30 seconds a copied password is on the
+         clipboard, so it really gets cleared (ClipboardClearService). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
     <uses-feature android:name="android.hardware.nfc" android:required="false"/>
     <supports-screens android:largeScreens="true" android:normalScreens="true" android:anyDensity="true" android:smallScreens="true"/>
     <application android:hardwareAccelerated="true" android:name="org.qtproject.qt5.android.bindings.QtApplication" android:label="Signet" android:icon="@drawable/icon" android:extractNativeLibs="true" android:allowBackup="false">
@@ -47,5 +51,8 @@
             <meta-data android:name="android.app.auto_screen_scale_factor" android:value="false"/>
             <meta-data android:name="android.app.extract_android_style" android:value="default"/>
         </activity>
+        <service android:name="com.nthdimtech.ClipboardClearService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Clears a copied password from the clipboard after 30 seconds"/>
+        </service>
     </application>
 </manifest>

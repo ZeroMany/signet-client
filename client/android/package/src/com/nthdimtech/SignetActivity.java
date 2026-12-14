@@ -53,6 +53,22 @@ public class SignetActivity extends QtActivity {
 	private static native boolean nativeReady();
 	private static native void notifyDeviceAttached(int fd, int inEp, int outEp, boolean hasKeyboard, boolean isHC);
 	private static native void notifyDeviceDetached(int fd);
+	private static native void nativeScreenOff();
+
+	// When the phone is locked (screen off), lock the Signet too.
+	private final BroadcastReceiver mScreenOffReceiver = new BroadcastReceiver() {
+		@Override
+		public void onReceive(Context context, Intent intent) {
+			if (!Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
+				return;
+			}
+			try {
+				nativeScreenOff();
+			} catch (UnsatisfiedLinkError e) {
+				// The C++ side hasn't loaded yet: nothing is unlocked.
+			}
+		}
+	};
 
 	private static boolean isSignet(UsbDevice device) {
 		return isOriginal(device) || isHC(device);
@@ -94,8 +110,8 @@ public class SignetActivity extends QtActivity {
 	};
 
 	// Android 13+ wants to know whether other apps may send to a receiver.
-	// Ours only gets Android's own USB messages and our own permission
-	// answers, so it is closed to other apps.
+	// Ours only get Android's own messages (USB, screen off) and our own
+	// permission answers, so they are closed to other apps.
 	static void registerUsbReceiver(Context context, BroadcastReceiver receiver, IntentFilter filter) {
 		if (Build.VERSION.SDK_INT >= 33) {
 			context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
@@ -118,6 +134,7 @@ public class SignetActivity extends QtActivity {
 		filter.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);
 		filter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
 		registerUsbReceiver(this, mUsbReceiver, filter);
+		registerUsbReceiver(this, mScreenOffReceiver, new IntentFilter(Intent.ACTION_SCREEN_OFF));
 		checkForDevices();
 	}
 
@@ -143,6 +160,11 @@ public class SignetActivity extends QtActivity {
 	public void onDestroy() {
 		try {
 			unregisterReceiver(mUsbReceiver);
+		} catch (IllegalArgumentException e) {
+			// Not registered
+		}
+		try {
+			unregisterReceiver(mScreenOffReceiver);
 		} catch (IllegalArgumentException e) {
 			// Not registered
 		}

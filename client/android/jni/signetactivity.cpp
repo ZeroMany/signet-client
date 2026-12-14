@@ -5,6 +5,7 @@
 #include <stdlib.h>
 
 #include "../signetdev_android.h"
+#include "../signetdevicemanager.h"
 
 extern "C" {
 
@@ -27,6 +28,13 @@ JNIEXPORT void JNICALL Java_com_nthdimtech_SignetActivity_notifyDeviceAttached(J
 	m->has_keyboard = hasKeyboard ? 1 : 0;
 	m->is_hc = isHC ? 1 : 0;
 	signetdev_android_attach(m);
+}
+
+JNIEXPORT void JNICALL Java_com_nthdimtech_SignetActivity_nativeScreenOff(JNIEnv *env, jclass cls)
+{
+	(void)env;
+	(void)cls;
+	SignetDeviceManager::phoneScreenLocked();
 }
 
 JNIEXPORT void JNICALL Java_com_nthdimtech_SignetActivity_notifyDeviceDetached(JNIEnv *env, jclass cls, jint fd)
