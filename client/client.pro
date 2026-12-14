@@ -9,7 +9,7 @@
 QT       += core gui widgets network concurrent svg
 
 android {
-QT += androidextras
+QT += quick androidextras
 }
 
 linux-g++ {
@@ -148,7 +148,7 @@ HEADERS += esdb/esdb.h \
     esdb/generic/esdbgenericmodule.h \
     esdb/generictype/esdbgenerictypemodule.h
 
-win32|gnu_linux|macx|android {
+win32|gnu_linux|macx {
 
 #
 # ESDB GUI sources
@@ -255,8 +255,7 @@ use_sse {
     HEADERS += ../scrypt/crypto_scrypt_smix_sse2.h
 }
 
-# The Android app uses the same screens as the desktop app.
-gnu_linux|macx|win32|android {
+gnu_linux|macx|win32 {
 
 
 INCLUDEPATH += desktop minizip
@@ -273,23 +272,20 @@ SOURCES += minizip/unzip.c \
 # Importer sources
 #
 SOURCES += import/entryrenamedialog.cpp \
+    import/keepassunlockdialog.cpp \
     import/databaseimporter.cpp \
     import/databaseimportcontroller.cpp \
+    import/keepassimporter.cpp \
     import/csvimporter.cpp \
     import/csvimportconfigure.cpp
 
-HEADERS += import/databaseimporter.h \
+HEADERS += import/keepassunlockdialog.h \
+    import/databaseimporter.h \
     import/databaseimportcontroller.h \
+    import/keepassimporter.h \
     import/entryrenamedialog.h \
     import/csvimporter.h \
     import/csvimportconfigure.h
-
-!android {
-SOURCES += import/keepassunlockdialog.cpp \
-    import/keepassimporter.cpp
-HEADERS += import/keepassunlockdialog.h \
-    import/keepassimporter.h
-}
 
 
 
@@ -346,9 +342,8 @@ HEADERS +=  desktop/mainwindow.h \
 	desktop/datatypelistmodel.h
 
 #
-# Qt single appliction (not needed on Android, which only ever runs one copy)
+# Qt single appliction
 #
-!android {
 SOURCES += qtsingleapplication/src/qtlocalpeer.cpp \
         qtsingleapplication/src/qtsinglecoreapplication.cpp \
         qtsingleapplication/src/qtsingleapplication.cpp \
@@ -368,12 +363,10 @@ SOURCES += qtsingleapplication/src/qtlockedfile_win.cpp
 macx:gnu_linux {
 SOURCES += qtsingleapplication/src/qtlockedfile_unix.cpp
 }
-}
 
 #
-# KeepassX (used to import KeePass files; not built for Android yet)
+# KeepassX
 #
-!android {
 SOURCES += ../keepassx/src/keys/CompositeKey.cpp \
     ../keepassx/src/keys/PasswordKey.cpp \
     ../keepassx/src/keys/FileKey.cpp \
@@ -465,7 +458,6 @@ HEADERS += ../keepassx/src/core/AutoTypeAssociations.h \
     ../keepassx/src/keys/FileKey.h \
     ../keepassx/src/keys/Key.h \
     ../keepassx/src/keys/PasswordKey.h
-}
 
 win32 {
 RC_FILE = signet.rc
@@ -494,7 +486,11 @@ INCLUDEPATH+=../qtcsv/include \
         esdb-gui/bookmark \
         esdb-gui/generic
 
+# The phone app has its own small screens (android/qml.qrc) and doesn't
+# show entry icons.
+!android {
 RESOURCES = resources.qrc icons/icons.qrc
+}
 
 DISTFILES += signet.rc \
     images/signet.iconset/icon_128x128.png \
@@ -513,13 +509,21 @@ DISTFILES += signet.rc \
     images/vault_open.xcf
 
 android {
-# KeePass import needs the libgcrypt library, which isn't built for
-# Android yet, so that menu item is left out for now.
-DEFINES += SIGNET_NO_KEEPASS
-LIBS += -lz
-# 64-bit ARM files are already large-file safe; this keeps minizip from
-# asking for fopen64(), which older Android versions lack.
-DEFINES += IOAPI_NO_64
+# The phone app is the original read-only app: unlock, find an entry, copy
+# its username or password. Changes to the vault are made on a computer.
+SOURCES += android/main.cpp \
+        android/signetdevicemanager.cpp \
+        android/esdbgroupmodel.cpp \
+        android/phonesecurity.cpp
+
+HEADERS += android/signetdevicemanager.h \
+    android/esdbgroupmodel.h \
+    android/phonesecurity.h
+
+RESOURCES += android/qml.qrc
+
+# YubiKey unlock (NFC, or USB through a hub), same key maths as desktop.
+include(hwkey/hwkey.pri)
 
 # 64-bit ARM, which covers phones from roughly 2017 on.
 ANDROID_ABIS = arm64-v8a
@@ -529,7 +533,7 @@ ANDROID_MIN_SDK_VERSION = 23
 # Android doesn't warn about an old app on phones up to Android 16.
 ANDROID_TARGET_SDK_VERSION = 34
 ANDROID_VERSION_NAME = 0.9.17.1
-ANDROID_VERSION_CODE = 4
+ANDROID_VERSION_CODE = 5
 
 ANDROID_PACKAGE_SOURCE_DIR = $$PWD/android/package
 
@@ -539,6 +543,7 @@ DISTFILES += \
     android/package/res/values/libs.xml \
     android/package/res/xml/device_filter.xml \
     android/package/src/com/nthdimtech/SignetActivity.java \
+    android/package/src/com/nthdimtech/SignetClipboard.java \
     android/package/src/com/nthdimtech/YubiKeyNfc.java \
     android/package/src/com/nthdimtech/YubiKeyUsb.java
 }

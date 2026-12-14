@@ -114,14 +114,8 @@ void LoginWindow::updateHardwareKeyInfo()
 					   (unsigned char)hashfn.at(0) == HwKey::HASHFN_SCRYPT_YUBIKEY);
 	m_hwKeySlot = cfg.slot;
 	if (m_hwKeyRequired) {
-#ifdef Q_OS_ANDROID
-		m_hwKeyNote->setText(QString("This Signet also needs your YubiKey%1. After you press Unlock, "
-					     "you'll be asked to hold it against the back of the phone (NFC). "
-					     "Keep the Signet plugged in.")
-#else
 		m_hwKeyNote->setText(QString("This Signet also needs your YubiKey%1. Plug it in; you'll be "
 					     "asked to touch it.")
-#endif
 				     .arg(m_hwKeySlot ? QString(" (slot %1)").arg(m_hwKeySlot) : QString()));
 		m_hwKeyNote->show();
 		m_useRecovery->show();

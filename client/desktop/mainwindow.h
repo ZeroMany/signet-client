@@ -20,12 +20,6 @@
 
 #include "zip.h"
 
-// Importing from "pass" runs the gpg program, which only desktop Linux
-// and Mac have.
-#if defined(Q_OS_UNIX) && !defined(Q_OS_ANDROID)
-#define SIGNET_PASS_IMPORT
-#endif
-
 struct signetdevCmdRespInfo;
 
 namespace Ui
@@ -160,7 +154,7 @@ private:
 	int m_uninitTestButtonCount;
 
 
-#ifdef SIGNET_PASS_IMPORT
+#ifdef Q_OS_UNIX
 	QAction *m_importPassAction;
 	bool m_passDatabaseFound;
 #endif
@@ -226,11 +220,9 @@ public slots:
 	void connectingTimer();
 	void background();
 	void openSettingsUi();
-#ifndef SIGNET_NO_KEEPASS
 	void importKeePassUI();
-#endif
 	void passwordSlotsUi();
-#ifdef SIGNET_PASS_IMPORT
+#ifdef Q_OS_UNIX
 	void importPassUI();
 #endif
 	void importCSVUI();

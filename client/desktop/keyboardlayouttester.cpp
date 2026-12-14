@@ -6,14 +6,9 @@
 #include <QBoxLayout>
 #include <QPushButton>
 
-#ifdef Q_OS_ANDROID
-// Android counts as Linux to Qt, but has no X11 display to ask.
-#define X11_COMPARE_MODMAP 0
-#else
 #define X11_COMPARE_MODMAP 1
-#endif
 
-#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+#ifdef Q_OS_LINUX
 #include <QtX11Extras/QX11Info>
 #include <X11/Xlib.h>
 #define XK_MISCELLANY

@@ -10,36 +10,18 @@ TouchPrompt::TouchPrompt(HwKey::LoginKeyBuilder *builder, int slot, const QStrin
 	m_closing(false)
 {
 	setWindowModality(Qt::WindowModal);
-#ifdef Q_OS_ANDROID
-	// Phones reach the YubiKey over NFC (or USB through a hub).
-	QString text = QString("Hold your YubiKey flat against the back of the phone now (slot %1), "
-			       "near the NFC reader, until this message closes.\n\n"
-			       "If it is plugged in over USB instead, touch it when it blinks.").arg(slot);
-	if (!extra.isEmpty()) {
-		text += "\n\n" + extra;
-	}
-	text += "\n\nThe app stops waiting after about 30 seconds.";
-#else
 	QString text = QString("Touch your YubiKey now (slot %1). It is blinking.").arg(slot);
 	if (!extra.isEmpty()) {
 		text += "\n\n" + extra;
 	}
 	text += "\n\nIf it isn't touched in about 15 seconds, it stops waiting.";
-#endif
 	setText(text);
 	connect(this, SIGNAL(finished(int)), this, SLOT(userClosed(int)));
 	connect(builder, SIGNAL(finished(int)), this, SLOT(builderFinished(int)));
 	connect(builder, &HwKey::LoginKeyBuilder::touchAgain, this, [this](int s) {
-#ifdef Q_OS_ANDROID
-		setText(QString("That answer came back too quickly to be a fresh tap. "
-				"Maybe the key was already lying on the phone.\n\n"
-				"Take the YubiKey away from the phone, then hold it there again (slot %1). "
-				"(Over USB: lift your finger, and touch the key once when it blinks.)").arg(s));
-#else
 		setText(QString("That answer came back too quickly to be a fresh touch. "
 				"Maybe your finger was already on the key.\n\n"
 				"Lift your finger. When the YubiKey blinks again (slot %1), touch it once.").arg(s));
-#endif
 	});
 	// If the window that started this goes away, close the prompt too.
 	connect(builder, &QObject::destroyed, this, [this]() { builderFinished(HwKey::STATUS_CANCELED); });
