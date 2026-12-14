@@ -251,7 +251,8 @@ public slots:
 	void trayActivated(QSystemTrayIcon::ActivationReason reason);
 #endif
 private slots:
-#ifndef Q_OS_ANDROID
+#if defined(Q_OS_UNIX) && !defined(Q_OS_ANDROID)
+	void quitSignalReceived(int sig);
 #endif
 };
 

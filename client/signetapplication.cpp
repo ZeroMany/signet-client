@@ -21,6 +21,11 @@ extern "C" {
 
 #ifndef Q_OS_ANDROID
 #include "systemtray.h"
+#ifdef Q_OS_UNIX
+#include "desktop/unixsignalwatcher.h"
+#include "desktop/safeactions.h"
+#include <signal.h>
+#endif
 #endif
 
 
@@ -55,6 +60,9 @@ SignetApplication::SignetApplication(int &argc, char **argv) :
 	m_signetAsyncListener(nullptr),
 	m_bootMode(HC_BOOT_UNKNOWN_MODE)
 {
+#ifndef Q_OS_ANDROID
+	m_main_window = nullptr;
+#endif
 
 #ifndef Q_OS_ANDROID
 	QDesktopWidget desktop;
@@ -332,6 +340,21 @@ void SignetApplication::commandRespS(void *cb_param, void *cmd_user_param, int c
 	}
 }
 
+#if defined(Q_OS_UNIX) && !defined(Q_OS_ANDROID)
+void SignetApplication::quitSignalReceived(int sig)
+{
+	if (m_main_window) {
+		m_main_window->quit();
+		return;
+	}
+	// The main window is still being set up, so nothing is unlocked yet.
+	// Clear the clipboard and stop the usual way for this signal.
+	SafeActions::clearClipboard();
+	::signal(sig, SIG_DFL);
+	::raise(sig);
+}
+#endif
+
 void SignetApplication::init(bool startInTray)
 {
 	signetdev_initialize_api();
@@ -342,6 +365,14 @@ void SignetApplication::init(bool startInTray)
 	signetdev_set_error_handler(connectionErrorS, this);
 
 #ifndef Q_OS_ANDROID
+#ifdef Q_OS_UNIX
+	// Ctrl+C, "kill" or closing the terminal quits the same way as the
+	// Quit menu item, so the device is locked and the clipboard cleared
+	// first. Set up before the main window, which can show set-up
+	// questions while it is being built.
+	UnixSignalWatcher *signalWatcher = new UnixSignalWatcher(this);
+	QObject::connect(signalWatcher, SIGNAL(quitRequested(int)), this, SLOT(quitSignalReceived(int)));
+#endif
 	m_main_window = new MainWindow();
 
 	connect(this, SIGNAL(connectionError()), m_main_window, SLOT(connectionError()));

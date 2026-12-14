@@ -119,6 +119,8 @@ HEADERS += android/signetdev_android.h
 unix:!android {
 SOURCES += ../signet-base/signetdev/host/signetdev_unix.c
 SOURCES += ../signet-base/signetdev/host/signetdev_unix.h
+SOURCES += desktop/unixsignalwatcher.cpp
+HEADERS += desktop/unixsignalwatcher.h
 }
 
 #
