@@ -19,7 +19,9 @@ extern "C" {
 #include "crypto_scrypt.h"
 };
 
+#ifndef Q_OS_ANDROID
 #include "systemtray.h"
+#endif
 
 
 #define DEFAULT_SCRYPT_N_VALUE_LOG2 12
@@ -151,7 +153,9 @@ SignetApplication::SignetApplication(int &argc, char **argv) :
 			"QLabel {font-size: " + fontPxStr + "px; margin: "+ marginPxStr +"px}\n");
 #endif
 	g_singleton = this;
+#ifndef Q_OS_ANDROID
 	m_systray = new SystemTray();
+#endif
 	qRegisterMetaType<signetdevCmdRespInfo>();
 	qRegisterMetaType<signetdev_startup_resp_data>();
 	qRegisterMetaType<signetdev_get_progress_resp_data>();

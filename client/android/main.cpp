@@ -1,29 +1,26 @@
-#include <QGuiApplication>
 #include <QQmlApplicationEngine>
-#include "signetapplication.h"
-#include "esdbmodel.h"
-#include <android/log.h>
+#include <QUrl>
 
-#include <QStringListModel>
-#include <QQmlContext>
-#include <esdb/account/esdbaccountmodule.h>
-#include <QList>
-#include <QStringList>
+#include "signetapplication.h"
+#include "phonesecurity.h"
 
 int main(int argc, char *argv[])
 {
+	// If the app crashes, don't let the system save a copy of its memory,
+	// which can hold passwords from the device.
+	PhoneSecurity::disableCrashDumps();
 	QCoreApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
 
 	SignetApplication app(argc, argv);
-	__android_log_print(ANDROID_LOG_DEBUG, "SIGNET_ACTIVITY", "App start\n");
 
 	app.qmlEngine().load(QUrl(QStringLiteral("qrc:/main.qml")));
 	if (app.qmlEngine().rootObjects().isEmpty())
 		return -1;
 
-    app.init(false, QString());
+	app.init(false);
 
 	int rc = app.exec();
-	__android_log_print(ANDROID_LOG_DEBUG, "SIGNET_ACTIVITY", "App exit %d\n", rc);
+	// Don't leave a password on the clipboard after the app closes.
+	PhoneSecurity::clearClipboard();
 	return rc;
 }

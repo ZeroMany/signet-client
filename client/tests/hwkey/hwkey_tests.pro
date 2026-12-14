@@ -3,6 +3,10 @@
 # run anywhere, with no hardware and no network.
 #
 # Build and run:  qmake && make && ./hwkey_tests   (Windows: release\hwkey_tests.exe)
+#
+# "qmake CONFIG+=qt_crypto" builds them with Qt's HMAC instead of
+# libgcrypt's, as the Android app does. The known-answer test then proves
+# both give the same login keys.
 
 # Deliberately no "network" and no "gui": this proves the feature can't
 # reach the network.
@@ -24,6 +28,10 @@ SOURCES += tst_hwkey.cpp \
         $$CLIENT/../scrypt/crypto_scrypt_smix.c
 
 include($$CLIENT/hwkey/hwkey.pri)
+
+qt_crypto {
+DEFINES += HWKEY_QT_CRYPTO
+}
 
 INCLUDEPATH += $$CLIENT $$CLIENT/../scrypt
 QMAKE_CFLAGS += -std=gnu99

@@ -7,8 +7,8 @@
         <file>loading_entries.qml</file>
         <file>unlocked.qml</file>
         <file>../images/search.png</file>
-        <file>../images/plus.png</file>
         <file>connecting.qml</file>
+        <file>uninitialized.qml</file>
         <file>components/Banner.qml</file>
     </qresource>
 </RCC>

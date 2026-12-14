@@ -1,7 +1,16 @@
 #include "loginkey.h"
 
-#include <gcrypt.h>
 #include <cstring>
+
+// The desktop app uses libgcrypt. The Android app doesn't have libgcrypt,
+// so it uses Qt's HMAC instead (HWKEY_QT_CRYPTO). Both compute standard
+// HMAC-SHA1 / HMAC-SHA256, so they give exactly the same bytes; the tests
+// check this with fixed known answers built both ways.
+#ifdef HWKEY_QT_CRYPTO
+#include <QMessageAuthenticationCode>
+#else
+#include <gcrypt.h>
+#endif
 
 extern "C" {
 #include "crypto_scrypt.h"
@@ -25,6 +34,20 @@ bool scryptParamsSafe(const ScryptParams &s)
 	       s.p >= 1 && s.p <= 16;
 }
 
+#ifdef HWKEY_QT_CRYPTO
+enum { HMAC_SHA1 = 1, HMAC_SHA256 = 2 };
+
+QByteArray hmac(int algo, const QByteArray &key, const QByteArray &data)
+{
+	QMessageAuthenticationCode mac(algo == HMAC_SHA1 ? QCryptographicHash::Sha1
+							 : QCryptographicHash::Sha256);
+	mac.setKey(key);
+	mac.addData(data);
+	return mac.result();
+}
+#else
+enum { HMAC_SHA1 = GCRY_MD_SHA1, HMAC_SHA256 = GCRY_MD_SHA256 };
+
 QByteArray hmac(int algo, const QByteArray &key, const QByteArray &data)
 {
 	gcry_md_hd_t h;
@@ -41,6 +64,7 @@ QByteArray hmac(int algo, const QByteArray &key, const QByteArray &data)
 	gcry_md_close(h); // also wipes gcrypt's own copy
 	return result;
 }
+#endif
 
 void scrypt(const QString &password, const QByteArray &salt,
 	    unsigned int N, unsigned int r, unsigned int p, QByteArray &key)
@@ -174,7 +198,7 @@ void passwordKey(const QString &password, const QByteArray &hashfn,
 
 QByteArray challengeForSalt(const QByteArray &salt, int padByte)
 {
-	QByteArray data = hmac(GCRY_MD_SHA256, salt, QByteArray(CHALLENGE_LABEL));
+	QByteArray data = hmac(HMAC_SHA256, salt, QByteArray(CHALLENGE_LABEL));
 	if (data.size() != CHALLENGE_DATA_SIZE) {
 		return QByteArray();
 	}
@@ -199,7 +223,7 @@ QByteArray combine(const QByteArray &passwordKey, const QByteArray &response, in
 		return QByteArray();
 	}
 	QByteArray data = QByteArray(LOGIN_LABEL) + response;
-	QByteArray out = hmac(GCRY_MD_SHA256, passwordKey, data);
+	QByteArray out = hmac(HMAC_SHA256, passwordKey, data);
 	wipe(data);
 	if (out.size() < keyLength) {
 		wipe(out);
@@ -231,7 +255,7 @@ QByteArray softwareResponse(const QByteArray &secret, const QByteArray &challeng
 	}
 	// A secret shorter than 20 bytes is stored zero-padded on the YubiKey.
 	// HMAC pads short keys with zeros anyway, so both give the same answer.
-	return hmac(GCRY_MD_SHA1, secret, challenge.left(len));
+	return hmac(HMAC_SHA1, secret, challenge.left(len));
 }
 
 bool parseSecret(const QString &text, QByteArray &secret)

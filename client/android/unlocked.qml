@@ -12,6 +12,20 @@ Item {
     signal copyUsernameSignal(int index);
     signal copyPasswordSignal(int index);
 
+    // Called from signetdevicemanager.cpp (two arguments; the second is unused).
+    function showNote(text, unused)
+    {
+        noteLabel.text = text
+        noteLabel.visible = true
+        noteTimer.restart()
+    }
+
+    Timer {
+        id: noteTimer
+        interval: 8000
+        onTriggered: noteLabel.visible = false
+    }
+
     Item {
         id: filterRow
         anchors.top: parent.top
@@ -45,7 +59,6 @@ Item {
                 padding: 4
                 text: ""
                 onTextChanged: {
-                    console.debug("edited:" + filterText.text)
                     filterTextChangedSignal(filterText.text)
                 }
             }
@@ -102,7 +115,6 @@ Item {
 
             delegate: groupDelegate
             onCurrentIndexChanged: {
-                console.debug(currentText)
                 filterGroupChangedSignal(currentIndex);
             }
             focus: true
@@ -114,7 +126,7 @@ Item {
         id: entryView
         border.width: 2
         anchors.top: groupRow.bottom
-        anchors.bottom: actionsRow.top
+        anchors.bottom: noteLabel.top
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.margins: 10
@@ -128,6 +140,9 @@ Item {
                 id: entryDelegate
                 Text {
                     text: display
+                    width: entryListView.width
+                    height: Math.max(implicitHeight, 40)
+                    verticalAlignment: Text.AlignVCenter
                     MouseArea {
                         anchors.fill: parent
                         onClicked: entryListView.currentIndex = index
@@ -141,6 +156,17 @@ Item {
             focus: true
             highlightFollowsCurrentItem: true
         }
+    }
+
+    Label {
+        id: noteLabel
+        visible: false
+        anchors.bottom: actionsRow.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.margins: 10
+        height: visible ? implicitHeight : 0
+        wrapMode: Text.WordWrap
     }
 
     Row {

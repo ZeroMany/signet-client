@@ -108,11 +108,15 @@ gnu_linux {
 SOURCES += ../signet-base/signetdev/host/signetdev_linux.c
 }
 
+# Android has its own USB code, which replaces signet-base's outdated
+# Android and Unix files.
 android {
-SOURCES += ../signet-base/signetdev/host/signetdev_android.c
+SOURCES += android/signetdev_android.c \
+        android/jni/signetactivity.cpp
+HEADERS += android/signetdev_android.h
 }
 
-unix {
+unix:!android {
 SOURCES += ../signet-base/signetdev/host/signetdev_unix.c
 SOURCES += ../signet-base/signetdev/host/signetdev_unix.h
 }
@@ -482,7 +486,11 @@ INCLUDEPATH+=../qtcsv/include \
         esdb-gui/bookmark \
         esdb-gui/generic
 
+# The phone app has its own small screens (android/qml.qrc) and doesn't
+# show entry icons.
+!android {
 RESOURCES = resources.qrc icons/icons.qrc
+}
 
 DISTFILES += signet.rc \
     images/signet.iconset/icon_128x128.png \
@@ -498,38 +506,45 @@ DISTFILES += signet.rc \
     images/keyboard.xcf \
     images/signet.xcf \
     images/vault.xcf \
-    images/vault_open.xcf \
-    android/package/src/com/nthdimtech/SignetService.java
+    images/vault_open.xcf
 
 android {
-
+# The phone app is the original read-only app: unlock, find an entry, copy
+# its username or password. Changes to the vault are made on a computer.
 SOURCES += android/main.cpp \
         android/signetdevicemanager.cpp \
         android/esdbgroupmodel.cpp \
-        android/jni/signetactivity.cpp
+        android/phonesecurity.cpp
 
 HEADERS += android/signetdevicemanager.h \
-    android/esdbgroupmodel.h
-
+    android/esdbgroupmodel.h \
+    android/phonesecurity.h
 
 RESOURCES += android/qml.qrc
 
-QML_IMPORT_PATH =
+# YubiKey unlock (NFC, or USB through a hub), same key maths as desktop.
+include(hwkey/hwkey.pri)
 
-QML_DESIGNER_IMPORT_PATH =
-
-OTHER_FILES += \
-    android/package/AndroidManifest.xml
-
-DISTFILES += \
-    android/package/gradle/wrapper/gradle-wrapper.jar \
-    android/package/gradlew \
-    android/package/res/values/libs.xml \
-    android/package/build.gradle \
-    android/package/gradle/wrapper/gradle-wrapper.properties \
-    android/package/gradlew.bat \
-    android/package/res/xml/device_filter.xml \
-    android/package/src/com/nthdimtech/SignetActivity.java
+# 64-bit ARM, which covers phones from roughly 2017 on.
+ANDROID_ABIS = arm64-v8a
+ANDROID_MIN_SDK_VERSION = 23
+# Android 14. Newer targets (35+) make the app draw under the status and
+# navigation bars, which Qt 5 can't handle; 34 is still recent enough that
+# Android doesn't warn about an old app on phones up to Android 16.
+ANDROID_TARGET_SDK_VERSION = 34
+ANDROID_VERSION_NAME = 0.9.17.1
+ANDROID_VERSION_CODE = 5
 
 ANDROID_PACKAGE_SOURCE_DIR = $$PWD/android/package
+
+DISTFILES += \
+    android/package/AndroidManifest.xml \
+    android/package/build.gradle \
+    android/package/res/values/libs.xml \
+    android/package/res/xml/device_filter.xml \
+    android/package/src/com/nthdimtech/SignetActivity.java \
+    android/package/src/com/nthdimtech/SignetClipboard.java \
+    android/package/src/com/nthdimtech/ClipboardClearService.java \
+    android/package/src/com/nthdimtech/YubiKeyNfc.java \
+    android/package/src/com/nthdimtech/YubiKeyUsb.java
 }

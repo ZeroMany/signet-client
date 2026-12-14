@@ -35,7 +35,9 @@ extern "C" {
 #include "signetdev/common/signetdev_hc_common.h"
 }
 
+#ifndef Q_OS_ANDROID
 #include "systemtray.h"
+#endif
 
 Q_DECLARE_METATYPE(signetdevCmdRespInfo)
 Q_DECLARE_METATYPE(signetdev_startup_resp_data)
