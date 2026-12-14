@@ -522,6 +522,9 @@ HEADERS += android/signetdevicemanager.h \
 
 RESOURCES += android/qml.qrc
 
+# The shared entry (esdb) code includes a few desktop headers (unused here).
+INCLUDEPATH += desktop
+
 # YubiKey unlock (NFC, or USB through a hub), same key maths as desktop.
 include(hwkey/hwkey.pri)
 
