@@ -33,6 +33,9 @@ class LoginWindow : public QWidget
 	bool m_preparingLogin;
 	bool m_hwKeyRequired;
 	int m_hwKeySlot;
+	// Copy of the login key, kept only from sending it until the Signet
+	// answers, and only when a YubiKey challenge refresh is due.
+	QByteArray m_refreshKey;
 	void showEvent(QShowEvent *event);
 	void updateWidgetState();
 	void updateHardwareKeyInfo();

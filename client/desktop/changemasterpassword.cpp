@@ -236,6 +236,7 @@ void ChangeMasterPassword::signetdevCmdResp(signetdevCmdRespInfo info)
 		connect(box, SIGNAL(finished(int)), this, SLOT(close()));
 		SignetApplication::get()->setHashfn(m_newHashfn);
 		SignetApplication::get()->setSalt(m_newSalt);
+		emit saltChanged();
 		m_securityLevelComment->show();
 	}
 	break;

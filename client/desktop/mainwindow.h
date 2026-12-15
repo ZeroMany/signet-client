@@ -33,8 +33,10 @@ class MainWindow;
 #include <QTimer>
 #include <QDateTime>
 #include <QString>
+#include <QPointer>
 
 class ButtonWaitDialog;
+class ChallengeRefresh;
 class ButtonWaitWidget;
 class QFile;
 class LoginWindow;
@@ -86,7 +88,18 @@ public:
 	{
 		return m_loggedInStack;
 	}
+
+	// True if the YubiKey challenge should be refreshed after this unlock.
+	bool challengeRefreshDue() const;
+	// Called by the unlock window after a successful YubiKey unlock when a
+	// refresh is due. Kept in memory only until the refresh is offered.
+	void setPendingChallengeRefresh(const QString &password, const QByteArray &loginKey);
 private:
+	QString m_refreshPassword;
+	QByteArray m_refreshLoginKey;
+	QPointer<ChallengeRefresh> m_challengeRefresh;
+	void clearPendingChallengeRefresh();
+	void runAutoBackupCheckOnce();
 	Database *m_keePassDatabase;
 	QProgressBar *m_wipeProgress;
 	QWidget *m_wipingWidget;
@@ -208,6 +221,10 @@ private:
 public slots:
 	void abort();
 	void quit();
+	// The Signet has a new salt (refresh, new YubiKey, new password).
+	void noteChallengeRefreshed();
+	void startChallengeRefresh();
+	void challengeRefreshFinished();
 	void enterDeviceState(int);
 	void logoutUi();
 	void changePasswordUi();

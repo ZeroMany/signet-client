@@ -32,10 +32,11 @@ QLineEdit *secretEdit()
 }
 }
 
-HardwareKeyDialog::HardwareKeyDialog(QWidget *parent) :
+HardwareKeyDialog::HardwareKeyDialog(QWidget *parent, bool refresh) :
 	QDialog(parent),
 	m_enabledNow(false),
 	m_slotNow(0),
+	m_padModeNow(HwKey::PAD_UNKNOWN),
 	m_buttonDialog(nullptr),
 	m_signetdevCmdToken(-1),
 	m_pendingAction(ACTION_ENABLE)
@@ -48,6 +49,7 @@ HardwareKeyDialog::HardwareKeyDialog(QWidget *parent) :
 	HwKey::parseHashfn(SignetApplication::get()->getHashfn(), scrypt, cfg);
 	m_enabledNow = cfg.required;
 	m_slotNow = cfg.slot;
+	m_padModeNow = cfg.padMode;
 
 	m_rekey = new HwKey::Rekey(this);
 	connect(m_rekey, SIGNAL(finished(int)), this, SLOT(keysReady(int)));
@@ -94,9 +96,18 @@ HardwareKeyDialog::HardwareKeyDialog(QWidget *parent) :
 
 	m_actionBox = new QGroupBox("What do you want to do?");
 	QBoxLayout *act = new QBoxLayout(QBoxLayout::TopToBottom);
+	m_refresh = new QRadioButton("Refresh the challenge (keep this YubiKey and password)");
+	m_refreshCheckBackup = new QCheckBox("Also check that a backup YubiKey still matches");
+	QLabel *refreshNote = new noteText(
+		"Gives your Signet a new random challenge, so an answer your YubiKey gave before can no "
+		"longer unlock it. Your password, your YubiKeys and the recovery secret keep working.");
+	refreshNote->setWordWrap(true);
 	m_replace = new QRadioButton("Switch to a different YubiKey or slot");
 	m_disable = new QRadioButton("Turn the YubiKey off (password only)");
-	m_replace->setChecked(true);
+	(refresh ? m_refresh : m_replace)->setChecked(true);
+	act->addWidget(m_refresh);
+	act->addWidget(refreshNote);
+	act->addWidget(m_refreshCheckBackup);
 	act->addWidget(m_replace);
 	act->addWidget(m_disable);
 	m_actionBox->setLayout(act);
@@ -149,6 +160,7 @@ HardwareKeyDialog::HardwareKeyDialog(QWidget *parent) :
 	connect(m_applyButton, SIGNAL(clicked()), this, SLOT(apply()));
 	connect(close, SIGNAL(clicked()), this, SLOT(close()));
 	connect(m_useRecovery, SIGNAL(toggled(bool)), this, SLOT(updateVisibility()));
+	connect(m_refresh, SIGNAL(toggled(bool)), this, SLOT(updateVisibility()));
 	connect(m_replace, SIGNAL(toggled(bool)), this, SLOT(updateVisibility()));
 	connect(m_disable, SIGNAL(toggled(bool)), this, SLOT(updateVisibility()));
 	connect(m_proofSecret, SIGNAL(toggled(bool)), this, SLOT(updateVisibility()));
@@ -165,6 +177,9 @@ HardwareKeyDialog::Action HardwareKeyDialog::currentAction() const
 	if (!m_enabledNow) {
 		return ACTION_ENABLE;
 	}
+	if (m_refresh->isChecked()) {
+		return ACTION_REFRESH;
+	}
 	return m_disable->isChecked() ? ACTION_DISABLE : ACTION_REPLACE;
 }
 
@@ -173,10 +188,13 @@ void HardwareKeyDialog::updateVisibility()
 	m_currentBox->setVisible(m_enabledNow);
 	m_currentRecovery->setVisible(m_useRecovery->isChecked());
 	m_actionBox->setVisible(m_enabledNow);
-	m_newBox->setVisible(currentAction() != ACTION_DISABLE);
+	Action action = currentAction();
+	m_newBox->setVisible(action == ACTION_ENABLE || action == ACTION_REPLACE);
+	m_refreshCheckBackup->setVisible(action == ACTION_REFRESH);
 	m_proofSecretEdit->setEnabled(m_proofSecret->isChecked());
 	if (m_enabledNow) {
-		m_applyButton->setText(currentAction() == ACTION_DISABLE ? "Turn off" : "Switch key");
+		m_applyButton->setText(action == ACTION_DISABLE ? "Turn off" :
+				       action == ACTION_REFRESH ? "Refresh" : "Switch key");
 	}
 	adjustSize();
 }
@@ -196,7 +214,9 @@ void HardwareKeyDialog::showError(int status)
 	if (status == HwKey::STATUS_CANCELED) {
 		return;
 	}
-	int slot = currentAction() == ACTION_DISABLE ? m_slotNow : m_slot->currentData().toInt();
+	Action action = currentAction();
+	int slot = (action == ACTION_DISABLE || action == ACTION_REFRESH) ? m_slotNow :
+		m_slot->currentData().toInt();
 	SignetApplication::messageBoxError(
 		status == HwKey::STATUS_BAD_SETTINGS ? QMessageBox::Critical : QMessageBox::Warning,
 		TITLE, HwKey::statusMessage((HwKey::Status)status, slot), this);
@@ -257,6 +277,14 @@ void HardwareKeyDialog::apply()
 			return;
 		}
 		req.newRequired = false;
+	} else if (action == ACTION_REFRESH) {
+		// Same password, key and slot; only a new salt (and challenge).
+		req.newRequired = true;
+		req.newSlot = m_slotNow;
+		req.knownPadMode = m_padModeNow;
+		req.refresh = true;
+		req.proof = m_refreshCheckBackup->isChecked() ? HwKey::Rekey::PROOF_BACKUP_KEY :
+			HwKey::Rekey::PROOF_NONE;
 	} else {
 		req.newRequired = true;
 		req.newSlot = m_slot->currentData().toInt();
@@ -310,7 +338,8 @@ void HardwareKeyDialog::keysReady(int status)
 	m_newHashfn = m_rekey->newHashfn();
 	m_newSalt = m_rekey->newSalt();
 	m_buttonDialog = new ButtonWaitDialog(TITLE,
-		m_pendingAction == ACTION_DISABLE ? "turn the YubiKey off" : "switch the YubiKey on",
+		m_pendingAction == ACTION_DISABLE ? "turn the YubiKey off" :
+		m_pendingAction == ACTION_REFRESH ? "refresh the YubiKey challenge" : "switch the YubiKey on",
 		this, true);
 	connect(m_buttonDialog, SIGNAL(finished(int)), this, SLOT(buttonDialogFinished(int)));
 	m_buttonDialog->show();
@@ -348,8 +377,13 @@ void HardwareKeyDialog::signetdevCmdResp(signetdevCmdRespInfo info)
 	case OKAY: {
 		SignetApplication::get()->setHashfn(m_newHashfn);
 		SignetApplication::get()->setSalt(m_newSalt);
+		emit saltChanged();
 		QString msg = m_pendingAction == ACTION_DISABLE ?
 			QString("The YubiKey is now off. Your Signet unlocks with the master password alone.") :
+			m_pendingAction == ACTION_REFRESH ?
+			QString("Done. Your Signet now asks your YubiKey a new challenge. Your password and "
+				"YubiKeys are unchanged.\n\nBackup files and backup Signets made before now still "
+				"use the old challenge until you make a new backup (or refresh them too).") :
 			QString("Done. From now on your Signet needs your master password and a touch of your "
 				"YubiKey to unlock.\n\nImportant: make a new backup now (Device, Backup to file). "
 				"Backups made before today can still be opened with the password alone, so store "

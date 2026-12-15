@@ -40,6 +40,7 @@ public:
 	virtual ~ChangeMasterPassword();
 signals:
 	void abort();
+	void saltChanged(); // the Signet now has a new salt (and challenge)
 public slots:
 	void signetdevCmdResp(signetdevCmdRespInfo info);
 	void keysReady(int status);

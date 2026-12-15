@@ -101,6 +101,7 @@ LoginWindow::~LoginWindow()
 	m_preparingLogin = false;
 	m_loggingIn = false;
 	m_keyBuilder->cancel();
+	HwKey::wipe(m_refreshKey);
 }
 
 void LoginWindow::updateHardwareKeyInfo()
@@ -164,6 +165,11 @@ void LoginWindow::keyGenerated(int status)
 	}
 
 	updateWidgetState();
+	HwKey::wipe(m_refreshKey);
+	if (m_hwKeyRequired && !m_useRecovery->isChecked() && m_parent->challengeRefreshDue()) {
+		// Needed for the refresh offered right after this unlock.
+		m_refreshKey = QByteArray(key.constData(), key.size());
+	}
 	ButtonWaitWidget *w = m_parent->beginButtonWait("unlock device", false);
 	connect(w, SIGNAL(timeout()), this, SLOT(buttonWaitFinished()));
 	connect(w, SIGNAL(canceled()), this, SLOT(buttonWaitFinished()));
@@ -175,6 +181,7 @@ void LoginWindow::keyGenerated(int status)
 
 void LoginWindow::buttonWaitFinished()
 {
+	HwKey::wipe(m_refreshKey);
 	m_loggingIn = false;
 	m_preparingLogin = false;
 	m_passwordInput->setText("");
@@ -249,6 +256,13 @@ void LoginWindow::signetdevCmdResp(signetdevCmdRespInfo info)
 	m_loggingIn = false;
 	m_preparingLogin = false;
 	updateWidgetState();
+
+	if (resp_code == OKAY && !m_refreshKey.isEmpty()) {
+		QString password = m_passwordInput->text();
+		m_parent->setPendingChallengeRefresh(password, m_refreshKey);
+		HwKey::wipe(password);
+	}
+	HwKey::wipe(m_refreshKey);
 
 	switch (resp_code) {
 	case OKAY:

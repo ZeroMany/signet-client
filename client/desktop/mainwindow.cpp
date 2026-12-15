@@ -25,6 +25,8 @@
 #include <QJsonDocument>
 #include <QStandardPaths>
 #include "appdirs.h"
+#include "challengerefresh.h"
+#include "hwkey/loginkey.h"
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QJsonArray>
@@ -811,14 +813,78 @@ void MainWindow::changePasswordUi()
 {
 	ChangeMasterPassword *cmp = new ChangeMasterPassword(this);
 	connect(cmp, SIGNAL(abort()), this, SLOT(abort()));
+	connect(cmp, SIGNAL(saltChanged()), this, SLOT(noteChallengeRefreshed()));
 	connect(cmp, SIGNAL(finished(int)), cmp, SLOT(deleteLater()));
 	cmp->show();
+}
+
+bool MainWindow::challengeRefreshDue() const
+{
+	int days = m_settings.challengeRefreshDays;
+	return days > 0 && m_settings.lastChallengeRefresh.isValid() &&
+	       m_settings.lastChallengeRefresh.daysTo(QDateTime::currentDateTime()) >= days;
+}
+
+void MainWindow::setPendingChallengeRefresh(const QString &password, const QByteArray &loginKey)
+{
+	clearPendingChallengeRefresh();
+	m_refreshPassword = password;
+	m_refreshLoginKey = loginKey;
+}
+
+void MainWindow::clearPendingChallengeRefresh()
+{
+	HwKey::wipe(m_refreshPassword);
+	HwKey::wipe(m_refreshLoginKey);
+}
+
+void MainWindow::noteChallengeRefreshed()
+{
+	m_settings.lastChallengeRefresh = QDateTime::currentDateTime();
+	saveSettings();
+}
+
+void MainWindow::runAutoBackupCheckOnce()
+{
+	if (m_backupRestoreSupported && !m_autoBackupCheckPerformed) {
+		m_autoBackupCheckPerformed = true;
+		autoBackupCheck();
+	}
+}
+
+void MainWindow::startChallengeRefresh()
+{
+	if (m_refreshLoginKey.isEmpty() || m_challengeRefresh ||
+	    m_deviceState != SignetApplication::STATE_LOGGED_IN) {
+		clearPendingChallengeRefresh();
+		return;
+	}
+	int days = m_settings.lastChallengeRefresh.isValid() ?
+		(int)m_settings.lastChallengeRefresh.daysTo(QDateTime::currentDateTime()) : 0;
+	m_challengeRefresh = new ChallengeRefresh(this, m_refreshPassword, m_refreshLoginKey, days);
+	clearPendingChallengeRefresh();
+	connect(m_challengeRefresh, SIGNAL(refreshed()), this, SLOT(noteChallengeRefreshed()));
+	connect(m_challengeRefresh, SIGNAL(finished()), this, SLOT(challengeRefreshFinished()));
+	connect(m_challengeRefresh, SIGNAL(abort()), this, SLOT(abort()));
+	m_challengeRefresh->start();
+}
+
+void MainWindow::challengeRefreshFinished()
+{
+	if (m_challengeRefresh) {
+		m_challengeRefresh->deleteLater();
+		m_challengeRefresh = nullptr;
+	}
+	if (m_deviceState == SignetApplication::STATE_LOGGED_IN) {
+		runAutoBackupCheckOnce();
+	}
 }
 
 void MainWindow::hardwareKeyUi()
 {
 	HardwareKeyDialog *d = new HardwareKeyDialog(this);
 	connect(d, SIGNAL(abort()), this, SLOT(abort()));
+	connect(d, SIGNAL(saltChanged()), this, SLOT(noteChallengeRefreshed()));
 	connect(d, SIGNAL(finished(int)), d, SLOT(deleteLater()));
 	d->show();
 }
@@ -973,6 +1039,9 @@ void MainWindow::saveSettings()
 	obj.insert("lastRemoveableBackup", QJsonValue(m_settings.lastRemoveableBackup.toString()));
 	obj.insert("activeKeyboardLayout", QJsonValue(m_settings.activeKeyboardLayout));
 	obj.insert("autoLockMinutes", QJsonValue(m_settings.autoLockMinutes));
+	obj.insert("challengeRefreshDays", QJsonValue(m_settings.challengeRefreshDays));
+	obj.insert("lastChallengeRefresh", QJsonValue(m_settings.lastChallengeRefresh.isValid() ?
+		m_settings.lastChallengeRefresh.toString(Qt::ISODate) : QString()));
 #ifndef Q_OS_MACOS
 	obj.insert("minimizeToTray", QJsonValue(m_settings.minimizeToTray));
 #endif
@@ -1239,6 +1308,16 @@ void MainWindow::loadSettings()
 	} else {
 		m_settings.autoLockMinutes = 10;
 	}
+
+	QJsonValue challengeRefreshDays = obj.value("challengeRefreshDays");
+	if (challengeRefreshDays.isDouble()) {
+		m_settings.challengeRefreshDays = qBound(0, challengeRefreshDays.toInt(), 365);
+	} else {
+		m_settings.challengeRefreshDays = 30;
+	}
+	QJsonValue lastChallengeRefresh = obj.value("lastChallengeRefresh");
+	m_settings.lastChallengeRefresh = lastChallengeRefresh.isString() ?
+		QDateTime::fromString(lastChallengeRefresh.toString(), Qt::ISODate) : QDateTime();
 
 #ifdef Q_OS_MACOS
 	m_settings.minimizeToTray = false;
@@ -1699,10 +1778,24 @@ void MainWindow::enterDeviceState(int state)
 		m_eraseDeviceAction->setVisible(false);
 		m_loggedInStack->setCurrentIndex(0);
 
-		if (m_backupRestoreSupported && !m_autoBackupCheckPerformed) {
-			m_autoBackupCheckPerformed = true;
-			autoBackupCheck();
+		if (m_backupRestoreSupported) {
 			m_backupAction->setVisible(true);
+		}
+		if (!m_refreshLoginKey.isEmpty() && !m_challengeRefresh) {
+			// Refresh first, so an automatic backup made next already
+			// has the new challenge.
+			QTimer::singleShot(0, this, SLOT(startChallengeRefresh()));
+		} else if (!m_challengeRefresh) {
+			runAutoBackupCheckOnce();
+		}
+		{
+			// Start counting from the first YubiKey unlock on this computer.
+			HwKey::ScryptParams sp;
+			HwKey::Config cfg;
+			if (!m_settings.lastChallengeRefresh.isValid() &&
+			    HwKey::parseHashfn(SignetApplication::get()->getHashfn(), sp, cfg) && cfg.required) {
+				noteChallengeRefreshed();
+			}
 		}
 		m_changePasswordAction->setVisible(true);
 		m_hardwareKeyAction->setVisible(true);
@@ -1722,6 +1815,16 @@ void MainWindow::enterDeviceState(int state)
 
 	if (!m_loggedIn) {
 		m_autoBackupCheckPerformed = false;
+	}
+
+	if (m_deviceState != SignetApplication::STATE_LOGGED_IN &&
+	    m_deviceState != SignetApplication::STATE_LOGGED_IN_LOADING_ACCOUNTS) {
+		// Logged out, locked or unplugged: drop the pending refresh.
+		clearPendingChallengeRefresh();
+		if (m_challengeRefresh && m_deviceState != SignetApplication::STATE_BACKING_UP) {
+			m_challengeRefresh->deleteLater();
+			m_challengeRefresh = nullptr;
+		}
 	}
 
 	bool fileActionsEnabled = (m_deviceState == SignetApplication::STATE_LOGGED_IN);

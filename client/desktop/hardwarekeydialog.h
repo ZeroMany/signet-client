@@ -28,10 +28,12 @@ class HardwareKeyDialog : public QDialog
 {
 	Q_OBJECT
 public:
-	explicit HardwareKeyDialog(QWidget *parent = nullptr);
+	// `refresh` preselects "Refresh the challenge" (Settings, Refresh now).
+	explicit HardwareKeyDialog(QWidget *parent = nullptr, bool refresh = false);
 	~HardwareKeyDialog() override;
 signals:
 	void abort();
+	void saltChanged(); // the Signet now has a new salt (and challenge)
 private slots:
 	void updateVisibility();
 	void apply();
@@ -40,13 +42,14 @@ private slots:
 	void buttonDialogFinished(int code);
 	void signetdevCmdResp(signetdevCmdRespInfo info);
 private:
-	enum Action { ACTION_ENABLE, ACTION_REPLACE, ACTION_DISABLE };
+	enum Action { ACTION_ENABLE, ACTION_REFRESH, ACTION_REPLACE, ACTION_DISABLE };
 	Action currentAction() const;
 	void setBusy(bool busy);
 	void showError(int status);
 
 	bool m_enabledNow;
 	int m_slotNow;
+	int m_padModeNow;
 
 	QLabel *m_status;
 	QLineEdit *m_password;
@@ -54,6 +57,8 @@ private:
 	QCheckBox *m_useRecovery;
 	QLineEdit *m_currentRecovery;
 	QGroupBox *m_actionBox;
+	QRadioButton *m_refresh;
+	QCheckBox *m_refreshCheckBackup;
 	QRadioButton *m_replace;
 	QRadioButton *m_disable;
 	QGroupBox *m_newBox;
