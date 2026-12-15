@@ -5,7 +5,11 @@
 	<key>CFBundleExecutable</key>
 	<string>signet</string>
 	<key>CFBundleGetInfoString</key>
-	<string>0.9.17.1 Copyright 2020 Nth Dimension</string>
+	<string>@FULL_VERSION@</string>
+	<key>CFBundleShortVersionString</key>
+	<string>@FULL_VERSION@</string>
+	<key>CFBundleVersion</key>
+	<string>@FULL_VERSION@</string>
 	<key>CFBundleIconFile</key>
 	<string>signet.icns</string>
 	<key>CFBundleIdentifier</key>

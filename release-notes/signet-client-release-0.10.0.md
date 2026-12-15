@@ -34,3 +34,8 @@ The first release of this copy of the Signet client, after the original
 - Quit cleanly on Ctrl+C, kill or a closed terminal (Mac and Linux)
 
 - The YubiKey note in the settings no longer gets cropped
+
+### Other changes
+
+- Every build (Windows, Linux, Mac and Android) now takes its version from
+  one file, client/version.pri

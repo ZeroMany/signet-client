@@ -134,18 +134,19 @@ public:
 		STATE_BOOTLOADER
 	};
 
-	// Update both of these, and add a file to release-notes/, each time
-	// a new version is released.
+	// The version and release date are set in version.pri.
 	static QDate getReleaseDate()
 	{
-		return QDate(2026,12,15);
+		return QDate(SIGNET_RELEASE_DATE / 10000,
+			     SIGNET_RELEASE_DATE / 100 % 100,
+			     SIGNET_RELEASE_DATE % 100);
 	}
 
 	void getClientVersion(int &major, int &minor, int &step, int &subStep)
 	{
-		major = 0;
-		minor = 10;
-		step = 0;
+		major = SIGNET_VERSION_MAJOR;
+		minor = SIGNET_VERSION_MINOR;
+		step = SIGNET_VERSION_PATCH;
 		subStep = 0;
 	}
 

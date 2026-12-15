@@ -77,6 +77,12 @@ jobs:
             --gradle
           cp android-build/build/outputs/apk/debug/android-build-debug.apk ../signet-android.apk
 
+      - name: Check the app's version
+        run: |
+          want=$(sed -nE 's/^SIGNET_VERSION_(MAJOR|MINOR|PATCH) *= *//p' client/version.pri | paste -sd. -)
+          grep -o 'android:versionName="[^"]*"' build/android-build/AndroidManifest.xml
+          grep -q "android:versionName=\"$want\"" build/android-build/AndroidManifest.xml
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: signet-android
