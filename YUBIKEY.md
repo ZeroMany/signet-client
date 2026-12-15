@@ -21,7 +21,8 @@ The challenge is built from a random value (the *salt*) that the Signet
 stores. So nothing extra is saved on your computer, and any computer with
 this app can unlock your Signet as long as you have the password and the
 YubiKey. A new salt, and so a new challenge, is made each time you change
-your password or your key.
+your password or your key, and each time you refresh the challenge (see
+below).
 
 The Signet also records that a YubiKey is required. This app then always
 asks for the key. Older Signet apps don't recognise the setting, so they
@@ -170,6 +171,33 @@ to the Signet:
 and you touch it twice: once for the old password, once for the new one.
 Your recovery secret and backup key keep working.
 
+## Refreshing the challenge
+
+The YubiKey always gives the same answer to the same challenge, so a
+recorded answer works like a second password. Refreshing gives the Signet a
+new random salt, and so a new challenge, and re-locks the vault under the
+answer to it. An answer (or login key) recorded before the refresh can no
+longer unlock this Signet.
+
+Nothing else changes: same password, same YubiKey slot secret, so your backup
+YubiKeys, the recovery secret and the app on your other computers and phone
+keep working without any changes. The app asks the Signet for its salt every
+time it connects, and doesn't save it.
+
+- **Automatically.** In **Settings**, *Refresh the YubiKey challenge every*
+  sets how often (default 30 days, or *Never*). When it's due, the app asks
+  right after you unlock: touch your YubiKey once, then hold the Signet's
+  button. *Later* asks again at the next unlock. The app saves only the
+  date of the last refresh, per computer. It isn't asked for when you
+  unlock with the recovery secret.
+- **By hand.** **Settings → Refresh now...**, or **Device → YubiKey...** and
+  *Refresh the challenge*. This one can also check that a backup YubiKey
+  still matches, and stops without changing anything if it doesn't.
+
+Backup files and backup Signets made before a refresh keep the old
+challenge. They still open with your password and any of your YubiKeys. Make
+a new backup (or refresh the backup Signet too) to move them on.
+
 ## Switching to a different YubiKey or slot
 
 Open **Device → YubiKey...**, choose *Switch to a different YubiKey or slot*,
@@ -204,10 +232,11 @@ If you have a backup YubiKey, just use it instead.
 - **The recovery secret is powerful.** The written-down secret plus your
   password can unlock the vault without any YubiKey. Store it as carefully
   as the key.
-- **The challenge only changes when you change your password or key.**
-  Someone who borrows your YubiKey and touches it could record that one
-  answer. If you think that happened, change your master password. That
-  makes a new challenge.
+- **The challenge stays the same between refreshes.** Someone who borrows
+  your YubiKey and touches it could record that one answer, and it works
+  until the next refresh. If you think that happened, refresh now
+  (**Settings → Refresh now...**). The Signet's button press is still needed
+  for every refresh, so a program on your computer can't do it silently.
 - **The touch check is a timing check.** The YubiKey can't report whether
   *Require touch* is on. Over the keyboard interface the key does report
   that it is blinking and waiting, and the app accepts that as proof.

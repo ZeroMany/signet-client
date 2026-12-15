@@ -44,6 +44,11 @@ public:
 		QByteArray oldHashfn;
 		QByteArray oldSalt;
 		QByteArray oldRecoverySecret; // empty: use the YubiKey if one is needed
+		// The current login key, when it is already known because the
+		// Signet was unlocked with it a moment ago. The current-login step
+		// is then skipped (no extra touch, no scrypt), and oldPassword is
+		// not used. Used by the challenge refresh after unlocking.
+		QByteArray oldKey;
 		QString newPassword;
 		ScryptParams newScrypt;
 		bool newRequired = false;
@@ -52,6 +57,9 @@ public:
 		Proof proof = PROOF_NONE;
 		QByteArray proofSecret;
 		int keyLength = 32;
+		// Same password, same key and slot, only a new salt (and so a new
+		// challenge). Only changes the wording of the touch prompts.
+		bool refresh = false;
 	};
 
 	explicit Rekey(QObject *parent = nullptr);
@@ -88,6 +96,7 @@ private:
 	void fail(int status);
 	void clearSecrets();
 	void finishNewKey();
+	void startNewPassword();
 
 	LoginKeyBuilder *m_builder;
 	Request m_req;
@@ -102,6 +111,7 @@ private:
 	quint32 m_serial;
 	int m_padMode;
 	bool m_touched; // a YubiKey touch has been asked for in this run
+	bool m_refresh;
 };
 
 } // namespace HwKey

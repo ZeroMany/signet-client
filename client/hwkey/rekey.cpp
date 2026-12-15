@@ -14,7 +14,8 @@ Rekey::Rekey(QObject *parent) :
 	m_step(STEP_NONE),
 	m_serial(0),
 	m_padMode(PAD_UNKNOWN),
-	m_touched(false)
+	m_touched(false),
+	m_refresh(false)
 {
 	connect(m_builder, SIGNAL(finished(int)), this, SLOT(builderFinished(int)));
 	connect(m_builder, &LoginKeyBuilder::touchNeeded, this, [this]() { m_touched = true; });
@@ -47,6 +48,7 @@ void Rekey::clearSecrets()
 	wipe(m_req.oldPassword);
 	wipe(m_req.newPassword);
 	wipe(m_req.oldRecoverySecret);
+	wipe(m_req.oldKey);
 	wipe(m_req.proofSecret);
 	wipe(m_newPasswordKey);
 	wipe(m_response);
@@ -73,6 +75,7 @@ void Rekey::start(const Request &request)
 	m_req = request;
 	m_serial = 0;
 	m_touched = false;
+	m_refresh = request.refresh;
 	m_padMode = request.knownPadMode;
 	if (request.newRequired && request.newSlot != 1 && request.newSlot != 2) {
 		fail(STATUS_ERROR);
@@ -84,6 +87,18 @@ void Rekey::start(const Request &request)
 		return;
 	}
 	m_newSalt = randomSalt();
+	if (!m_req.oldKey.isEmpty()) {
+		if (m_req.oldKey.size() != m_req.keyLength) {
+			fail(STATUS_ERROR);
+			return;
+		}
+		m_oldKey = m_req.oldKey;
+		m_req.oldKey.clear(); // m_oldKey now holds the only copy
+		wipe(m_req.oldPassword);
+		wipe(m_req.oldRecoverySecret);
+		startNewPassword();
+		return;
+	}
 	m_step = STEP_CURRENT_LOGIN;
 	m_builder->start(m_req.oldPassword, m_req.oldHashfn, m_req.oldSalt,
 			 m_req.keyLength, m_req.oldRecoverySecret);
@@ -110,8 +125,14 @@ QString Rekey::stepDescription() const
 {
 	switch (m_step) {
 	case STEP_CURRENT_LOGIN:
+		if (m_refresh) {
+			return "This first touch unlocks with the current challenge.";
+		}
 		return "This first touch confirms the YubiKey you use now.";
 	case STEP_NEW_KEY:
+		if (m_refresh) {
+			return "This touch answers your Signet's new challenge.";
+		}
 		return "This touch sets up the YubiKey you want to use from now on.";
 	case STEP_NEW_KEY_AGAIN:
 		return "Touch the same key once more, so the app can learn how its slot reads challenges.";
@@ -133,16 +154,10 @@ void Rekey::builderFinished(int status)
 	}
 
 	switch (m_step) {
-	case STEP_CURRENT_LOGIN: {
+	case STEP_CURRENT_LOGIN:
 		m_oldKey = m_builder->takeKey();
-		// Scramble the new password with the new salt. The scrypt part is
-		// the same whether or not a YubiKey is used.
-		Config none;
-		QByteArray pwOnly = buildHashfn(m_req.newScrypt, none);
-		m_step = STEP_NEW_PASSWORD;
-		m_builder->startPasswordKey(m_req.newPassword, pwOnly, m_newSalt, m_req.keyLength);
-		wipe(m_req.newPassword);
-	} break;
+		startNewPassword();
+		break;
 	case STEP_NEW_PASSWORD:
 		m_newPasswordKey = m_builder->takeKey();
 		if (!m_req.newRequired) {
@@ -199,6 +214,17 @@ void Rekey::builderFinished(int status)
 	default:
 		break;
 	}
+}
+
+void Rekey::startNewPassword()
+{
+	// Scramble the new password with the new salt. The scrypt part is
+	// the same whether or not a YubiKey is used.
+	Config none;
+	QByteArray pwOnly = buildHashfn(m_req.newScrypt, none);
+	m_step = STEP_NEW_PASSWORD;
+	m_builder->startPasswordKey(m_req.newPassword, pwOnly, m_newSalt, m_req.keyLength);
+	wipe(m_req.newPassword);
 }
 
 void Rekey::finishNewKey()

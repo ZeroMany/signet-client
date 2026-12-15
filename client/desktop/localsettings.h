@@ -27,6 +27,13 @@ struct localSettings {
 	bool minimizeToTray;
 	// Log out after this many minutes without using the app (0 = never)
 	int autoLockMinutes;
+	// Offer to refresh the YubiKey challenge after unlocking once this
+	// many days have passed since the last refresh (0 = never).
+	int challengeRefreshDays;
+	// When the challenge was last refreshed from this computer (or the
+	// YubiKey or password last changed). Only a date: nothing from the
+	// Signet or the YubiKey is saved.
+	QDateTime lastChallengeRefresh;
 };
 
 #endif // LOCALSETTINGS_H

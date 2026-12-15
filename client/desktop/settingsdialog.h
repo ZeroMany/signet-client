@@ -35,6 +35,9 @@ class SettingsDialog : public QDialog
 	MainWindow *m_mainWindow;
 	bool applyPortableChange();
 	QSpinBox *m_autoLockMinutes;
+	QSpinBox *m_challengeRefreshDays;
+	QLabel *m_lastChallengeRefresh;
+	void updateLastChallengeRefresh();
 	QLabel *m_iconPackLabel;
 	QPushButton *m_removeIconPackButton;
 	void updateIconPackInfo();
@@ -50,6 +53,8 @@ public slots:
 	void keyboardLayoutTesterClosing(bool applyChanges);
 	void importIconPack();
 	void removeIconPack();
+	void refreshChallengeNow();
+	void challengeRefreshed();
 };
 
 #endif // SETTINGSDIALOG_H

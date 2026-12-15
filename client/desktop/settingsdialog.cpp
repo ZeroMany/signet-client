@@ -17,6 +17,8 @@
 
 #include "entryiconprovider.h"
 #include "appdirs.h"
+#include "hardwarekeydialog.h"
+#include "hwkey/loginkey.h"
 #include "signetapplication.h"
 
 #include "style.h"
@@ -134,6 +136,33 @@ SettingsDialog::SettingsDialog(MainWindow *mainWindow, bool initial) :
 	autoLockLayout->addWidget(new genericText("Log out after not using the app for"));
 	autoLockLayout->addWidget(m_autoLockMinutes);
 
+	// Refreshing the YubiKey challenge (only shown when a YubiKey is on)
+	HwKey::ScryptParams hwScrypt;
+	HwKey::Config hwCfg;
+	bool hwKeyOn = HwKey::parseHashfn(SignetApplication::get()->getHashfn(), hwScrypt, hwCfg) &&
+		       hwCfg.required;
+	m_challengeRefreshDays = new QSpinBox();
+	m_challengeRefreshDays->setRange(0, 365);
+	m_challengeRefreshDays->setSuffix(" days");
+	m_challengeRefreshDays->setSpecialValueText("Never");
+	m_challengeRefreshDays->setValue(m_settings->challengeRefreshDays);
+	QPushButton *refreshNowButton = new QPushButton("Refresh &now...");
+	connect(refreshNowButton, SIGNAL(pressed()), this, SLOT(refreshChallengeNow()));
+	QHBoxLayout *challengeRefreshLayout = new QHBoxLayout();
+	challengeRefreshLayout->addWidget(new genericText("Refresh the YubiKey challenge every"));
+	challengeRefreshLayout->addWidget(m_challengeRefreshDays);
+	challengeRefreshLayout->addWidget(refreshNowButton);
+	m_lastChallengeRefresh = new noteText(QString());
+	m_lastChallengeRefresh->setWordWrap(true);
+	updateLastChallengeRefresh();
+	QWidget *challengeRefreshWidget = new QWidget();
+	QVBoxLayout *challengeRefreshBox = new QVBoxLayout();
+	challengeRefreshBox->setContentsMargins(0, 0, 0, 0);
+	challengeRefreshBox->addLayout(challengeRefreshLayout);
+	challengeRefreshBox->addWidget(m_lastChallengeRefresh);
+	challengeRefreshWidget->setLayout(challengeRefreshBox);
+	challengeRefreshWidget->setVisible(hwKeyOn);
+
 #ifndef Q_OS_MACOS
 	m_minimizeToTray = new QCheckBox("&Minimize window to system tray");
 	m_minimizeToTray->setChecked(m_settings->minimizeToTray);
@@ -162,6 +191,7 @@ SettingsDialog::SettingsDialog(MainWindow *mainWindow, bool initial) :
 	topLayout->addLayout(keyboardLayoutConfigurationLayout);
 	topLayout->addLayout(iconPackLayout);
 	topLayout->addLayout(autoLockLayout);
+	topLayout->addWidget(challengeRefreshWidget);
 #ifndef Q_OS_MACOS
 	topLayout->addWidget(m_minimizeToTray);
 #endif
@@ -173,6 +203,32 @@ SettingsDialog::SettingsDialog(MainWindow *mainWindow, bool initial) :
 	setEnableDisable();
 	connect(m_localBackups, SIGNAL(clicked(bool)), this, SLOT(setEnableDisable()));
 	connect(m_removableBackups, SIGNAL(clicked(bool)), this, SLOT(setEnableDisable()));
+}
+
+void SettingsDialog::updateLastChallengeRefresh()
+{
+	const QDateTime &last = m_settings->lastChallengeRefresh;
+	m_lastChallengeRefresh->setText(last.isValid() ?
+		QString("Last refreshed from this computer: %1. When it's due, you're asked right after "
+			"unlocking: touch your YubiKey once, then hold the Signet's button.")
+			.arg(QLocale().toString(last.date(), QLocale::LongFormat)) :
+		QString("When it's due, you're asked right after unlocking: touch your YubiKey once, "
+			"then hold the Signet's button."));
+}
+
+void SettingsDialog::refreshChallengeNow()
+{
+	HardwareKeyDialog *d = new HardwareKeyDialog(this, true);
+	connect(d, SIGNAL(abort()), m_mainWindow, SLOT(abort()));
+	connect(d, SIGNAL(saltChanged()), m_mainWindow, SLOT(noteChallengeRefreshed()));
+	connect(d, SIGNAL(saltChanged()), this, SLOT(challengeRefreshed()));
+	connect(d, SIGNAL(finished(int)), d, SLOT(deleteLater()));
+	d->show();
+}
+
+void SettingsDialog::challengeRefreshed()
+{
+	updateLastChallengeRefresh();
 }
 
 void SettingsDialog::configureKeyboardLayout()
@@ -237,6 +293,7 @@ void SettingsDialog::okayPressed()
 	m_settings->activeKeyboardLayout = m_activeKeyboardLayout;
 	m_settings->keyboardLayouts = m_keyboardLayouts;
 	m_settings->autoLockMinutes = m_autoLockMinutes->value();
+	m_settings->challengeRefreshDays = m_challengeRefreshDays->value();
 #ifndef Q_OS_MACOS
 	m_settings->minimizeToTray = m_minimizeToTray->isChecked();
 #endif

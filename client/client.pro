@@ -314,6 +314,7 @@ SOURCES += desktop/main.cpp \
         desktop/loginwindow.cpp \
         desktop/touchprompt.cpp \
         desktop/hardwarekeydialog.cpp \
+        desktop/challengerefresh.cpp \
 	desktop/cleartextpasswordeditor.cpp \
 	desktop/cleartextpasswordselector.cpp \
 	desktop/datatypelistmodel.cpp
@@ -339,6 +340,7 @@ HEADERS +=  desktop/mainwindow.h \
         desktop/loginwindow.h \
         desktop/touchprompt.h \
         desktop/hardwarekeydialog.h \
+        desktop/challengerefresh.h \
 	desktop/cleartextpasswordeditor.h \
 	desktop/cleartextpasswordselector.h \
 	desktop/datatypelistmodel.h

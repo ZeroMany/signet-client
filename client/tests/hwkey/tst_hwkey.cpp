@@ -658,6 +658,161 @@ private slots:
 		QCOMPARE(runRekey(r, req), (int)STATUS_PROOF_MISMATCH);
 	}
 
+	// ---- Refreshing the challenge (same password, same keys) ----
+
+	Rekey::Request refreshRequest(const FakeSignet &dev, const QString &password)
+	{
+		Rekey::Request req;
+		req.oldPassword = password;
+		req.newPassword = password;
+		req.oldHashfn = dev.hashfn;
+		req.oldSalt = dev.salt;
+		ScryptParams sp;
+		Config c;
+		parseHashfn(dev.hashfn, sp, c);
+		req.newScrypt = sp;
+		req.newRequired = true;
+		req.newSlot = c.slot;
+		req.knownPadMode = c.padMode;
+		req.proof = Rekey::PROOF_NONE;
+		req.keyLength = KEY_LEN;
+		req.refresh = true;
+		return req;
+	}
+
+	void refreshChangesChallengeAndKeepsEverythingElse()
+	{
+		FakeSignet dev = FakeSignet::create("pw");
+		enable(dev, "pw");
+		QByteArray oldSalt = dev.salt;
+		QByteArray oldHashfn = dev.hashfn;
+		QByteArray oldChallenge = challengeForSalt(oldSalt);
+
+		// What an attacker could have recorded before the refresh.
+		LoginKeyBuilder before;
+		QCOMPARE(runBuilder(before, dev, "pw"), (int)STATUS_OK);
+		QByteArray oldLoginKey = before.takeKey();
+		QByteArray oldAnswer = softwareResponse(m_secret, oldChallenge, PAD_VARIABLE);
+
+		Rekey r;
+		QCOMPARE(runRekey(r, refreshRequest(dev, "pw")), (int)STATUS_OK);
+		QCOMPARE(dev.changeMasterPassword(r.takeOldKey(), r.takeNewKey(), r.newHashfn(), r.newSalt()), (int)OKAY);
+
+		// New salt and challenge, same settings. (login() below also
+		// checks the vault key inside is still the same one.)
+		QVERIFY(dev.salt != oldSalt);
+		QVERIFY(challengeForSalt(dev.salt) != oldChallenge);
+		QCOMPARE(dev.hashfn, oldHashfn);
+
+		// The same YubiKey still unlocks.
+		LoginKeyBuilder b;
+		QCOMPARE(runBuilder(b, dev, "pw"), (int)STATUS_OK);
+		QCOMPARE(dev.login(b.takeKey()), (int)OKAY);
+
+		// A backup YubiKey that took no part in the refresh unlocks too.
+		{
+			QMutexLocker l(&m_key->lock);
+			m_key->serial = 7654321;
+		}
+		LoginKeyBuilder backup;
+		QCOMPARE(runBuilder(backup, dev, "pw"), (int)STATUS_OK);
+		QCOMPARE(dev.login(backup.takeKey()), (int)OKAY);
+
+		// So does the recovery secret, with no YubiKey at all.
+		LoginKeyBuilder rec;
+		QCOMPARE(runBuilder(rec, dev, "pw", m_secret), (int)STATUS_OK);
+		QCOMPARE(dev.login(rec.takeKey()), (int)OKAY);
+
+		// What was recorded before no longer works: neither the old login
+		// key, nor the password plus the old answer.
+		QCOMPARE(dev.login(oldLoginKey), (int)BAD_PASSWORD);
+		QByteArray pwKey;
+		passwordKey("pw", dev.hashfn, dev.salt, KEY_LEN, pwKey);
+		QCOMPARE(dev.login(combine(pwKey, oldAnswer, KEY_LEN)), (int)BAD_PASSWORD);
+	}
+
+	void refreshAfterUnlockNeedsOneTouch()
+	{
+		FakeSignet dev = FakeSignet::create("pw");
+		enable(dev, "pw");
+		LoginKeyBuilder unlock;
+		QCOMPARE(runBuilder(unlock, dev, "pw"), (int)STATUS_OK);
+		QByteArray loginKey = unlock.takeKey();
+		QCOMPARE(dev.login(loginKey), (int)OKAY);
+
+		m_key->calls.storeRelease(0);
+		Rekey r;
+		Rekey::Request req = refreshRequest(dev, "pw");
+		req.oldPassword.clear(); // not needed: the login key is known
+		req.oldKey = loginKey;
+		QCOMPARE(runRekey(r, req), (int)STATUS_OK);
+		QCOMPARE(m_key->calls.loadAcquire(), 1); // only the new challenge
+		QCOMPARE(dev.changeMasterPassword(r.takeOldKey(), r.takeNewKey(), r.newHashfn(), r.newSalt()), (int)OKAY);
+
+		LoginKeyBuilder b;
+		QCOMPARE(runBuilder(b, dev, "pw"), (int)STATUS_OK);
+		QCOMPARE(dev.login(b.takeKey()), (int)OKAY);
+	}
+
+	void refreshWithWrongOldKeyChangesNothing()
+	{
+		FakeSignet dev = FakeSignet::create("pw");
+		enable(dev, "pw");
+		QByteArray salt = dev.salt;
+		Rekey r;
+		Rekey::Request req = refreshRequest(dev, "pw");
+		req.oldKey = randomBytes(KEY_LEN);
+		QCOMPARE(runRekey(r, req), (int)STATUS_OK);
+		// The Signet checks the old key and refuses.
+		QCOMPARE(dev.changeMasterPassword(r.takeOldKey(), r.takeNewKey(), r.newHashfn(), r.newSalt()), (int)BAD_PASSWORD);
+		QCOMPARE(dev.salt, salt);
+		LoginKeyBuilder b;
+		QCOMPARE(runBuilder(b, dev, "pw"), (int)STATUS_OK);
+		QCOMPARE(dev.login(b.takeKey()), (int)OKAY);
+	}
+
+	void refreshRefusesOldKeyOfWrongLength()
+	{
+		FakeSignet dev = FakeSignet::create("pw");
+		enable(dev, "pw");
+		Rekey r;
+		Rekey::Request req = refreshRequest(dev, "pw");
+		req.oldKey = randomBytes(16);
+		QCOMPARE(runRekey(r, req), (int)STATUS_ERROR);
+	}
+
+	void refreshChecksBackupKey()
+	{
+		FakeSignet dev = FakeSignet::create("pw");
+		enable(dev, "pw");
+		Rekey r;
+		Rekey::Request req = refreshRequest(dev, "pw");
+		req.proof = Rekey::PROOF_BACKUP_KEY;
+		connect(&r, &Rekey::backupKeyNeeded, &r, [this]() {
+			QMutexLocker l(&m_key->lock);
+			m_key->serial = 7654321;
+		});
+		QCOMPARE(runRekey(r, req), (int)STATUS_OK);
+		QCOMPARE(dev.changeMasterPassword(r.takeOldKey(), r.takeNewKey(), r.newHashfn(), r.newSalt()), (int)OKAY);
+	}
+
+	void refreshStopsIfBackupKeyDiffers()
+	{
+		FakeSignet dev = FakeSignet::create("pw");
+		enable(dev, "pw");
+		Rekey r;
+		Rekey::Request req = refreshRequest(dev, "pw");
+		req.proof = Rekey::PROOF_BACKUP_KEY;
+		connect(&r, &Rekey::backupKeyNeeded, &r, [this]() {
+			QMutexLocker l(&m_key->lock);
+			m_key->serial = 999;
+			m_key->secret = QByteArray(20, 0x11);
+		});
+		QCOMPARE(runRekey(r, req), (int)STATUS_PROOF_MISMATCH);
+		QVERIFY(r.takeNewKey().isEmpty());
+		QVERIFY(r.takeOldKey().isEmpty());
+	}
+
 	void enrolRefusesSlotWithoutTouch()
 	{
 		{
