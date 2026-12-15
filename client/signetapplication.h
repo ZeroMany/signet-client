@@ -134,17 +134,19 @@ public:
 		STATE_BOOTLOADER
 	};
 
+	// Update both of these, and add a file to release-notes/, each time
+	// a new version is released.
 	static QDate getReleaseDate()
 	{
-		return QDate(2020,5,21);
+		return QDate(2026,12,15);
 	}
 
 	void getClientVersion(int &major, int &minor, int &step, int &subStep)
 	{
 		major = 0;
-		minor = 9;
-		step = 17;
-		subStep = 1;
+		minor = 10;
+		step = 0;
+		subStep = 0;
 	}
 
 	void getFirmwareVersion(int &major, int &minor, int &step);

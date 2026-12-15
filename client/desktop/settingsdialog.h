@@ -41,6 +41,10 @@ class SettingsDialog : public QDialog
 	QLabel *m_iconPackLabel;
 	QPushButton *m_removeIconPackButton;
 	void updateIconPackInfo();
+	void fitHeightToText();
+protected:
+	void resizeEvent(QResizeEvent *event) override;
+	void showEvent(QShowEvent *event) override;
 public:
 	SettingsDialog(MainWindow *mainWindow, bool initial);
 public slots:
