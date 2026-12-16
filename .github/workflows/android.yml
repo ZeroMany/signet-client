@@ -79,9 +79,11 @@ jobs:
 
       - name: Check the app's version
         run: |
-          want=$(sed -nE 's/^SIGNET_VERSION_(MAJOR|MINOR|PATCH) *= *//p' client/version.pri | paste -sd. -)
+          # The same text the desktop About dialog shows, like "1.0 Alpha 1".
+          want=$(sh .github/scripts/version-text.sh)
+          echo "version.pri: $want"
           grep -o 'android:versionName="[^"]*"' build/android-build/AndroidManifest.xml
-          grep -q "android:versionName=\"$want\"" build/android-build/AndroidManifest.xml
+          grep -qF "android:versionName=\"$want\"" build/android-build/AndroidManifest.xml
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

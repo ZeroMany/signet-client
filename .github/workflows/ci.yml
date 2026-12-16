@@ -135,7 +135,7 @@ jobs:
           ditto -c -k --keepParent signet.app signet-macos.zip
       - name: Check the app's version
         run: |
-          want=$(sed -nE 's/^SIGNET_VERSION_(MAJOR|MINOR|PATCH) *= *//p' client/version.pri | paste -sd. -)
+          want=$(sh .github/scripts/version-text.sh numbers)
           got=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' signet.app/Contents/Info.plist)
           echo "version.pri: $want, Info.plist: $got"
           test "$want" = "$got"

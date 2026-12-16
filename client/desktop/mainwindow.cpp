@@ -83,6 +83,7 @@ extern "C" {
 #include "generictypedesc.h"
 #include "esdb/generictype/esdbgenerictypemodule.h"
 #include "style.h"
+#include "theme.h"
 
 #define SIGNET_BACKUP_EXTENSION "sdb"
 #define SIGNET_HC_BACKUP_EXTENSION "sdbhc"
@@ -110,6 +111,8 @@ MainWindow::MainWindow(QWidget *parent) :
 	m_wasConnected(false),
 	m_deviceState(SignetApplication::STATE_INVALID),
 	m_backupWidget(nullptr),
+	m_backupPage(nullptr),
+	m_buttonWaitPage(nullptr),
 	m_backupProgress(nullptr),
 	m_backupFile(nullptr),
 	m_backupPrevState(SignetApplication::STATE_INVALID),
@@ -191,14 +194,16 @@ MainWindow::MainWindow(QWidget *parent) :
 	QAction *minimize_action = m_fileMenu->addAction("Minimize &window");
 	minimize_action->setShortcut(Qt::CTRL | Qt::Key_W);
 	QObject::connect(minimize_action, SIGNAL(triggered(bool)), this, SLOT(background()));
+	// The menu bar is hidden while the Signet is unlocked (the sidebar
+	// has everything), so the window itself carries the shortcuts too.
+	addAction(minimize_action);
 
-#ifdef Q_OS_UNIX
-	QAction *quit_action = m_fileMenu->addAction("&Quit");
+	// Quitting locks the Signet: the app disconnects from it first.
+	QAction *quit_action = m_fileMenu->addAction("Lock and e&xit");
 	quit_action->setShortcut(Qt::CTRL | Qt::Key_Q);
-#else
-	QAction *quit_action = m_fileMenu->addAction("Exit");
-#endif
+	quit_action->setMenuRole(QAction::QuitRole);
 	QObject::connect(quit_action, SIGNAL(triggered(bool)), this, SLOT(quit()));
+	addAction(quit_action);
 
 	connect(m_settingsAction, SIGNAL(triggered(bool)), this,
 		SLOT(openSettingsUi()));
@@ -211,8 +216,10 @@ MainWindow::MainWindow(QWidget *parent) :
 	// Some of these don't get keyboard accelerators by design to avoid accidental activation
 
 	m_logoutAction = m_deviceMenu->addAction("&Lock");
+	m_logoutAction->setShortcut(Qt::CTRL | Qt::Key_L);
 	QObject::connect(m_logoutAction, SIGNAL(triggered(bool)),
 			 this, SLOT(logoutUi()));
+	addAction(m_logoutAction);
 
 	m_backupAction = m_deviceMenu->addAction("&Backup to file");
 	QObject::connect(m_backupAction, SIGNAL(triggered(bool)),
@@ -268,15 +275,82 @@ MainWindow::MainWindow(QWidget *parent) :
 #endif
 
 	loadSettings();
-	if (!m_settings.windowGeometry.size()) {
+	applyWindowSizeRules();
+	if (!m_settings.windowGeometry.size() || !restoreGeometry(m_settings.windowGeometry)) {
 		QDesktopWidget* d = QApplication::desktop();
-		QRect deskRect = d->screenGeometry(d->screenNumber(QCursor::pos()));
-		adjustSize();
+		QRect deskRect = d->availableGeometry(d->screenNumber(QCursor::pos()));
+		resize(qBound(minimumWidth(), Theme::px(1168), maximumWidth()),
+		       qBound(minimumHeight(), Theme::px(760), qMax(minimumHeight(), deskRect.height())));
 		move(deskRect.width() / 2 - width() / 2 + deskRect.left(),
 		     deskRect.height() / 2 - height() / 2 + deskRect.top());
-	} else {
-		restoreGeometry(m_settings.windowGeometry);
 	}
+	// The size rules are checked again after the saved size is put back.
+	applyWindowSizeRules();
+	if (windowState() & Qt::WindowMaximized) {
+		setWindowState(windowState() & ~Qt::WindowMaximized);
+	}
+}
+
+//
+// The window is 1024 to 1600 pixels wide (at 100% screen scaling) and at
+// least 600 tall, but never bigger than the screen. It can't be maximized:
+// the layout is made for these widths. Double-clicking the top or bottom
+// edge still makes it as tall as the screen.
+//
+void MainWindow::applyWindowSizeRules()
+{
+	QDesktopWidget* d = QApplication::desktop();
+	QRect avail = d->availableGeometry(this);
+	int minW = qMin(Theme::px(1024), avail.width());
+	int minH = qMin(Theme::px(600), avail.height());
+	setMinimumSize(minW, minH);
+	setMaximumWidth(qMax(minW, Theme::px(1600)));
+	setWindowFlags(Qt::Window | Qt::CustomizeWindowHint | Qt::WindowTitleHint | Qt::WindowSystemMenuHint |
+		       Qt::WindowMinimizeButtonHint | Qt::WindowCloseButtonHint);
+}
+
+QWidget *MainWindow::centered(QWidget *w, int maxWidth)
+{
+	QWidget *outer = new QWidget();
+	QHBoxLayout *row = new QHBoxLayout(outer);
+	row->setContentsMargins(Theme::px(32), Theme::px(40), Theme::px(32), Theme::px(24));
+	w->setMaximumWidth(Theme::px(maxWidth));
+	row->addStretch(1);
+	row->addWidget(w, 100);
+	row->addStretch(1);
+	return outer;
+}
+
+void MainWindow::updateMenuBar()
+{
+#ifndef Q_OS_MACOS
+	// While the Signet is unlocked the sidebar has what the menus have.
+	bool unlockedView = m_loggedIn && m_loggedInWidget &&
+			    (m_deviceState == SignetApplication::STATE_LOGGED_IN ||
+			     m_deviceState == SignetApplication::STATE_LOGGED_IN_LOADING_ACCOUNTS ||
+			     m_deviceState == SignetApplication::STATE_BACKING_UP ||
+			     m_deviceState == SignetApplication::STATE_EXPORTING);
+	if (menuBar()) {
+		menuBar()->setVisible(!unlockedView);
+	}
+#endif
+}
+
+void MainWindow::showDeviceMenu(QPoint globalPos)
+{
+	QMenu menu(this);
+	for (QAction *a : m_deviceMenu->actions()) {
+		if (a == m_logoutAction || a->isSeparator() || !a->isVisible()) {
+			continue;
+		}
+		menu.addAction(a);
+	}
+	menu.addSeparator();
+	menu.addMenu(m_importMenu);
+	if (m_exportMenu->menuAction()->isVisible()) {
+		menu.addMenu(m_exportMenu);
+	}
+	menu.exec(globalPos);
 }
 
 QString MainWindow::csvQuote(const QString &s)
@@ -1046,6 +1120,12 @@ void MainWindow::saveSettings()
 	obj.insert("minimizeToTray", QJsonValue(m_settings.minimizeToTray));
 #endif
 	obj.insert("windowGeometry", QJsonValue(QLatin1String(m_settings.windowGeometry.toBase64())));
+	obj.insert("sidebarWidth", QJsonValue(m_settings.sidebarWidth));
+	QJsonArray pinned;
+	for (int id : m_settings.pinnedEntries) {
+		pinned.append(QJsonValue(id));
+	}
+	obj.insert("pinnedEntries", pinned);
 
 	QJsonObject keyboardLayouts;
 	for (QMap<QString, keyboardLayout>::iterator v = m_settings.keyboardLayouts.begin();
@@ -1342,6 +1422,18 @@ void MainWindow::loadSettings()
 		m_settings.windowGeometry = QByteArray::fromBase64(windowGeometry.toString().toLatin1());
 	}
 
+	QJsonValue sidebarWidth = obj.value("sidebarWidth");
+	m_settings.sidebarWidth = sidebarWidth.isDouble() ? qBound(248, sidebarWidth.toInt(), 360) : 248;
+	m_settings.pinnedEntries.clear();
+	QJsonValue pinnedEntries = obj.value("pinnedEntries");
+	if (pinnedEntries.isArray()) {
+		for (QJsonValue v : pinnedEntries.toArray()) {
+			if (v.isDouble()) {
+				m_settings.pinnedEntries.append(v.toInt());
+			}
+		}
+	}
+
 	QJsonValue keyboardLayoutsV = obj.value("keyboardLayouts");
 	if (keyboardLayoutsV.isObject()) {
 		QJsonObject keyboardLayouts = keyboardLayoutsV.toObject();
@@ -1489,7 +1581,7 @@ void MainWindow::keyboardLayoutTesterClosing(bool applyChanges)
 void MainWindow::setCentralStack(QWidget *w)
 {
 	QStackedWidget *stack = new QStackedWidget();
-	stack->addWidget(w);
+	stack->addWidget(centered(w));
 	setCentralWidget(stack);
 }
 
@@ -1503,8 +1595,9 @@ void MainWindow::enterDeviceState(int state)
 	case SignetApplication::STATE_BACKING_UP:
 	case SignetApplication::STATE_EXPORTING:
 		m_loggedInStack->setCurrentIndex(0);
-		m_loggedInStack->removeWidget(m_backupWidget);
-		m_backupWidget->deleteLater();
+		m_loggedInStack->removeWidget(m_backupPage);
+		m_backupPage->deleteLater();
+		m_backupPage = nullptr;
 		m_backupWidget = nullptr;
 		break;
 	case SignetApplication::STATE_LOGGED_IN_LOADING_ACCOUNTS: {
@@ -1619,10 +1712,15 @@ void MainWindow::enterDeviceState(int state)
 			this, SLOT(enterDeviceState(int)));
 		connect(SignetApplication::get(), SIGNAL(signetdevEvent(int)), m_loggedInWidget, SLOT(signetDevEvent(int)));
 		connect(m_loggedInWidget, SIGNAL(background()), this, SLOT(background()));
+		connect(m_loggedInWidget, SIGNAL(lockRequested()), this, SLOT(logoutUi()));
+		connect(m_loggedInWidget, SIGNAL(lockAndExitRequested()), this, SLOT(quit()));
+		connect(m_loggedInWidget, SIGNAL(deviceMenuRequested(QPoint)), this, SLOT(showDeviceMenu(QPoint)));
+		connect(m_loggedInWidget, SIGNAL(settingsRequested()), this, SLOT(openSettingsUi()));
+		connect(m_loggedInWidget, SIGNAL(aboutRequested()), this, SLOT(aboutUi()));
 
 		m_loggedInStack = new QStackedWidget();
 		m_loggedInStack->addWidget(m_loggedInWidget);
-		m_loggedInStack->addWidget(loadingWidget);
+		m_loggedInStack->addWidget(centered(loadingWidget));
 		m_loggedInStack->setCurrentIndex(1);
 		setCentralWidget(m_loggedInStack);
 	}
@@ -1639,8 +1737,9 @@ void MainWindow::enterDeviceState(int state)
 		m_backupWidget->setLayout(layout);
 		m_deviceMenu->setDisabled(true);
 		m_fileMenu->setDisabled(true);
-		m_loggedInStack->addWidget(m_backupWidget);
-		m_loggedInStack->setCurrentWidget(m_backupWidget);
+		m_backupPage = centered(m_backupWidget);
+		m_loggedInStack->addWidget(m_backupPage);
+		m_loggedInStack->setCurrentWidget(m_backupPage);
 	}
 	break;
 	case SignetApplication::STATE_EXPORTING: {
@@ -1654,8 +1753,9 @@ void MainWindow::enterDeviceState(int state)
 		m_backupWidget->setLayout(layout);
 		m_deviceMenu->setDisabled(true);
 		m_fileMenu->setDisabled(true);
-		m_loggedInStack->addWidget(m_backupWidget);
-		m_loggedInStack->setCurrentWidget(m_backupWidget);
+		m_backupPage = centered(m_backupWidget);
+		m_loggedInStack->addWidget(m_backupPage);
+		m_loggedInStack->setCurrentWidget(m_backupPage);
 	}
 	break;
 	case SignetApplication::STATE_RESTORING: {
@@ -1836,6 +1936,7 @@ void MainWindow::enterDeviceState(int state)
 	m_importPassAction->setEnabled(fileActionsEnabled && m_passDatabaseFound);
 #endif
 	m_importCSVAction->setEnabled(fileActionsEnabled);
+	updateMenuBar();
 }
 
 void MainWindow::openSettingsUi()
@@ -1899,7 +2000,14 @@ ButtonWaitWidget * MainWindow::beginButtonWait(QString action, bool longPress)
 		m_buttonWaitWidget = new ButtonWaitWidget(action, longPress);
 		connect(m_buttonWaitWidget, SIGNAL(timeout()), this, SLOT(buttonWaitTimeout()));
 		connect(m_buttonWaitWidget, SIGNAL(canceled()), this, SLOT(buttonWaitCancel()));
-		int index = stack->addWidget(m_buttonWaitWidget);
+		// The card in the middle of the window.
+		QWidget *page = new QWidget();
+		QVBoxLayout *column = new QVBoxLayout(page);
+		column->addStretch(1);
+		column->addWidget(m_buttonWaitWidget);
+		column->addStretch(2);
+		m_buttonWaitPage = centered(page, 640);
+		int index = stack->addWidget(m_buttonWaitPage);
 		stack->setCurrentIndex(index);
 	}
 	return m_buttonWaitWidget;
@@ -1912,8 +2020,14 @@ void MainWindow::endButtonWait()
 		m_buttonWaitWidget = nullptr;
 	} else if (m_buttonWaitWidget) {
 		QStackedWidget *stack = static_cast<QStackedWidget *>(centralWidget());
-		stack->removeWidget(m_buttonWaitWidget);
-		m_buttonWaitWidget->deleteLater();
+		if (m_buttonWaitPage) {
+			stack->removeWidget(m_buttonWaitPage);
+			m_buttonWaitPage->deleteLater();
+			m_buttonWaitPage = nullptr;
+		} else {
+			stack->removeWidget(m_buttonWaitWidget);
+			m_buttonWaitWidget->deleteLater();
+		}
 		m_buttonWaitWidget = nullptr;
 	}
 }

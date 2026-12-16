@@ -50,7 +50,7 @@ void EsdbActionBar::deleteEntry()
 	if (entry) {
 		m_parent->selectEntry(nullptr);
 		int id = entry->id;
-        QString action = QString("delete " + m_typeName + " \"") + entry->getTitle() + QString("\"");
+		QString action = "erase " + entry->getTitle() + " from your Signet";
 		ButtonWaitWidget *buttonWaitWidget = m_parent->beginButtonWait(action, false);
 		connect(buttonWaitWidget, SIGNAL(timeout()), this, SLOT(buttonWaitTimeout()));
 		connect(buttonWaitWidget, SIGNAL(canceled()), this, SLOT(buttonWaitCanceled()));
@@ -64,7 +64,7 @@ void EsdbActionBar::openEntry(esdbEntry *entry)
 {
 	if (entry) {
 		int id = entry->id;
-        QString action = "open " + m_typeName.toLower() +  " \"" + entry->getTitle() + "\"";
+		QString action = "open " + entry->getTitle();
 		ButtonWaitWidget *buttonWaitWidget = m_parent->beginButtonWait(action, false);
 		connect(buttonWaitWidget, SIGNAL(timeout()), this, SLOT(buttonWaitTimeout()));
 		connect(buttonWaitWidget, SIGNAL(canceled()), this, SLOT(buttonWaitCanceled()));

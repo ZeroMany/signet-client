@@ -7,3 +7,4 @@ moc_*
 build-*/
 client/client.pro.user
 client/gitversion.h
+signet-Info.plist

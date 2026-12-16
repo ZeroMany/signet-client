@@ -20,13 +20,23 @@ Small, focused pull requests are welcome.
 
 ### Version numbers
 
-Every pull request raises the app's version by one minor step (0.10.0, then
-0.11.0, then 0.12.0, and so on). The version lives in one place,
-[client/version.pri](client/version.pri), and every build (Windows, Linux,
-Mac and Android) takes it from there. In that file:
+Every pull request raises the app's version by one step. The version lives in
+one place, [client/version.pri](client/version.pri), and every build
+(Windows, Linux, Mac and Android) takes it from there.
 
-- add 1 to `SIGNET_VERSION_MINOR`, and
+While 1.0 is in alpha, the step is the alpha number: 1.0 Alpha 1, then
+1.0 Alpha 2, and so on. The About window and the Android app show
+"1.0 Alpha 2". Underneath, the Windows file details, the Mac app and the
+Android version code carry on from the original Signet client's last version,
+0.9.17.1: 1.0 Alpha N is 0.9.18.N, so 1.0 Alpha 2 is 0.9.18.2. In
+`client/version.pri`:
+
+- add 1 to `SIGNET_VERSION_ALPHA`, and
 - set `SIGNET_RELEASE_DATE` to today's date, written YYYYMMDD.
+
+When 1.0 is released, set `SIGNET_VERSION_ALPHA` to 0. The version is then
+1.0.0 everywhere, which is above every alpha. After that, each pull request
+adds 1 to `SIGNET_VERSION_MINOR` again.
 
 The build checks this and fails if the version wasn't raised. If another pull
 request with the same number merges first, raise yours again.

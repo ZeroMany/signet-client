@@ -68,7 +68,9 @@ public slots:
 	void typeAccountPassUI();
 	void browseUrlUI();
 	void copyUsername();
+	void copyEmail();
 	void copyPassword();
+	void revealPasswordUI();
 };
 
 #endif // ACCOUNTACTIONBAR_H

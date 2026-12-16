@@ -89,6 +89,11 @@ public:
 		return m_loggedInStack;
 	}
 
+	enum signetdev_device_type deviceType() const
+	{
+		return m_deviceType;
+	}
+
 	// True if the YubiKey challenge should be refreshed after this unlock.
 	bool challengeRefreshDue() const;
 	// Called by the unlock window after a successful YubiKey unlock when a
@@ -125,6 +130,8 @@ private:
 	enum SignetApplication::device_state m_deviceState;
 
 	QWidget *m_backupWidget;
+	QWidget *m_backupPage;
+	QWidget *m_buttonWaitPage;
 	QProgressBar *m_backupProgress;
 	DatabaseImportController *m_dbImportController;
 	int m_backupBlock;
@@ -215,6 +222,11 @@ public slots:
 	void buttonWaitCancel();
 private:
 	void setCentralStack(QWidget *w);
+	// Puts a page of the older look in a centered column, so it doesn't
+	// sit in the corner of the bigger window.
+	static QWidget *centered(QWidget *w, int maxWidth = 560);
+	void updateMenuBar();
+	void applyWindowSizeRules();
 	QString backupFilter();
 	QString backupSuffix();
 	bool uninitializedWipeSupported();
@@ -245,6 +257,8 @@ public slots:
 	void importCSVUI();
 	void exportCSVUi();
 	void aboutUi();
+	// The sidebar's "Device and backups": the Device menu next to it.
+	void showDeviceMenu(QPoint globalPos);
 	void applyKeyboardLayoutChanges();
 	void keyboardLayoutTesterClosing(bool applyChanges);
 };

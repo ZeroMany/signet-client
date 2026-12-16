@@ -35,21 +35,12 @@ About::About(bool connectedDevice, QWidget *parent):
 	SignetApplication *app = SignetApplication::get();
 
 	QDate date = app->getReleaseDate();
-	int clientMajVer, clientMinVer, clientStepVer, clientSubStepVer;
 	int firmwareMajVer, firmwareMinVer, firmwareStepVer;
 	int deviceFirwmareMajVer, deviceFirwmareMinVer, deviceFirwmareStepVer;
-	app->getClientVersion(clientMajVer, clientMinVer, clientStepVer, clientSubStepVer);
 	app->getFirmwareVersion(firmwareMajVer, firmwareMinVer,firmwareStepVer);
 	app->getConnectedFirmwareVersion(deviceFirwmareMajVer, deviceFirwmareMinVer, deviceFirwmareStepVer);
 
-	QString versionString = QString("Signet client ") +
-				QString::number(clientMajVer) + "." +
-				QString::number(clientMinVer) + "." +
-				QString::number(clientStepVer);
-
-	if (clientSubStepVer != 0) {
-		versionString += "." + QString::number(clientSubStepVer);
-	}
+	QString versionString = QString("Signet client ") + SignetApplication::versionText();
 
 #ifdef GITVERSION
 	versionString += " g:" + QString(GITVERSION);
@@ -60,6 +51,11 @@ About::About(bool connectedDevice, QWidget *parent):
 
 	QLabel *releaseDate = new genericText(QString("Released ") +
 					 date.toString());
+	QLabel *versionNumbers = nullptr;
+	if (SignetApplication::versionText() != SignetApplication::versionNumbers()) {
+		versionNumbers = new genericText(QString("Version number ") +
+						 SignetApplication::versionNumbers());
+	}
 
 	QLabel *targetFirmware = new genericText(QString("Target firmware version ") +
 					    QString::number(firmwareMajVer) + "." +
@@ -67,6 +63,9 @@ About::About(bool connectedDevice, QWidget *parent):
 					    QString::number(firmwareStepVer));
 
 	right->addWidget(title);
+	if (versionNumbers) {
+		right->addWidget(versionNumbers);
+	}
 	right->addWidget(releaseDate);
 	right->addWidget(targetFirmware);
 

@@ -3,6 +3,7 @@
 
 #ifndef Q_OS_ANDROID
 #include "desktop/mainwindow.h"
+#include "desktop/theme.h"
 #else
 #include "android/signetdevicemanager.h"
 #endif
@@ -141,17 +142,17 @@ SignetApplication::SignetApplication(int &argc, char **argv) :
 	QString paddingPxStr = QString::number(paddingPx);
 
 	setStyle(QStyleFactory::create("Fusion"));
-	setStyleSheet("QPushButton { font-size: " + fontPxStr + "px; qproperty-iconSize: " + QString::number(toolIconPx) + "px}\n"
+	Theme::apply(this,
+			"QPushButton { font-size: " + fontPxStr + "px; qproperty-iconSize: " + QString::number(toolIconPx) + "px}\n"
 			"QAbstractItemView { font-size: " + fontPxStr + "px; qproperty-iconSize: " + QString::number(viewIconPx) + "px}\n"
 			"genericText {font-size: " + fontPxStr + "px}\n"
 			"processingText {font-size: " + fontPxStr + "px; Font: italic bold}\n"
 			"noteText { font-size: " + fontPxStr + "px; Font: italic}\n"
-			"errorText { font-size: " + fontPxStr + "px; color: red }\n"
+			"errorText { font-size: " + fontPxStr + "px }\n"
 			"emphasisText { font-size: " + fontPxStr + "px; Font: bold }\n"
 			"emphasisLargeText { font-size: " + fontLargePxStr + "px; Font: bold }\n"
 			"QProgressBar {font-size: " + fontPxStr + "px}\n"
 			"QCheckBox {font-size: " + fontPxStr + "px}\n"
-			"QMenu {font-size: " + fontPxStr + "px}\n"
 			"QWindow {font-size: " + fontPxStr + "px}\n"
 			"QRadioButton {font-size: " + fontPxStr + "px}\n"
 			"QComboBox {font-size: " + fontPxStr + "px; padding:" + paddingPxStr +"}\n"
@@ -432,7 +433,7 @@ void SignetApplication::trayActivated(QSystemTrayIcon::ActivationReason reason)
 	case QSystemTrayIcon::Context: {
 		QMenu *popup = new QMenu();
 		QAction *open_action = popup->addAction("&Open");
-		QAction *quit_action = popup->addAction("&Quit");
+		QAction *quit_action = popup->addAction("Lock and e&xit");
 		connect(open_action, SIGNAL(triggered(bool)), m_main_window, SLOT(open()));
 		connect(quit_action, SIGNAL(triggered(bool)), m_main_window, SLOT(quit()));
 		popup->exec(QCursor::pos());
