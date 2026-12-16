@@ -2,12 +2,37 @@
 # Checks that a pull request raises the app's version in client/version.pri
 # above the version on the branch it merges into.
 #   usage: check-version-bump.sh <base commit or branch>
+#
+# It compares the Android version codes, the one number that has to go up
+# with every version (phones won't install a lower one): 1.0 Alpha 1 is
+# 0.9.18.1, so 91801; 1.0.0 is 1000000; 0.10.0, from before the alpha, was
+# 1000.
 set -eu
 base="$1"
 file=client/version.pri
 
 field() { # field <name> <file contents>
-	printf '%s\n' "$2" | sed -n "s/^$1 *= *\([0-9][0-9]*\) *$/\1/p"
+	printf '%s\n' "$2" | sed -n "s/^$1 *= *\([0-9][0-9.]*\) *$/\1/p"
+}
+
+# describe <file contents>: prints "<version code> <version as people see it>"
+describe() {
+	maj=$(field SIGNET_VERSION_MAJOR "$1"); min=$(field SIGNET_VERSION_MINOR "$1")
+	pat=$(field SIGNET_VERSION_PATCH "$1"); alp=$(field SIGNET_VERSION_ALPHA "$1")
+	if [ -z "$maj" ] || [ -z "$min" ] || [ -z "$pat" ]; then
+		return 1
+	fi
+	if [ -z "$alp" ]; then
+		# From before the alpha: major, minor and patch, two digits each.
+		echo "$((maj * 10000 + min * 100 + pat)) $maj.$min.$pat"
+	elif [ "$alp" -gt 0 ]; then
+		nums=$(field SIGNET_ALPHA_NUMBERS "$1")
+		[ -n "$nums" ] || return 1
+		set -- $(echo "$nums" | tr . ' ')
+		echo "$(($1 * 1000000 + $2 * 10000 + $3 * 100 + alp)) $maj.$min Alpha $alp ($nums.$alp)"
+	else
+		echo "$((maj * 1000000 + min * 10000 + pat * 100)) $maj.$min.$pat"
+	fi
 }
 
 old=$(git show "$base:$file" 2>/dev/null || true)
@@ -17,44 +42,27 @@ if [ -z "$old" ]; then
 	exit 0
 fi
 
-o_maj=$(field SIGNET_VERSION_MAJOR "$old"); n_maj=$(field SIGNET_VERSION_MAJOR "$new")
-o_min=$(field SIGNET_VERSION_MINOR "$old"); n_min=$(field SIGNET_VERSION_MINOR "$new")
-o_pat=$(field SIGNET_VERSION_PATCH "$old"); n_pat=$(field SIGNET_VERSION_PATCH "$new")
-o_alp=$(field SIGNET_VERSION_ALPHA "$old"); n_alp=$(field SIGNET_VERSION_ALPHA "$new")
+if ! n=$(describe "$new") || [ -z "$(field SIGNET_RELEASE_DATE "$new")" ]; then
+	echo "::error file=$file::Couldn't read the version from $file."
+	exit 1
+fi
+o=$(describe "$old") || o="0 (unreadable)"
+o_code=${o%% *}; n_code=${n%% *}
 o_date=$(field SIGNET_RELEASE_DATE "$old"); n_date=$(field SIGNET_RELEASE_DATE "$new")
-for v in "$n_maj" "$n_min" "$n_pat" "$n_alp" "$n_date"; do
-	if [ -z "$v" ]; then
-		echo "::error file=$file::Couldn't read the version from $file."
-		exit 1
-	fi
-done
-# Versions from before the alpha numbers have no SIGNET_VERSION_ALPHA.
-o_alp=${o_alp:-0}
+o_alp=$(field SIGNET_VERSION_ALPHA "$old"); n_alp=$(field SIGNET_VERSION_ALPHA "$new")
+o_min=$(field SIGNET_VERSION_MINOR "$old")
+echo "Version on the base branch: ${o#* }, ${o_date:-no date} (Android version code $o_code)"
+echo "Version in this pull request: ${n#* }, $n_date (Android version code $n_code)"
 
-# In an alpha, the alpha number is the third plain number: 1.0 Alpha 2 is
-# 1.0.2 (see version.pri).
-third() { if [ "$1" -gt 0 ]; then echo "$1"; else echo "$2"; fi; }
-o_thi=$(third "$o_alp" "$o_pat"); n_thi=$(third "$n_alp" "$n_pat")
-o=$((o_maj * 10000 + o_min * 100 + o_thi))
-n=$((n_maj * 10000 + n_min * 100 + n_thi))
-
-show() { # show <major> <minor> <third> <alpha>
-	if [ "$4" -gt 0 ]; then echo "$1.$2 Alpha $4 ($1.$2.$3)"; else echo "$1.$2.$3"; fi
-}
-echo "Version on the base branch: $(show "$o_maj" "$o_min" "$o_thi" "$o_alp"), $o_date"
-echo "Version in this pull request: $(show "$n_maj" "$n_min" "$n_thi" "$n_alp"), $n_date"
-
-if [ "$n" -le "$o" ]; then
-	if [ "$o_alp" -gt 0 ] && [ "$n_alp" -gt 0 ]; then
+if [ "$n_code" -le "$o_code" ]; then
+	if [ "${o_alp:-0}" -gt 0 ] && [ "$n_alp" -gt 0 ]; then
 		echo "::error file=$file::Raise the version: set SIGNET_VERSION_ALPHA to $((o_alp + 1)) (and SIGNET_RELEASE_DATE to today) in $file."
-	elif [ "$o_alp" -gt 0 ]; then
-		echo "::error file=$file::Leaving the alpha: set SIGNET_VERSION_PATCH above $o_alp, or raise SIGNET_VERSION_MINOR, in $file."
 	else
 		echo "::error file=$file::Raise the version: set SIGNET_VERSION_MINOR to $((o_min + 1)) (and SIGNET_RELEASE_DATE to today) in $file."
 	fi
 	exit 1
 fi
-if [ "$n_date" -lt "$o_date" ]; then
+if [ -n "$o_date" ] && [ "$n_date" -lt "$o_date" ]; then
 	echo "::error file=$file::SIGNET_RELEASE_DATE ($n_date) is earlier than on the base branch ($o_date)."
 	exit 1
 fi

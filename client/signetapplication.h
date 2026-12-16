@@ -142,15 +142,17 @@ public:
 			     SIGNET_RELEASE_DATE % 100);
 	}
 
+	// The plain version numbers (see version.pri): 0.9.18.1 for
+	// 1.0 Alpha 1, then 1.0.0.0.
 	void getClientVersion(int &major, int &minor, int &step, int &subStep)
 	{
-		major = SIGNET_VERSION_MAJOR;
-		minor = SIGNET_VERSION_MINOR;
-		step = SIGNET_VERSION_PATCH;
-		subStep = 0;
+		major = SIGNET_NUMBER_MAJOR;
+		minor = SIGNET_NUMBER_MINOR;
+		step = SIGNET_NUMBER_STEP;
+		subStep = SIGNET_NUMBER_SUBSTEP;
 	}
 
-	// The version as people see it: "1.0 Alpha 1" in an alpha, else
+	// The version as people see it: "1.0 Alpha 1" in the alpha, else
 	// "1.0.0". The Android app shows the same text.
 	static QString versionText()
 	{
@@ -163,12 +165,16 @@ public:
 	}
 
 	// The same version in plain numbers, as the Windows file details and
-	// the Mac Info.plist show it: 1.0.1 for 1.0 Alpha 1.
+	// the Mac Info.plist show it: 0.9.18.1 for 1.0 Alpha 1.
 	static QString versionNumbers()
 	{
-		return QString::number(SIGNET_VERSION_MAJOR) + "." +
-		       QString::number(SIGNET_VERSION_MINOR) + "." +
-		       QString::number(SIGNET_VERSION_PATCH);
+		QString numbers = QString::number(SIGNET_NUMBER_MAJOR) + "." +
+				  QString::number(SIGNET_NUMBER_MINOR) + "." +
+				  QString::number(SIGNET_NUMBER_STEP);
+		if (SIGNET_NUMBER_SUBSTEP != 0) {
+			numbers += "." + QString::number(SIGNET_NUMBER_SUBSTEP);
+		}
+		return numbers;
 	}
 
 	void getFirmwareVersion(int &major, int &minor, int &step);

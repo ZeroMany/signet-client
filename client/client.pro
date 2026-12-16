@@ -60,7 +60,12 @@ BREW_PREFIX = $$system(brew --prefix 2>/dev/null)
 isEmpty(BREW_PREFIX): BREW_PREFIX = /opt/homebrew
 LIBS += -L$$BREW_PREFIX/lib -lgcrypt -lgpg-error -lz
 INCLUDEPATH += $$BREW_PREFIX/include
-QMAKE_INFO_PLIST = macos/Info.plist
+# Info.plist gets the plain version numbers from version.pri, like
+# 0.9.18.1: qmake's own @FULL_VERSION@ would drop the fourth number.
+signet_plist.input = $$PWD/macos/Info.plist.in
+signet_plist.output = $$OUT_PWD/signet-Info.plist
+QMAKE_SUBSTITUTES += signet_plist
+QMAKE_INFO_PLIST = $$OUT_PWD/signet-Info.plist
 }
 
 linux-g++ | linux-g++-32 | linux-g++-64 {

@@ -5,11 +5,11 @@
 	<key>CFBundleExecutable</key>
 	<string>signet</string>
 	<key>CFBundleGetInfoString</key>
-	<string>@FULL_VERSION@</string>
+	<string>$${SIGNET_VERSION_NUMBERS}</string>
 	<key>CFBundleShortVersionString</key>
-	<string>@FULL_VERSION@</string>
+	<string>$${SIGNET_VERSION_NUMBERS}</string>
 	<key>CFBundleVersion</key>
-	<string>@FULL_VERSION@</string>
+	<string>$${SIGNET_VERSION_NUMBERS}</string>
 	<key>CFBundleIconFile</key>
 	<string>signet.icns</string>
 	<key>CFBundleIdentifier</key>
