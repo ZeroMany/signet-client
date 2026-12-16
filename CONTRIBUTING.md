@@ -20,13 +20,22 @@ Small, focused pull requests are welcome.
 
 ### Version numbers
 
-Every pull request raises the app's version by one minor step (0.10.0, then
-0.11.0, then 0.12.0, and so on). The version lives in one place,
-[client/version.pri](client/version.pri), and every build (Windows, Linux,
-Mac and Android) takes it from there. In that file:
+Every pull request raises the app's version by one step. The version lives in
+one place, [client/version.pri](client/version.pri), and every build
+(Windows, Linux, Mac and Android) takes it from there.
 
-- add 1 to `SIGNET_VERSION_MINOR`, and
+While 1.0 is in alpha, the step is the alpha number: 1.0 Alpha 1, then
+1.0 Alpha 2, and so on. The About window shows "1.0 Alpha 2"; the Windows file
+details, the Mac app and the Android version code use the plain number
+1.0.2. In `client/version.pri`:
+
+- add 1 to `SIGNET_VERSION_ALPHA`, and
 - set `SIGNET_RELEASE_DATE` to today's date, written YYYYMMDD.
+
+When the alpha ends, set `SIGNET_VERSION_ALPHA` to 0 and give
+`SIGNET_VERSION_PATCH` a number higher than the last alpha (or raise
+`SIGNET_VERSION_MINOR`), so the plain number keeps going up. After that,
+each pull request adds 1 to `SIGNET_VERSION_MINOR` again.
 
 The build checks this and fails if the version wasn't raised. If another pull
 request with the same number merges first, raise yours again.

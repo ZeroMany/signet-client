@@ -150,6 +150,27 @@ public:
 		subStep = 0;
 	}
 
+	// The version as people see it: "1.0 Alpha 1" in an alpha, else
+	// "1.0.0". The Android app shows the same text.
+	static QString versionText()
+	{
+		QString text = QString::number(SIGNET_VERSION_MAJOR) + "." +
+			       QString::number(SIGNET_VERSION_MINOR);
+		if (SIGNET_VERSION_ALPHA > 0) {
+			return text + " Alpha " + QString::number(SIGNET_VERSION_ALPHA);
+		}
+		return text + "." + QString::number(SIGNET_VERSION_PATCH);
+	}
+
+	// The same version in plain numbers, as the Windows file details and
+	// the Mac Info.plist show it: 1.0.1 for 1.0 Alpha 1.
+	static QString versionNumbers()
+	{
+		return QString::number(SIGNET_VERSION_MAJOR) + "." +
+		       QString::number(SIGNET_VERSION_MINOR) + "." +
+		       QString::number(SIGNET_VERSION_PATCH);
+	}
+
 	void getFirmwareVersion(int &major, int &minor, int &step);
 
 	void getConnectedFirmwareVersion(int &major, int &minor, int &step)
