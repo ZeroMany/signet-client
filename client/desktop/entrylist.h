@@ -44,6 +44,12 @@ public:
 	void setRows(const QList<Row> &rows);
 	// Show each entry's folder next to its name.
 	void setShowFolder(bool show);
+	// Shorter rows, from Settings > List spacing.
+	void setCompact(bool compact);
+	bool isCompact() const
+	{
+		return m_compact;
+	}
 	// Entries with this icon have no icon of their own: they get a letter.
 	void setGenericIconKey(qint64 key)
 	{
@@ -114,6 +120,7 @@ private:
 	QList<int> m_tops;
 	int m_totalHeight;
 	bool m_showFolder;
+	bool m_compact;
 	qint64 m_genericIconKey;
 	esdbEntry *m_selected;
 	QString m_emptyTitle;
@@ -132,6 +139,10 @@ private:
 	Hit m_pressed;
 
 	void relayout();
+	// Sizes that depend on the list spacing, in design pixels.
+	int rowGapPx() const;
+	int buttonHeightPx() const;
+	int tilePx() const;
 	int rowHeight(int row) const;
 	QRect rowRect(int row) const;  // in viewport coordinates
 	int rowOf(esdbEntry *entry) const;

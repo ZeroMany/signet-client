@@ -24,6 +24,7 @@ class ToastCard;
 class ShortcutBar;
 class ThemeButton;
 class DevicePage;
+class SettingsPage;
 class QStackedWidget;
 #include <map>
 
@@ -153,6 +154,11 @@ public:
 	void showDevicePage();
 	bool devicePageShown() const;
 
+	// Settings, opened from the sidebar. With backups, it scrolls to
+	// Automatic backups.
+	void showSettingsPage(bool backups = false);
+	bool settingsPageShown() const;
+
 	// The action bars say what they did, for the note at the bottom.
 	void noteCopied(esdbEntry *entry, bool username, bool password);
 	void noteTyped(esdbEntry *entry, bool username, bool password);
@@ -180,10 +186,10 @@ signals:
 	void abort();
 	void enterDeviceState(int);
 	void background();
-	// The sidebar's Lock now, Lock and exit, Settings and About Signet.
+	// The sidebar's Lock now, Lock and exit and About Signet. Settings
+	// is a page of its own.
 	void lockRequested();
 	void lockAndExitRequested();
-	void settingsRequested();
 	void aboutRequested();
 public slots:
 	void open();
@@ -224,6 +230,8 @@ private slots:
 	void shortcutSearch();
 	void saveViewSettings();
 	void deviceBusy(bool busy);
+	void accentChanged();
+	void listSpacingChanged(bool compact);
 private:
 	ButtonWaitWidget *m_buttonWaitWidget;
 	int m_socketId;
@@ -232,9 +240,10 @@ private:
 	// The new look
 	Sidebar *m_sidebar;
 	SidebarGrip *m_grip;
-	QStackedWidget *m_pages;  // the list, or Device and backups
+	QStackedWidget *m_pages;  // the list, Device and backups, or Settings
 	QWidget *m_main;
 	DevicePage *m_devicePage;
+	SettingsPage *m_settingsPage;
 	QLabel *m_titleLabel;
 	QLabel *m_countLabel;
 	ThemeButton *m_sortButton;

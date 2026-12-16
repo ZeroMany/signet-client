@@ -19,6 +19,8 @@ public:
 		return m_edit;
 	}
 	void setPlaceholder(const QString &text);
+	// After the accent color changes in Settings.
+	void updateAccent();
 	QSize sizeHint() const override;
 protected:
 	void paintEvent(QPaintEvent *event) override;
