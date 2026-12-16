@@ -113,7 +113,7 @@ LoginWindow::LoginWindow(MainWindow *parent) : UnlockPage(parent),
 	QLabel *recoveryLabel = fieldLabel("Recovery secret");
 	m_recovery = new UnlockField(UnlockField::Code);
 	m_recovery->edit()->setEchoMode(QLineEdit::Password);
-	m_recovery->edit()->setPlaceholderText(QString("40 characters, 0–9 and a–f"));
+	m_recovery->edit()->setPlaceholderText(QString("40 characters, 0\u20139 and a\u2013f"));
 	m_recovery->edit()->setAccessibleName("Recovery secret");
 	recoveryLabel->setBuddy(m_recovery->edit());
 	QLabel *recoveryHint = new QLabel("It was shown to you once, when you turned on the YubiKey.");
@@ -209,7 +209,7 @@ void LoginWindow::updateTexts()
 		m_intro->setText("Enter your master password and your recovery secret, then press the button "
 				 "on your Signet.");
 	} else {
-		m_intro->setText("Enter your master password. Next you’ll touch your YubiKey, then press "
+		m_intro->setText("Enter your master password. Next you\u2019ll touch your YubiKey, then press "
 				 "the button on your Signet.");
 	}
 	m_keyNote->setVisible(m_hwKeyRequired);
@@ -220,7 +220,7 @@ void LoginWindow::updateTexts()
 	} else {
 		m_keyNoteText->setText(QString("This Signet also needs your YubiKey%1.")
 				       .arg(m_hwKeySlot ? QString(" (slot %1)").arg(m_hwKeySlot) : QString()));
-		m_recoveryLink->setText("I don’t have it");
+		m_recoveryLink->setText("I don\u2019t have it");
 	}
 	m_recoveryLink->updateGeometry();
 	if (!m_recoveryBox->isVisible()) {
@@ -285,7 +285,7 @@ void LoginWindow::touchNeeded(int slot)
 		return;
 	}
 	m_waitPanel->setText("Touch your YubiKey",
-			     QString("It’s blinking now (slot %1). Touch it once. If your finger was already "
+			     QString("It\u2019s blinking now (slot %1). Touch it once. If your finger was already "
 				     "resting on it, lift it and touch again.").arg(slot));
 	m_touchLeft = kTouchSeconds;
 	m_waitPanel->setTotal(kTouchSeconds);
@@ -418,7 +418,7 @@ void LoginWindow::buttonWaitFinished()
 void LoginWindow::updateWidgetState()
 {
 	m_loginButton->setEnabled(!m_loggingIn);
-	m_loginButton->setText(m_preparingLogin ? "Unlocking…" : "Unlock");
+	m_loginButton->setText(m_preparingLogin ? "Unlocking\u2026" : "Unlock");
 	m_password->edit()->setEnabled(!m_loggingIn);
 	m_recovery->edit()->setEnabled(!m_loggingIn);
 	m_recoveryLink->setEnabled(!m_loggingIn);
@@ -428,6 +428,11 @@ void LoginWindow::showEvent(QShowEvent *event)
 {
 	UnlockPage::showEvent(event);
 	updateHardwareKeyInfo();
+	focusField();
+}
+
+void LoginWindow::focusField()
+{
 	if (m_mode == PasswordMode) {
 		m_password->edit()->setFocus();
 	}

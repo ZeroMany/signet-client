@@ -92,7 +92,7 @@ ResetDevice::ResetDevice(bool destructive, QWidget *parent) :
 	m_randomDataProgressBar->hide();
 
 	if (destructive) {
-		m_warningMessage = new errorText("Warning, this permenantly erase the contents of your device.");
+		m_warningMessage = new errorText("Warning: this permanently erases everything on your Signet.");
 	} else {
 		m_warningMessage = nullptr;
 	}

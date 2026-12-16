@@ -30,6 +30,9 @@ QSize ThemeButton::sizeHint() const
 		}
 	}
 	w += fm.horizontalAdvance(text());
+	if (!m_trailingIcon.isEmpty()) {
+		w += Theme::px(6 + 14);
+	}
 	if (!m_hint.isEmpty()) {
 		w += Theme::px(10) + Theme::keyHintWidth(m_hint);
 	}
@@ -89,16 +92,31 @@ void ThemeButton::paintEvent(QPaintEvent *event)
 			ink = c.text;
 		}
 		break;
+	case Danger:
+		border = c.dangerBorder;
+		ink = c.danger;
+		if (m_hover || down) {
+			fill = Theme::mix(c.danger, c.window, 0.12);
+		}
+		break;
+	case DangerPrimary:
+		fill = down ? c.dangerFill.darker(115) : (m_hover ? c.dangerFill.lighter(108) : c.dangerFill);
+		ink = Qt::white;
+		break;
 	}
+	bool filled = (m_kind == Primary || m_kind == DangerPrimary);
 	if (!isEnabled()) {
 		ink = c.textFaint;
 		if (m_kind == Primary) {
 			fill = Theme::mix(accent, c.window, 0.55);
 			ink = c.onAccent;
+		} else if (m_kind == DangerPrimary) {
+			fill = Theme::mix(c.dangerFill, c.panel, 0.4);
+			ink = Theme::mix(QColor(Qt::white), c.panel, 0.6);
 		}
 	}
 	if (hasFocus()) {
-		border = (m_kind == Primary) ? c.text : accent;
+		border = filled ? c.text : accent;
 	}
 	p.setPen(border.alpha() ? QPen(border, hasFocus() ? 2 : 1) : Qt::NoPen);
 	p.setBrush(fill);
@@ -110,12 +128,13 @@ void ThemeButton::paintEvent(QPaintEvent *event)
 	int iconSize = m_iconName.isEmpty() ? 0 : Theme::px(16);
 	int gap = (iconSize && !text().isEmpty()) ? Theme::px(8) : 0;
 	int hintW = m_hint.isEmpty() ? 0 : Theme::keyHintWidth(m_hint);
+	int trailW = m_trailingIcon.isEmpty() ? 0 : Theme::px(6 + 14);
 	int textW = fm.horizontalAdvance(text());
-	int contentW = iconSize + gap + textW;
+	int contentW = iconSize + gap + textW + trailW;
 	int x;
 	if (m_stretch) {
 		x = pad;
-		textW = qMax(0, width() - pad * 2 - iconSize - gap - (hintW ? hintW + Theme::px(8) : 0));
+		textW = qMax(0, width() - pad * 2 - iconSize - gap - trailW - (hintW ? hintW + Theme::px(8) : 0));
 	} else {
 		int avail = width() - (hintW ? hintW + Theme::px(10) : 0);
 		x = qMax(pad, (avail - contentW) / 2);
@@ -130,10 +149,15 @@ void ThemeButton::paintEvent(QPaintEvent *event)
 	}
 	p.setFont(f);
 	p.setPen(ink);
+	textW = qMin(textW, qMax(0, width() - x - pad - trailW));
 	p.drawText(QRect(x, 0, textW + 1, height()), Qt::AlignLeft | Qt::AlignVCenter,
 		   fm.elidedText(text(), Qt::ElideRight, textW + 1));
+	if (trailW) {
+		int size = Theme::px(14);
+		p.drawPixmap(QPointF(x + textW + Theme::px(6), (height() - size) / 2.0), Theme::pixmap(m_trailingIcon, ink, 14));
+	}
 	if (hintW) {
 		Theme::drawKeyHint(&p, QRectF(width() - pad - hintW + Theme::px(4), 0, hintW, height()), m_hint,
-				   m_kind == Primary ? c.onAccent : c.textSoft);
+				   filled ? ink : c.textSoft);
 	}
 }

@@ -43,6 +43,12 @@ struct Palette {
 	QColor success;
 	QColor danger;
 	QColor onAccent;     // text and icons on an accent-colored button
+	QColor panel;        // the big cards (Device and backups, the unlock card)
+	QColor panelBorder;
+	QColor warning;      // "A CSV file is not encrypted", an old backup
+	QColor dangerFill;   // the "Wipe the Signet" button
+	QColor dangerBorder; // the outline of Reset... and Wipe...
+	QColor dangerLine;   // the border of the "Erase the Signet" card
 };
 
 const Palette &colors();
@@ -64,7 +70,7 @@ QFont font(qreal designPx, int weight = QFont::Normal);
 // A line icon from the design, drawn in one color. Names: user, copy,
 // check, keyboard, more, search, plus, pin, lock, power, folder, bookmark,
 // note, types, device, settings, info, close, open, eye, edit, trash, sort,
-// yubikey.
+// yubikey, download, warning, chevron.
 QPixmap pixmap(const QString &name, const QColor &color, int designPx = 16);
 QIcon icon(const QString &name, const QColor &color, int designPx = 16);
 // The Signet mark in the sidebar, in the accent color.

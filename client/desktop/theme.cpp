@@ -38,6 +38,12 @@ const Palette &colors()
 		p.success = QColor("#63D297");
 		p.danger = QColor("#FF8A80");
 		p.onAccent = QColor("#17130A");
+		p.panel = QColor("#15181D");
+		p.panelBorder = QColor("#262B33");
+		p.warning = QColor("#F5A35C");
+		p.dangerFill = QColor("#E5534B");
+		p.dangerBorder = QColor("#6A3A3A");
+		p.dangerLine = QColor("#4A2D2D");
 		ready = true;
 	}
 	return p;
@@ -153,6 +159,9 @@ static const QHash<QString, Shape> &shapes()
 		s.insert("eye", {"<path d='M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z'/><circle cx='12' cy='12' r='3'/>", 1.9});
 		s.insert("edit", {"<path d='M4 20h4L19 9l-4-4L4 16z'/><path d='M13.5 6.5l4 4'/>", 1.9});
 		s.insert("sort", {"<path d='M7 4v16M3.5 16.5L7 20l3.5-3.5M14 6h7M14 12h5M14 18h3'/>", 1.9});
+		s.insert("download", {"<path d='M12 4v11M7.5 10.5L12 15l4.5-4.5M4 19h16'/>", 2.1});
+		s.insert("warning", {"<path d='M12 3l10 18H2z'/><path d='M12 10v5M12 18h.01'/>", 2});
+		s.insert("chevron", {"<path d='M6 9l6 6 6-6'/>", 2});
 		s.insert("trash", {"<path d='M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3'/>", 1.9});
 	}
 	return s;

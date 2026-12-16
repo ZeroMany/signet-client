@@ -1,4 +1,6 @@
 #include "loggedinwidget.h"
+#include "devicepage.h"
+#include <QStackedWidget>
 
 #include <QAction>
 #include <QApplication>
@@ -249,12 +251,19 @@ LoggedInWidget::LoggedInWidget(QProgressBar *loading_progress, MainWindow *mw, Q
 	m_bottomLayout->addWidget(m_shortcutBar, 0, Qt::AlignHCenter);
 	main->addLayout(m_bottomLayout);
 
+	m_pages = new QStackedWidget();
+	m_pages->addWidget(m_main);
+	m_devicePage = new DevicePage(m_mainWindow);
+	connect(m_devicePage, SIGNAL(busyChanged(bool)), this, SLOT(deviceBusy(bool)));
+	m_pages->addWidget(m_devicePage);
+	m_pages->setCurrentWidget(m_main);
+
 	QHBoxLayout *top = new QHBoxLayout(this);
 	top->setContentsMargins(0, 0, 0, 0);
 	top->setSpacing(0);
 	top->addWidget(m_sidebar);
 	top->addSpacing(1);
-	top->addWidget(m_main, 1);
+	top->addWidget(m_pages, 1);
 
 	m_grip = new SidebarGrip(this);
 	connect(m_grip, SIGNAL(dragStarted()), this, SLOT(gripDragStarted()));
@@ -1133,7 +1142,9 @@ void LoggedInWidget::rebuildSidebar()
 	}
 	items.append(Sidebar::Item("type:" + m_genericTypeModule->name(), "Entry types", "types", -1, SidebarItem::Faint));
 	m_sidebar->setVaultItems(items);
-	if (m_folderActive) {
+	if (devicePageShown()) {
+		m_sidebar->setActive("device");
+	} else if (m_folderActive) {
 		m_sidebar->setActive("folder:" + m_folder, pageKey());
 	} else {
 		m_sidebar->setActive(pageKey());
@@ -1143,8 +1154,7 @@ void LoggedInWidget::rebuildSidebar()
 void LoggedInWidget::sidebarActivated(const QString &key)
 {
 	if (key == "device") {
-		QRect r = m_sidebar->itemGlobalRect(key);
-		emit deviceMenuRequested(QPoint(r.right() + Theme::px(6), r.top()));
+		showDevicePage();
 	} else if (key == "settings") {
 		emit settingsRequested();
 	} else if (key == "about") {
@@ -1165,6 +1175,10 @@ void LoggedInWidget::setPage(typeData *t, bool folderActive, const QString &fold
 	m_activeType = t;
 	m_folderActive = folderActive && t->module == m_accounts;
 	m_folder = m_folderActive ? folder : QString();
+	if (!listShown()) {
+		m_pages->setCurrentWidget(m_main);
+		samePage = false;
+	}
 	if (!samePage) {
 		m_search->lineEdit()->clear();
 		hideReveal();
@@ -1813,13 +1827,50 @@ bool LoggedInWidget::eventFilter(QObject *watched, QEvent *event)
 	return QWidget::eventFilter(watched, event);
 }
 
+bool LoggedInWidget::listShown() const
+{
+	return m_pages->currentWidget() == m_main;
+}
+
+bool LoggedInWidget::devicePageShown() const
+{
+	return m_pages->currentWidget() == m_devicePage;
+}
+
+void LoggedInWidget::showListPage()
+{
+	setPage(m_activeType, m_folderActive, m_folder);
+}
+
+void LoggedInWidget::showDevicePage()
+{
+	hideReveal();
+	m_devicePage->setEntryCount(entryCount());
+	m_pages->setCurrentWidget(m_devicePage);
+	m_sidebar->setActive("device");
+	updateShortcutBar();
+}
+
+void LoggedInWidget::deviceBusy(bool busy)
+{
+	// While a backup or export runs, the sidebar waits for it.
+	m_sidebar->setEnabled(!busy);
+	m_grip->setEnabled(!busy);
+}
+
 void LoggedInWidget::shortcutCopyUsername()
 {
+	if (!listShown()) {
+		return;
+	}
 	runAction(m_list->selectedEntry(), ACT_COPY_USERNAME);
 }
 
 void LoggedInWidget::shortcutCopyPassword()
 {
+	if (!listShown()) {
+		return;
+	}
 	esdbEntry *e = m_list->selectedEntry();
 	if (e && e->type == ESDB_TYPE_ACCOUNT) {
 		runAction(e, ACT_COPY_PASSWORD);
@@ -1828,6 +1879,9 @@ void LoggedInWidget::shortcutCopyPassword()
 
 void LoggedInWidget::shortcutTypeLogin()
 {
+	if (!listShown()) {
+		return;
+	}
 	esdbEntry *e = m_list->selectedEntry();
 	if (e && e->type == ESDB_TYPE_ACCOUNT && m_typeEnabled) {
 		runAction(e, ACT_TYPE_LOGIN);
@@ -1836,11 +1890,21 @@ void LoggedInWidget::shortcutTypeLogin()
 
 void LoggedInWidget::shortcutOpenWebsite()
 {
+	if (!listShown()) {
+		return;
+	}
 	runAction(m_list->selectedEntry(), ACT_OPEN_WEBSITE);
 }
 
 void LoggedInWidget::shortcutSearch()
 {
+	if (!listShown()) {
+		if (m_devicePage->isEnabled() && m_sidebar->isEnabled()) {
+			showListPage();
+		} else {
+			return;
+		}
+	}
 	m_search->lineEdit()->setFocus();
 	m_search->lineEdit()->selectAll();
 }

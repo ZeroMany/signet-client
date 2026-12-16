@@ -76,6 +76,9 @@ public:
 	{
 		return m_loggingIn;
 	}
+	// Puts the cursor in the master password field (after something that
+	// was over the card closes).
+	void focusField();
 	// The button press for unlocking is shown in this card. The widget
 	// returned keeps the time; it stays hidden.
 	ButtonWaitWidget *beginButtonWait(const QString &action, bool longPress);

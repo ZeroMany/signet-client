@@ -53,6 +53,7 @@ class DatabaseImporter;
 class LoggedInWidget;
 class QFileDialog;
 class UnlockStatusPage;
+class DeviceConfirm;
 struct exportType {
 	QList<QVector<QString> > m_data;
 	QMap<QString, int> m_exportFieldMap;
@@ -68,7 +69,7 @@ class MainWindow : public QMainWindow
 	esdbTypeModule *m_accountTypeModule;
 	esdbTypeModule *m_bookmarkTypeModule;
 	esdbTypeModule *m_genericModule;
-	LoggedInWidget *m_loggedInWidget;
+	QPointer<LoggedInWidget> m_loggedInWidget;
 
 public:
 	// Writes the settings to config.json (see appdirs.h for where).
@@ -106,6 +107,20 @@ public:
 	{
 		m_unlockSteps = steps;
 	}
+
+	// The newest backup the app knows of (invalid if none), and where it
+	// went: "Documents > SignetBackups on this computer".
+	QDateTime lastBackup(QString *where = nullptr);
+	// The newest backup file in the backup folder on this computer.
+	QDateTime lastLocalBackup();
+	bool backupRestoreSupported() const
+	{
+		return m_backupRestoreSupported;
+	}
+	// The original Signet's password slots (firmware 1.3.2 and later).
+	bool passwordSlotsSupported() const;
+	// A pass folder (password-store) was found to import.
+	bool passDatabaseFound() const;
 private:
 	QString m_refreshPassword;
 	QByteArray m_refreshLoginKey;
@@ -126,7 +141,31 @@ private:
 	// The unlock card, while the Signet is locked. Its button press is
 	// shown in the card.
 	QPointer<LoginWindow> m_loginWindow;
-	bool m_buttonWaitInLogin;
+	// Where the button prompt is shown.
+	enum WaitHost {
+		WaitNone,
+		WaitLoggedIn,   // under the list of entries
+		WaitDevicePage, // in Device and backups (backups and exports)
+		WaitLogin,      // in the unlock card
+		WaitConfirm,    // in the wipe (or reset, or restore) confirmation
+		WaitPage        // a page of its own
+	} m_waitHost;
+	// Set while starting a backup or an export from the unlocked app, so
+	// its button prompt goes to Device and backups.
+	int m_pendingActivity;
+	// "Wipe this Signet?" and the like, over the window.
+	QPointer<DeviceConfirm> m_confirm;
+	// What to do once the Signet has locked itself for it.
+	enum PendingOp {
+		OpNone,
+		OpWipe,
+		OpReset,
+		OpRestore
+	} m_pendingOp;
+	void showConfirm(int kind);
+	void closeConfirm();
+	// The Signet was just wiped: the set-up page says it's empty.
+	bool m_justWiped;
 	QStringList m_unlockSteps;
 	// "Your vault is open", shown a moment before the accounts.
 	QPointer<UnlockStatusPage> m_loadingPage;
@@ -146,14 +185,16 @@ private:
 
 	enum SignetApplication::device_state m_deviceState;
 
-	QWidget *m_backupWidget;
-	QWidget *m_backupPage;
 	QPointer<QWidget> m_buttonWaitPage;
 	QProgressBar *m_backupProgress;
 	DatabaseImportController *m_dbImportController;
 	int m_backupBlock;
 	QFile *m_backupFile;
+	// Where the backup goes, for "Saving to Documents > SignetBackups".
+	QString m_backupWhere;
+	bool m_backupToRemovable;
 	zipFile m_backupZipFile;
+	QString m_exportFileName;
 	enum SignetApplication::device_state m_backupPrevState;
 
 	QWidget *m_restoreWidget;
@@ -180,7 +221,6 @@ private:
 	QAction *m_eraseDeviceAction;
 	QAction *m_changePasswordAction;
 	QAction *m_hardwareKeyAction;
-	QMessageBox *m_wipeDeviceDialog;
 	enum signetdev_device_type m_deviceType;
 	int m_signetdevCmdToken;
 	bool m_startedExport;
@@ -231,7 +271,6 @@ public slots:
 	void signetdevReadAllUIdsResp(signetdevCmdRespInfo info, int id, QByteArray data, QByteArray mask);
 	void signetdevReadCleartextPasswordNames(signetdevCmdRespInfo info, QVector<int> formats, QStringList names);
 
-	void wipeDeviceDialogFinished(int code);
 	void connectionError();
 	void messageReceived(QString);
 	void open();
@@ -260,10 +299,24 @@ public slots:
 	void logoutUi();
 	void changePasswordUi();
 	void hardwareKeyUi();
+	// Reset (or set up, if the Signet is empty): asks first, then the
+	// new master password.
 	void eraseDeviceUi();
+	// The new master password, then the press.
+	void resetDeviceUi();
+	// Back up now, to the backup folder.
+	void backupNowUi();
+	// Back up to a file of your choice.
 	void backupDeviceUi();
 	void restoreDeviceUi();
 	void wipeDeviceUi();
+	void refreshChallengeUi();
+	void setChallengeRefreshDays(int days);
+	void refreshDevicePage();
+	void confirmAccepted();
+	void confirmClosed();
+	void confirmBackupFirst();
+	void continuePendingOp();
 	void resetTimer();
 	void connectingTimer();
 	void openAccountsNow();
@@ -277,8 +330,6 @@ public slots:
 	void importCSVUI();
 	void exportCSVUi();
 	void aboutUi();
-	// The sidebar's "Device and backups": the Device menu next to it.
-	void showDeviceMenu(QPoint globalPos);
 	void applyKeyboardLayoutChanges();
 	void keyboardLayoutTesterClosing(bool applyChanges);
 };

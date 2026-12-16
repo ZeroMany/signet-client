@@ -16,12 +16,21 @@ public:
 		Primary,  // filled with the accent color
 		Outline,  // a thin border
 		Soft,     // a gray fill and a thin border
-		Plain     // no border until the mouse is over it
+		Plain,    // no border until the mouse is over it
+		Danger,   // a red outline and red text: Reset..., Wipe...
+		DangerPrimary // filled red: "Wipe the Signet"
 	};
 	ThemeButton(const QString &text, Kind kind = Outline, QWidget *parent = nullptr);
 	void setIconName(const QString &name)
 	{
 		m_iconName = name;
+		updateGeometry();
+		update();
+	}
+	// A small icon after the label, like the arrow of a menu button.
+	void setTrailingIcon(const QString &name)
+	{
+		m_trailingIcon = name;
 		updateGeometry();
 		update();
 	}
@@ -60,6 +69,7 @@ protected:
 	void leaveEvent(QEvent *event) override;
 private:
 	QString m_iconName;
+	QString m_trailingIcon;
 	QString m_hint;
 	Kind m_kind;
 	int m_height;
