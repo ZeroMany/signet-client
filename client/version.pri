@@ -17,7 +17,7 @@ SIGNET_VERSION_PATCH = 0
 # The alpha number, from 1 to 99. Set it to 0 when 1.0 is released: the
 # version is then MAJOR.MINOR.PATCH everywhere (1.0.0), which is above
 # every alpha's 0.9.18.N.
-SIGNET_VERSION_ALPHA = 3
+SIGNET_VERSION_ALPHA = 4
 SIGNET_RELEASE_DATE = 20261216
 
 # ---- Nothing to change below this line ----

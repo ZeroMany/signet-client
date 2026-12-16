@@ -1,5 +1,6 @@
 #include "loggedinwidget.h"
 #include "devicepage.h"
+#include "settingspage.h"
 #include <QStackedWidget>
 
 #include <QAction>
@@ -235,6 +236,7 @@ LoggedInWidget::LoggedInWidget(QProgressBar *loading_progress, MainWindow *mw, Q
 
 	m_list = new EntryList();
 	m_list->setGenericIconKey(m_genericIcon.cacheKey());
+	m_list->setCompact(m_mainWindow->getSettings()->compactList);
 	connect(m_list, SIGNAL(actionClicked(esdbEntry*,int)), this, SLOT(listActionClicked(esdbEntry*,int)));
 	connect(m_list, SIGNAL(menuRequested(esdbEntry*)), this, SLOT(listMenuRequested(esdbEntry*)));
 	connect(m_list, SIGNAL(selectionChanged(esdbEntry*)), this, SLOT(listSelectionChanged(esdbEntry*)));
@@ -256,6 +258,11 @@ LoggedInWidget::LoggedInWidget(QProgressBar *loading_progress, MainWindow *mw, Q
 	m_devicePage = new DevicePage(m_mainWindow);
 	connect(m_devicePage, SIGNAL(busyChanged(bool)), this, SLOT(deviceBusy(bool)));
 	m_pages->addWidget(m_devicePage);
+	m_settingsPage = new SettingsPage(m_mainWindow);
+	connect(m_settingsPage, &SettingsPage::deviceRequested, this, &LoggedInWidget::showDevicePage);
+	connect(m_settingsPage, SIGNAL(accentChanged()), this, SLOT(accentChanged()));
+	connect(m_settingsPage, SIGNAL(listSpacingChanged(bool)), this, SLOT(listSpacingChanged(bool)));
+	m_pages->addWidget(m_settingsPage);
 	m_pages->setCurrentWidget(m_main);
 
 	QHBoxLayout *top = new QHBoxLayout(this);
@@ -1144,6 +1151,8 @@ void LoggedInWidget::rebuildSidebar()
 	m_sidebar->setVaultItems(items);
 	if (devicePageShown()) {
 		m_sidebar->setActive("device");
+	} else if (settingsPageShown()) {
+		m_sidebar->setActive("settings");
 	} else if (m_folderActive) {
 		m_sidebar->setActive("folder:" + m_folder, pageKey());
 	} else {
@@ -1156,7 +1165,7 @@ void LoggedInWidget::sidebarActivated(const QString &key)
 	if (key == "device") {
 		showDevicePage();
 	} else if (key == "settings") {
-		emit settingsRequested();
+		showSettingsPage();
 	} else if (key == "about") {
 		emit aboutRequested();
 	} else if (key.startsWith("folder:")) {
@@ -1837,6 +1846,11 @@ bool LoggedInWidget::devicePageShown() const
 	return m_pages->currentWidget() == m_devicePage;
 }
 
+bool LoggedInWidget::settingsPageShown() const
+{
+	return m_pages->currentWidget() == m_settingsPage;
+}
+
 void LoggedInWidget::showListPage()
 {
 	setPage(m_activeType, m_folderActive, m_folder);
@@ -1849,6 +1863,30 @@ void LoggedInWidget::showDevicePage()
 	m_pages->setCurrentWidget(m_devicePage);
 	m_sidebar->setActive("device");
 	updateShortcutBar();
+}
+
+void LoggedInWidget::showSettingsPage(bool backups)
+{
+	hideReveal();
+	m_pages->setCurrentWidget(m_settingsPage);
+	m_sidebar->setActive("settings");
+	updateShortcutBar();
+	if (backups) {
+		m_settingsPage->showBackups();
+	}
+}
+
+void LoggedInWidget::accentChanged()
+{
+	// Most of the window paints with the accent as it draws; the search
+	// field's selection color is set once, so it gets set again.
+	m_search->updateAccent();
+	update();
+}
+
+void LoggedInWidget::listSpacingChanged(bool compact)
+{
+	m_list->setCompact(compact);
 }
 
 void LoggedInWidget::deviceBusy(bool busy)

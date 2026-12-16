@@ -330,7 +330,9 @@ SOURCES += desktop/main.cpp \
 	desktop/toastcard.cpp \
 	desktop/unlockpage.cpp \
 	desktop/devicepage.cpp \
-	desktop/deviceconfirm.cpp
+	desktop/deviceconfirm.cpp \
+	desktop/pagewidgets.cpp \
+	desktop/settingspage.cpp
 
 
 HEADERS +=  desktop/mainwindow.h \
@@ -362,7 +364,9 @@ HEADERS +=  desktop/mainwindow.h \
 	desktop/toastcard.h \
 	desktop/unlockpage.h \
 	desktop/devicepage.h \
-	desktop/deviceconfirm.h
+	desktop/deviceconfirm.h \
+	desktop/pagewidgets.h \
+	desktop/settingspage.h
 
 #
 # Qt single appliction

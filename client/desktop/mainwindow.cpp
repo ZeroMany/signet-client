@@ -141,6 +141,7 @@ MainWindow::MainWindow(QWidget *parent) :
 	// Until loadSettings() reads the real value (the first page, "Looking
 	// for your Signet", shows it).
 	m_settings.autoLockMinutes = 10;
+	m_settings.compactList = false;
 	SignetApplication *app = SignetApplication::get();
 	genericTypeDesc *g = new genericTypeDesc(-1);
 	g->name = "generic";
@@ -1162,6 +1163,8 @@ void MainWindow::saveSettings()
 		pinned.append(QJsonValue(id));
 	}
 	obj.insert("pinnedEntries", pinned);
+	obj.insert("accentColor", QJsonValue(m_settings.accentColor));
+	obj.insert("compactList", QJsonValue(m_settings.compactList));
 
 	QJsonObject keyboardLayouts;
 	for (QMap<QString, keyboardLayout>::iterator v = m_settings.keyboardLayouts.begin();
@@ -1466,6 +1469,14 @@ void MainWindow::loadSettings()
 
 	QJsonValue sidebarWidth = obj.value("sidebarWidth");
 	m_settings.sidebarWidth = sidebarWidth.isDouble() ? qBound(248, sidebarWidth.toInt(), 360) : 248;
+	QJsonValue accentColor = obj.value("accentColor");
+	m_settings.accentColor = accentColor.isString() ? accentColor.toString() : QString();
+	if (!QColor(m_settings.accentColor).isValid()) {
+		m_settings.accentColor.clear();
+	}
+	Theme::setAccent(QColor(m_settings.accentColor));
+	QJsonValue compactList = obj.value("compactList");
+	m_settings.compactList = compactList.isBool() && compactList.toBool();
 	m_settings.pinnedEntries.clear();
 	QJsonValue pinnedEntries = obj.value("pinnedEntries");
 	if (pinnedEntries.isArray()) {
@@ -1787,7 +1798,7 @@ void MainWindow::enterDeviceState(int state)
 		connect(device, SIGNAL(backupNow()), this, SLOT(backupNowUi()));
 		connect(device, SIGNAL(backupElsewhere()), this, SLOT(backupDeviceUi()));
 		connect(device, SIGNAL(restore()), this, SLOT(restoreDeviceUi()));
-		connect(device, SIGNAL(backupSettings()), this, SLOT(openSettingsUi()));
+		connect(device, SIGNAL(backupSettings()), this, SLOT(openBackupSettings()));
 		connect(device, SIGNAL(changePassword()), this, SLOT(changePasswordUi()));
 		connect(device, SIGNAL(manageYubiKey()), this, SLOT(hardwareKeyUi()));
 		connect(device, SIGNAL(refreshChallenge()), this, SLOT(refreshChallengeUi()));
@@ -1801,7 +1812,6 @@ void MainWindow::enterDeviceState(int state)
 		connect(device, SIGNAL(passwordSlots()), this, SLOT(passwordSlotsUi()));
 		connect(device, SIGNAL(resetRequested()), this, SLOT(eraseDeviceUi()));
 		connect(device, SIGNAL(wipeRequested()), this, SLOT(wipeDeviceUi()));
-		connect(m_loggedInWidget, SIGNAL(settingsRequested()), this, SLOT(openSettingsUi()));
 		connect(m_loggedInWidget, SIGNAL(aboutRequested()), this, SLOT(aboutUi()));
 
 		m_loggedInStack = new QStackedWidget();
@@ -2025,11 +2035,26 @@ void MainWindow::enterDeviceState(int state)
 
 void MainWindow::openSettingsUi()
 {
+	// Unlocked, Settings is a page in the window. The dialog is still
+	// what you get from the menu while the Signet is locked.
+	if (m_loggedIn && m_loggedInWidget) {
+		m_loggedInWidget->showSettingsPage();
+		return;
+	}
 	SettingsDialog *config = new SettingsDialog(this, false);
 	config->setWindowModality(Qt::WindowModal);
 	config->setAttribute(Qt::WA_DeleteOnClose);
 	connect(config, SIGNAL(finished(int)), this, SLOT(settingDialogFinished(int)));
 	config->show();
+}
+
+void MainWindow::openBackupSettings()
+{
+	if (m_loggedIn && m_loggedInWidget) {
+		m_loggedInWidget->showSettingsPage(true);
+	} else {
+		openSettingsUi();
+	}
 }
 
 void MainWindow::settingDialogFinished(int rc)

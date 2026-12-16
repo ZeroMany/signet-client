@@ -44,6 +44,11 @@ struct localSettings {
 	int sidebarWidth;
 	// Entries pinned to the top of the list, by their id on the Signet.
 	QList<int> pinnedEntries;
+	// The accent color picked in Settings, like "#E3B65C" (empty: the
+	// first one, Brass).
+	QString accentColor;
+	// Smaller rows in the list of entries.
+	bool compactList;
 };
 
 #endif // LOCALSETTINGS_H

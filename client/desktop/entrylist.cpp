@@ -19,12 +19,17 @@ static const int rowGap = 4;
 static const int headerHeight = 31;
 static const int entryHeight = 58;
 static const int buttonHeight = 36;
+// The compact list: shorter rows, smaller tiles and buttons.
+static const int compactEntryHeight = 46;
+static const int compactButtonHeight = 30;
+static const int compactRowGap = 2;
 static const int buttonGap = 8;
 
 EntryList::EntryList(QWidget *parent) :
 	QAbstractScrollArea(parent),
 	m_totalHeight(0),
 	m_showFolder(false),
+	m_compact(false),
 	m_genericIconKey(0),
 	m_selected(nullptr),
 	m_stateEntry(nullptr),
@@ -84,6 +89,20 @@ void EntryList::setRows(const QList<Row> &rows)
 void EntryList::setShowFolder(bool show)
 {
 	m_showFolder = show;
+	viewport()->update();
+}
+
+void EntryList::setCompact(bool compact)
+{
+	if (m_compact == compact) {
+		return;
+	}
+	m_compact = compact;
+	relayout();
+	if (m_selected) {
+		ensureVisible(rowOf(m_selected));
+	}
+	setHover(Hit());
 	viewport()->update();
 }
 
@@ -204,12 +223,13 @@ void EntryList::relayout()
 {
 	m_tops.clear();
 	int y = Theme::px(padTop);
+	int gap = Theme::px(rowGapPx());
 	for (int i = 0; i < m_rows.size(); i++) {
 		m_tops.append(y);
-		y += rowHeight(i) + Theme::px(rowGap);
+		y += rowHeight(i) + gap;
 	}
 	if (!m_rows.isEmpty()) {
-		y -= Theme::px(rowGap);
+		y -= gap;
 	}
 	m_totalHeight = y + Theme::px(padBottom);
 	QScrollBar *bar = verticalScrollBar();
@@ -217,9 +237,27 @@ void EntryList::relayout()
 	bar->setPageStep(viewport()->height());
 }
 
+int EntryList::rowGapPx() const
+{
+	return m_compact ? compactRowGap : rowGap;
+}
+
+int EntryList::buttonHeightPx() const
+{
+	return m_compact ? compactButtonHeight : buttonHeight;
+}
+
+int EntryList::tilePx() const
+{
+	return m_compact ? 30 : 38;
+}
+
 int EntryList::rowHeight(int row) const
 {
-	return Theme::px(m_rows.at(row).header ? headerHeight : entryHeight);
+	if (m_rows.at(row).header) {
+		return Theme::px(headerHeight);
+	}
+	return Theme::px(m_compact ? compactEntryHeight : entryHeight);
 }
 
 QRect EntryList::rowRect(int row) const
@@ -317,7 +355,7 @@ QString EntryList::actionIcon(esdbEntry *entry, Action action) const
 QSize EntryList::actionSize(esdbEntry *entry, Action action) const
 {
 	Q_UNUSED(entry);
-	int h = Theme::px(buttonHeight);
+	int h = Theme::px(buttonHeightPx());
 	if (action == TypeLogin || action == More) {
 		return QSize(h, h);
 	}
@@ -508,13 +546,13 @@ static QColor letterColor(const QString &title)
 
 void EntryList::paintTile(QPainter &p, esdbEntry *entry, const QRect &tile)
 {
-	qreal radius = Theme::px(10);
+	qreal radius = Theme::px(m_compact ? 8 : 10);
 	QIcon icon = entry->getIcon();
 	if (!icon.isNull() && icon.cacheKey() != m_genericIconKey) {
 		p.setPen(Qt::NoPen);
 		p.setBrush(QColor("#F0F3F6"));
 		p.drawRoundedRect(QRectF(tile), radius, radius);
-		int s = Theme::px(26);
+		int s = Theme::px(m_compact ? 21 : 26);
 		QPixmap pm = icon.pixmap(QSize(s, s));
 		QSize ps = pm.size() / pm.devicePixelRatio();
 		p.drawPixmap(QRect(tile.center().x() - ps.width() / 2 + 1, tile.center().y() - ps.height() / 2 + 1,
@@ -535,7 +573,7 @@ void EntryList::paintTile(QPainter &p, esdbEntry *entry, const QRect &tile)
 	p.setPen(Qt::NoPen);
 	p.setBrush(letterColor(title));
 	p.drawRoundedRect(QRectF(tile), radius, radius);
-	p.setFont(Theme::font(16, QFont::Bold));
+	p.setFont(Theme::font(m_compact ? 13 : 16, QFont::Bold));
 	p.setPen(QColor("#0E1013"));
 	p.drawText(tile, Qt::AlignCenter, letter);
 }
@@ -574,7 +612,8 @@ void EntryList::paintEntry(QPainter &p, int row, const QRect &r)
 		p.drawRoundedRect(QRectF(r), Theme::px(12), Theme::px(12));
 	}
 
-	QRect tile(r.left() + Theme::px(12), r.top() + (r.height() - Theme::px(38)) / 2, Theme::px(38), Theme::px(38));
+	int tileSize = Theme::px(tilePx());
+	QRect tile(r.left() + Theme::px(12), r.top() + (r.height() - tileSize) / 2, tileSize, tileSize);
 	paintTile(p, entry, tile);
 
 	QList<QPair<Action, QRect> > buttons = actionRects(row);
@@ -586,8 +625,8 @@ void EntryList::paintEntry(QPainter &p, int row, const QRect &r)
 	int textRight = (buttons.isEmpty() ? r.right() : buttons.first().second.left()) - Theme::px(10);
 	int textW = qMax(0, textRight - textLeft);
 
-	QFont nameFont = Theme::font(15, QFont::DemiBold);
-	QFont subFont = Theme::font(13);
+	QFont nameFont = Theme::font(m_compact ? 14 : 15, QFont::DemiBold);
+	QFont subFont = Theme::font(m_compact ? 12 : 13);
 	bool revealed = (entry == m_revealEntry && !m_revealText.isEmpty());
 	QString sub = revealed ? m_revealText : subText(entry);
 	if (revealed) {
@@ -595,9 +634,10 @@ void EntryList::paintEntry(QPainter &p, int row, const QRect &r)
 		subFont.setStyleHint(QFont::Monospace);
 	}
 	QFontMetrics nm(nameFont), sm(subFont);
-	int nameH = Theme::px(20);
-	int subH = Theme::px(18);
-	int blockH = sub.isEmpty() ? nameH : nameH + Theme::px(2) + subH;
+	int nameH = Theme::px(m_compact ? 19 : 20);
+	int subH = Theme::px(m_compact ? 16 : 18);
+	int lineGap = Theme::px(m_compact ? 0 : 2);
+	int blockH = sub.isEmpty() ? nameH : nameH + lineGap + subH;
 	int top = r.top() + (r.height() - blockH) / 2;
 
 	QString name = entry->getTitle();
@@ -635,7 +675,7 @@ void EntryList::paintEntry(QPainter &p, int row, const QRect &r)
 	if (!sub.isEmpty()) {
 		p.setFont(subFont);
 		p.setPen(revealed ? accent : c.textSoft);
-		p.drawText(QRect(textLeft, top + nameH + Theme::px(2), textW, subH), Qt::AlignLeft | Qt::AlignVCenter,
+		p.drawText(QRect(textLeft, top + nameH + lineGap, textW, subH), Qt::AlignLeft | Qt::AlignVCenter,
 			   sm.elidedText(sub, Qt::ElideRight, textW));
 	}
 }

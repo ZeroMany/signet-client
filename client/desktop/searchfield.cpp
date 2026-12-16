@@ -9,7 +9,6 @@
 SearchField::SearchField(QWidget *parent) :
 	QWidget(parent)
 {
-	const Theme::Palette &c = Theme::colors();
 	m_hint = Theme::keyText(QKeySequence(Qt::CTRL | Qt::Key_F));
 	setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 	setFixedHeight(Theme::px(46));
@@ -18,10 +17,7 @@ SearchField::SearchField(QWidget *parent) :
 	m_edit = new QLineEdit();
 	m_edit->setFrame(false);
 	m_edit->setClearButtonEnabled(false);
-	QColor accent = Theme::accent();
-	m_edit->setStyleSheet(QString("QLineEdit { background: transparent; border: none; padding: 0; color: %1;"
-				      " font-size: %2px; selection-background-color: %3; selection-color: %4 }")
-			      .arg(c.text.name()).arg(Theme::px(15)).arg(accent.name()).arg(c.onAccent.name()));
+	updateAccent();
 	m_edit->installEventFilter(this);
 
 	QHBoxLayout *l = new QHBoxLayout(this);
@@ -29,6 +25,15 @@ SearchField::SearchField(QWidget *parent) :
 	l->setContentsMargins(Theme::px(14) + Theme::px(18) + Theme::px(10), 0,
 			      Theme::px(12) + Theme::keyHintWidth(m_hint) + Theme::px(10), 0);
 	l->addWidget(m_edit);
+}
+
+void SearchField::updateAccent()
+{
+	const Theme::Palette &c = Theme::colors();
+	m_edit->setStyleSheet(QString("QLineEdit { background: transparent; border: none; padding: 0; color: %1;"
+				      " font-size: %2px; selection-background-color: %3; selection-color: %4 }")
+			      .arg(c.text.name()).arg(Theme::px(15)).arg(Theme::accent().name()).arg(c.onAccent.name()));
+	update();
 }
 
 void SearchField::setPlaceholder(const QString &text)

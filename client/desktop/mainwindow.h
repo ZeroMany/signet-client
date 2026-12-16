@@ -121,6 +121,9 @@ public:
 	bool passwordSlotsSupported() const;
 	// A pass folder (password-store) was found to import.
 	bool passDatabaseFound() const;
+	// Starts the auto-lock time again, from the setting (Settings calls
+	// it when the setting changes).
+	void restartAutoLockTimer();
 private:
 	QString m_refreshPassword;
 	QByteArray m_refreshLoginKey;
@@ -175,7 +178,6 @@ private:
 	QTimer m_connectingTimer;
 	// Logs out after a while without keyboard or mouse use in the app
 	QTimer m_autoLockTimer;
-	void restartAutoLockTimer();
 	bool m_wasConnected;
 	bool m_autoBackupCheckPerformed;
 
@@ -322,6 +324,7 @@ public slots:
 	void openAccountsNow();
 	void background();
 	void openSettingsUi();
+	void openBackupSettings();
 	void importKeePassUI();
 	void passwordSlotsUi();
 #ifdef Q_OS_UNIX

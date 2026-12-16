@@ -6,6 +6,7 @@
 #include "signetapplication.h"
 #include "theme.h"
 #include "themebutton.h"
+#include "pagewidgets.h"
 #include "unlockpage.h"
 #include "hwkey/loginkey.h"
 
@@ -309,64 +310,9 @@ void ActivityCard::hideEvent(QHideEvent *event)
 
 // ---- DevicePage ----
 
+using namespace PageUi;
+
 namespace {
-
-QLabel *makeLabel(const QString &text, qreal size, int weight, const QColor &color, bool wrap = true)
-{
-	QLabel *l = new QLabel(text);
-	Theme::styleLabel(l, size, weight, color);
-	l->setTextFormat(Qt::PlainText);
-	l->setWordWrap(wrap);
-	return l;
-}
-
-QLabel *iconLabel(const QString &icon, const QColor &color, int size)
-{
-	QLabel *l = new QLabel();
-	l->setPixmap(Theme::pixmap(icon, color, size));
-	l->setFixedSize(Theme::px(size), Theme::px(size));
-	return l;
-}
-
-QLabel *sectionTitle(const QString &text, const QColor &color)
-{
-	return makeLabel(text, 16, 700, color);
-}
-
-// A small rounded label like "On - slot 1".
-void styleBadge(QLabel *badge, const QColor &color)
-{
-	const Theme::Palette &c = Theme::colors();
-	badge->setStyleSheet(QString("font-size: %1px; font-weight: 700; color: %2; background: %3; "
-				     "border-radius: %4px; padding: 0 %5px")
-			     .arg(Theme::px(11)).arg(color.name())
-			     .arg(Theme::mix(color, c.panel, 0.16).name())
-			     .arg(Theme::px(11)).arg(Theme::px(8)));
-}
-
-// The big rounded cards of the page.
-class Panel : public QWidget
-{
-public:
-	explicit Panel(bool danger = false, QWidget *parent = nullptr) :
-		QWidget(parent),
-		m_danger(danger)
-	{
-	}
-protected:
-	void paintEvent(QPaintEvent *event) override
-	{
-		Q_UNUSED(event);
-		const Theme::Palette &c = Theme::colors();
-		QPainter p(this);
-		p.setRenderHint(QPainter::Antialiasing);
-		p.setPen(QPen(m_danger ? c.dangerLine : c.panelBorder, 1));
-		p.setBrush(c.panel);
-		p.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), Theme::px(18), Theme::px(18));
-	}
-private:
-	bool m_danger;
-};
 
 // The Signet next to the page title.
 class IconTile : public QWidget
@@ -462,123 +408,6 @@ protected:
 		p.drawRoundedRect(QRectF(rect()), Theme::px(14), Theme::px(14));
 	}
 };
-
-// A row of a panel, with a thin line under it.
-class SettingRow : public QWidget
-{
-public:
-	explicit SettingRow(bool divider, QWidget *parent = nullptr) :
-		QWidget(parent),
-		m_divider(divider)
-	{
-	}
-	void setDivider(bool divider)
-	{
-		m_divider = divider;
-		update();
-	}
-protected:
-	void paintEvent(QPaintEvent *event) override
-	{
-		Q_UNUSED(event);
-		if (!m_divider) {
-			return;
-		}
-		QPainter p(this);
-		p.fillRect(QRect(0, height() - 1, width(), 1), Theme::colors().line);
-	}
-private:
-	bool m_divider;
-};
-
-// Widgets side by side when there is room for each to be at least
-// minColumn wide, else one above the other.
-class ResponsiveRow : public QWidget
-{
-public:
-	ResponsiveRow(int minColumn, int gap, int rowGap, QWidget *parent = nullptr) :
-		QWidget(parent),
-		m_minColumn(minColumn),
-		m_gap(gap),
-		m_rowGap(rowGap)
-	{
-		m_layout = new QBoxLayout(QBoxLayout::LeftToRight, this);
-		m_layout->setContentsMargins(0, 0, 0, 0);
-		m_layout->setSpacing(Theme::px(gap));
-	}
-	void addWidget(QWidget *w)
-	{
-		m_layout->addWidget(w, 1, Qt::AlignTop);
-		m_widgets.append(w);
-	}
-protected:
-	void resizeEvent(QResizeEvent *event) override
-	{
-		QWidget::resizeEvent(event);
-		int visible = 0;
-		for (QWidget *w : m_widgets) {
-			if (!w->isHidden()) {
-				visible++;
-			}
-		}
-		int need = visible * Theme::px(m_minColumn) + qMax(0, visible - 1) * Theme::px(m_gap);
-		QBoxLayout::Direction d = (width() >= need) ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom;
-		if (d != m_layout->direction()) {
-			m_layout->setDirection(d);
-			m_layout->setSpacing(Theme::px(d == QBoxLayout::LeftToRight ? m_gap : m_rowGap));
-			updateGeometry();
-		}
-	}
-private:
-	QBoxLayout *m_layout;
-	QList<QWidget *> m_widgets;
-	int m_minColumn;
-	int m_gap;
-	int m_rowGap;
-};
-
-// A title on the left and buttons on the right, or the buttons under the
-// title when the left part would be narrower than minLeft.
-class WrapRow : public QWidget
-{
-public:
-	WrapRow(QWidget *left, QWidget *right, int minLeft, QWidget *parent = nullptr) :
-		QWidget(parent),
-		m_right(right),
-		m_minLeft(minLeft)
-	{
-		m_layout = new QBoxLayout(QBoxLayout::LeftToRight, this);
-		m_layout->setContentsMargins(0, 0, 0, 0);
-		m_layout->setSpacing(Theme::px(12));
-		m_layout->addWidget(left, 1);
-		m_layout->addWidget(right, 0, Qt::AlignVCenter);
-	}
-protected:
-	void resizeEvent(QResizeEvent *event) override
-	{
-		QWidget::resizeEvent(event);
-		int need = Theme::px(m_minLeft) + Theme::px(12) + m_right->sizeHint().width();
-		bool wide = width() >= need;
-		QBoxLayout::Direction d = wide ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom;
-		if (d != m_layout->direction()) {
-			m_layout->setDirection(d);
-			m_layout->setSpacing(Theme::px(wide ? 12 : 10));
-			m_layout->setAlignment(m_right, wide ? Qt::AlignVCenter : Qt::AlignLeft);
-			updateGeometry();
-		}
-	}
-private:
-	QBoxLayout *m_layout;
-	QWidget *m_right;
-	int m_minLeft;
-};
-
-ThemeButton *rowButton(const QString &text, ThemeButton::Kind kind = ThemeButton::Outline)
-{
-	ThemeButton *b = new ThemeButton(text, kind);
-	b->setMetrics(36, 10, 13, 14);
-	return b;
-}
 
 }
 
