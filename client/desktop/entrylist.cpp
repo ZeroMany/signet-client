@@ -534,7 +534,7 @@ void EntryList::paintHeader(QPainter &p, int row, const QRect &r)
 	p.drawText(textBox, Qt::AlignLeft | Qt::AlignVCenter, hr.label.toUpper());
 }
 
-static QColor letterColor(const QString &title)
+QColor EntryList::letterColor(const QString &title)
 {
 	static const char *colors[] = {
 		"#7FB2FF", "#F28DB2", "#7DD37F", "#F4A261",

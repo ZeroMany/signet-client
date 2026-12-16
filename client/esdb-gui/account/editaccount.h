@@ -6,44 +6,37 @@
 #include "editentrydialog.h"
 #include "genericfields.h"
 
-class QLineEdit;
-class QPushButton;
-class QString;
-class CommThread;
-class DatabaseField;
-class PasswordEdit;
 class QLabel;
+class QLineEdit;
+class QPlainTextEdit;
+class QSpinBox;
+class QVBoxLayout;
+class LinkButton;
+class ThemeButton;
 struct account;
 struct block;
-
 struct signetdevCmdRespInfo;
-class GenericFieldsEditor;
 
+namespace PageUi {
+class ToggleSwitch;
+}
+namespace EditAccountUi {
+class IconTile;
+class FolderPicker;
+class PasswordBox;
+class StrengthMeter;
+class ExtraFieldRow;
+}
+
+//
+// New account and Edit account, as in the design's Edit account window:
+// name and folder, username and email, the password with its strength and
+// the generator, the website, notes and extra fields. Save writes the
+// entry to the Signet (one press of its button) and closes the window.
+//
 class EditAccount : public EditEntryDialog
 {
 	Q_OBJECT
-	account *m_acct;
-	QLineEdit *m_accountNameEdit;
-	QLabel *m_accountNameWarning;
-	DatabaseField *m_usernameField;
-	DatabaseField *m_groupField;
-	PasswordEdit *m_passwordEdit;
-	DatabaseField *m_urlField;
-	DatabaseField *m_emailField;
-	QPushButton *m_browseUrlButton;
-	GenericFieldsEditor *m_genericFieldsEditor;
-	// Copies of the hidden values taken when the dialog opens, so "undo"
-	// still works after the app wipes them from the entry in memory.
-	QString m_savedPassword;
-	genericFields m_savedFields;
-	void setAccountValues();
-	bool toBlock(block &blk);
-	void setup(QString name);
-	virtual QString entryName();
-	virtual void applyChanges(esdbEntry *);
-	virtual esdbEntry *createEntry(int id);
-	virtual void undoChanges();
-	QStringList m_groupList;
 public:
 	EditAccount(int id, QString entryName, QStringList groupList, QWidget *parent = 0);
 	EditAccount(account *generic, QStringList groupList, QWidget *parent = 0);
@@ -51,8 +44,62 @@ public:
 public slots:
 	void browseUrl();
 	void accountNameEdited();
+protected:
+	void paintEvent(QPaintEvent *event) override;
 private slots:
 	void usernameEditingFinished();
+	void changed();
+	void generate();
+	void generatorOptionsChanged();
+	void toggleGeneratorOptions();
+	void signetdevGetRandBits(signetdevCmdRespInfo info, QByteArray block);
+	void updateStrength();
+	void addExtraField();
+	void removeExtraField(EditAccountUi::ExtraFieldRow *row);
+	void restyle();
+private:
+	account *m_acct;
+	QStringList m_groupList;
+	// Copies of the hidden values taken when the window opens, so they're
+	// still here after the app wipes them from the entry in memory.
+	QString m_savedPassword;
+	genericFields m_savedFields;
+
+	EditAccountUi::IconTile *m_tile;
+	QLabel *m_title;
+	QLineEdit *m_accountNameEdit;
+	EditAccountUi::FolderPicker *m_folder;
+	QLineEdit *m_usernameEdit;
+	QLineEdit *m_emailEdit;
+	EditAccountUi::PasswordBox *m_password;
+	EditAccountUi::StrengthMeter *m_meter;
+	QLabel *m_strengthLabel;
+	QLabel *m_strengthDetail;
+	LinkButton *m_optionsLink;
+	QWidget *m_options;
+	QSpinBox *m_length;
+	PageUi::ToggleSwitch *m_symbols;
+	QLineEdit *m_symbolSet;
+	QLineEdit *m_urlEdit;
+	QPlainTextEdit *m_notesEdit;
+	QVBoxLayout *m_extraLayout;
+	QList<EditAccountUi::ExtraFieldRow *> m_extraRows;
+	ThemeButton *m_saveButton;
+	QLabel *m_oversized;
+	QList<QWidget *> m_inputs;
+
+	int m_randToken;
+	QString m_generated;  // the last generated password, while it's unchanged
+
+	void setup(QString name);
+	void setAccountValues();
+	EditAccountUi::ExtraFieldRow *addExtraRow(const QString &name, const QString &type, const QString &value);
+	void updateTile();
+	void updateSaveButton();
+	virtual QString entryName() override;
+	virtual void applyChanges(esdbEntry *) override;
+	virtual esdbEntry *createEntry(int id) override;
+	virtual void undoChanges() override;
 };
 
 #endif // EDITACCOUNT_H
