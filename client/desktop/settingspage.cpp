@@ -78,11 +78,12 @@ protected:
 			p.drawRoundedRect(QRectF(rect()), radius + 2, radius + 2);
 		}
 		p.setPen(Qt::NoPen);
-		p.setBrush(isChecked() ? c.window : m_color);
+		QColor shown = Theme::accentFor(m_color);
+		p.setBrush(isChecked() ? c.window : shown);
 		p.drawRoundedRect(box, radius, radius);
 		if (isChecked()) {
 			// A dark ring inside the light one, then the color.
-			p.setBrush(m_color);
+			p.setBrush(shown);
 			p.drawRoundedRect(box.adjusted(2, 2, -2, -2), radius - 2, radius - 2);
 			int size = qMin(Theme::px(16), int(box.width() * 0.6));
 			p.drawPixmap(QPointF(box.center().x() - size / 2.0, box.center().y() - size / 2.0),
@@ -209,7 +210,7 @@ protected:
 		QPainter p(this);
 		p.setRenderHint(QPainter::Antialiasing);
 		p.setPen(Qt::NoPen);
-		p.setBrush(Theme::colors().field);
+		p.setBrush(Theme::colors().inset);
 		p.drawRoundedRect(QRectF(rect()), Theme::px(12), Theme::px(12));
 	}
 };
@@ -363,6 +364,10 @@ SettingsPage::SettingsPage(MainWindow *mainWindow, QWidget *parent) :
 	lk->setContentsMargins(0, 0, 0, 0);
 	lk->setSpacing(0);
 	lk->addWidget(panelTitle("Look and feel"));
+
+	m_theme = new Segmented(QStringList() << "Match system" << "Light" << "Dark", "Theme");
+	connect(m_theme, SIGNAL(currentChanged(int)), this, SLOT(pickTheme(int)));
+	addRow(lk, rowWords("Theme", "Or follow your computer."), m_theme, false, 140);
 
 	QWidget *accentWords = new QWidget();
 	QVBoxLayout *aw = new QVBoxLayout(accentWords);
@@ -566,6 +571,7 @@ SettingsPage::SettingsPage(MainWindow *mainWindow, QWidget *parent) :
 	content->setAutoFillBackground(false);
 	m_scroll->viewport()->setAutoFillBackground(false);
 
+	connect(Theme::Notifier::get(), SIGNAL(changed()), this, SLOT(lookChanged()));
 	restyleFields();
 	refresh();
 }
@@ -610,7 +616,12 @@ void SettingsPage::refresh()
 	updateHeaderText();
 
 	// Look and feel
-	QColor accent = Theme::accent();
+	{
+		QSignalBlocker block(m_theme);
+		Theme::Mode mode = Theme::mode();
+		m_theme->setCurrent(mode == Theme::System ? 0 : (mode == Theme::Light ? 1 : 2));
+	}
+	QColor accent = Theme::chosenAccent();
 	QStringList names = accentNames();
 	QString accentName = "A color of your own";
 	for (int i = 0; i < m_swatches.size(); i++) {
@@ -704,16 +715,27 @@ void SettingsPage::pickAccent(int index)
 		return;
 	}
 	QColor color = choices.at(index);
-	Theme::setAccent(color);
 	m_mainWindow->getSettings()->accentColor = color.name();
 	save();
+	// The whole window changes, this page too (see lookChanged()).
+	Theme::setAccent(color);
+}
+
+void SettingsPage::pickTheme(int index)
+{
+	Theme::Mode mode = index == 0 ? Theme::System : (index == 1 ? Theme::Light : Theme::Dark);
+	m_mainWindow->getSettings()->theme = Theme::modeName(mode);
+	save();
+	Theme::setMode(mode);
+	// Light and dark can look the same (System on a dark computer), so
+	// the row is set again either way.
+	refresh();
+}
+
+void SettingsPage::lookChanged()
+{
 	restyleFields();
 	refresh();
-	// Everything that is drawn with the accent color.
-	for (QWidget *w : QApplication::allWidgets()) {
-		w->update();
-	}
-	emit accentChanged();
 }
 
 void SettingsPage::spacingChanged(int index)

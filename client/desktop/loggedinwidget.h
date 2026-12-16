@@ -230,7 +230,6 @@ private slots:
 	void shortcutSearch();
 	void saveViewSettings();
 	void deviceBusy(bool busy);
-	void accentChanged();
 	void listSpacingChanged(bool compact);
 private:
 	ButtonWaitWidget *m_buttonWaitWidget;

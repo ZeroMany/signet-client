@@ -82,8 +82,8 @@ void ThemeButton::paintEvent(QPaintEvent *event)
 		}
 		break;
 	case Soft:
-		fill = (m_hover || down) ? c.hover : QColor("#252A32");
-		border = QColor("#323842");
+		fill = (m_hover || down) ? c.hover : c.softFill;
+		border = c.softBorder;
 		break;
 	case Plain:
 		ink = c.textSoft;
@@ -112,7 +112,7 @@ void ThemeButton::paintEvent(QPaintEvent *event)
 			ink = c.onAccent;
 		} else if (m_kind == DangerPrimary) {
 			fill = Theme::mix(c.dangerFill, c.panel, 0.4);
-			ink = Theme::mix(QColor(Qt::white), c.panel, 0.6);
+			ink = Theme::mix(QColor(Qt::white), fill, 0.6);
 		}
 	}
 	if (hasFocus()) {

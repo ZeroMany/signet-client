@@ -90,7 +90,7 @@ void SidebarItem::paintEvent(QPaintEvent *event)
 	if (m_active) {
 		bg = Theme::mix(accent, c.sidebar, 0.15);
 	} else if (m_hover || isDown()) {
-		bg = c.field;
+		bg = c.sidebarHover;
 	}
 	if (bg.alpha()) {
 		p.setPen(Qt::NoPen);
@@ -259,7 +259,7 @@ protected:
 		const Theme::Palette &c = Theme::colors();
 		QPainter p(this);
 		p.setRenderHint(QPainter::Antialiasing);
-		p.setPen(QPen(QColor("#262B33"), 1));
+		p.setPen(QPen(c.panelBorder, 1));
 		p.setBrush(c.field);
 		p.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), Theme::px(14), Theme::px(14));
 
@@ -267,7 +267,7 @@ protected:
 		int tile = Theme::px(40);
 		QRectF tileRect(pad, pad, tile, tile);
 		p.setPen(Qt::NoPen);
-		p.setBrush(QColor("#252A32"));
+		p.setBrush(c.softFill);
 		p.drawRoundedRect(tileRect, Theme::px(10), Theme::px(10));
 		int icon = Theme::px(22);
 		p.drawPixmap(QPointF(tileRect.center().x() - icon / 2.0, tileRect.center().y() - icon / 2.0),
@@ -464,7 +464,7 @@ void SidebarGrip::paintEvent(QPaintEvent *event)
 		color = Theme::accent();
 		w = 2;
 	} else if (m_hover) {
-		color = QColor("#5A626E");
+		color = Theme::colors().handle;
 	}
 	p.fillRect(QRect((width() - w) / 2, 0, w, height()), color);
 }

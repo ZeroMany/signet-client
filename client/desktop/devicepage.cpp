@@ -28,9 +28,7 @@
 namespace {
 
 // Colors of the small Signet drawing, as in the design.
-const QColor kTileBody("#2A3038");
 const QColor kSignetBody("#3A414B");
-const QColor kRingTrack("#343A44");
 
 QString daysText(int days)
 {
@@ -65,7 +63,7 @@ protected:
 		QPainter p(this);
 		p.setRenderHint(QPainter::Antialiasing);
 		p.setPen(Qt::NoPen);
-		p.setBrush(kTileBody);
+		p.setBrush(c.softFill);
 		p.drawRoundedRect(QRectF(rect()), Theme::px(14), Theme::px(14));
 
 		// 30 x 38 in the design.
@@ -136,7 +134,7 @@ protected:
 		qreal in = w / 2 + 1;
 		QRectF arc = QRectF(rect()).adjusted(in, in, -in, -in);
 		p.setBrush(Qt::NoBrush);
-		p.setPen(QPen(kRingTrack, w));
+		p.setPen(QPen(c.cardBorder, w));
 		p.drawEllipse(arc);
 		QPen pen(toneColor(m_card->tone()), w);
 		pen.setCapStyle(Qt::RoundCap);
@@ -404,7 +402,7 @@ protected:
 		QPainter p(this);
 		p.setRenderHint(QPainter::Antialiasing);
 		p.setPen(Qt::NoPen);
-		p.setBrush(Theme::colors().field);
+		p.setBrush(Theme::colors().inset);
 		p.drawRoundedRect(QRectF(rect()), Theme::px(14), Theme::px(14));
 	}
 };
@@ -711,6 +709,8 @@ DevicePage::DevicePage(MainWindow *mainWindow, QWidget *parent) :
 	m_laterTimer.setSingleShot(true);
 	m_laterTimer.setInterval(1200);
 	connect(&m_laterTimer, SIGNAL(timeout()), this, SLOT(showLaterText()));
+	// The badges mix their color into the panel's: set them again.
+	connect(Theme::Notifier::get(), &Theme::Notifier::changed, this, &DevicePage::refresh);
 
 	refresh();
 }

@@ -24,10 +24,6 @@ const QColor kBody("#2A3038");
 const QColor kBodyEdge("#3A414B");
 const QColor kButtonIdle("#4A525D");
 const QColor kDashed("#5A626D");
-const QColor kRingTrack("#343A44");
-const QColor kBarTrack("#262B33");
-const QColor kPanel("#15181D");
-const QColor kPanelEdge("#262B33");
 
 int g_footerMinutes = 10;
 
@@ -99,7 +95,7 @@ void UnlockArt::paintEvent(QPaintEvent *event)
 	QPainter p(this);
 	p.setRenderHint(QPainter::Antialiasing);
 	p.setPen(Qt::NoPen);
-	p.setBrush(c.field);
+	p.setBrush(c.inset);
 	p.drawRoundedRect(QRectF(rect()), Theme::px(16), Theme::px(16));
 
 	qreal s = Theme::scale();
@@ -296,7 +292,7 @@ void UnlockSteps::paintEvent(QPaintEvent *event)
 		x += lw + gap;
 		if (i < n - 1) {
 			p.setPen(Qt::NoPen);
-			p.setBrush(done ? withAlpha(c.success, 0.6) : kRingTrack);
+			p.setBrush(done ? withAlpha(c.success, 0.6) : c.cardBorder);
 			p.drawRect(QRectF(x, mid - Theme::scale() * 0.75, lineW, Theme::scale() * 1.5));
 			x += lineW + gap;
 		}
@@ -345,7 +341,7 @@ void UnlockCountdown::paintEvent(QPaintEvent *event)
 	qreal w = 3.5 * Theme::scale();
 	QRectF arc = box.adjusted(w / 2 + Theme::px(1), w / 2 + Theme::px(1), -w / 2 - Theme::px(1), -w / 2 - Theme::px(1));
 	p.setBrush(Qt::NoBrush);
-	p.setPen(QPen(kRingTrack, w));
+	p.setPen(QPen(Theme::colors().cardBorder, w));
 	p.drawEllipse(arc);
 	QPen pen(Theme::accent(), w);
 	pen.setCapStyle(Qt::RoundCap);
@@ -394,7 +390,7 @@ void UnlockProgress::paintEvent(QPaintEvent *event)
 	p.setRenderHint(QPainter::Antialiasing);
 	p.setPen(Qt::NoPen);
 	qreal r = height() / 2.0;
-	p.setBrush(kBarTrack);
+	p.setBrush(Theme::colors().panelBorder);
 	p.drawRoundedRect(QRectF(rect()), r, r);
 	int span = maximum() - minimum();
 	qreal part = span > 0 ? (value() - minimum()) / (qreal)span : 0;
@@ -631,6 +627,10 @@ public:
 		QSize s = QWidget::sizeHint();
 		return QSize(Theme::px(460), s.height());
 	}
+	static int shadowRoom()
+	{
+		return Theme::px(8);
+	}
 protected:
 	void paintEvent(QPaintEvent *event) override
 	{
@@ -638,17 +638,19 @@ protected:
 		QPainter p(this);
 		p.setRenderHint(QPainter::Antialiasing);
 		qreal r = Theme::px(22);
-		// A soft shadow under the card.
-		for (int i = 1; i <= 6; i++) {
-			QColor sh(0, 0, 0, 14 - i * 2);
+		// A soft shadow under the card, in the room left for it at the
+		// bottom (see shadowRoom()).
+		QRectF card = QRectF(rect()).adjusted(0, 0, 0, -shadowRoom());
+		for (int i = 6; i >= 1; i--) {
+			QColor sh(0, 0, 0, Theme::isLight() ? 10 - i : 14 - i * 2);
 			p.setPen(Qt::NoPen);
 			p.setBrush(sh);
-			qreal grow = i * Theme::scale() * 2;
-			p.drawRoundedRect(QRectF(rect()).adjusted(-grow / 2, grow / 2, grow / 2, grow), r + grow / 2, r + grow / 2);
+			qreal grow = i * shadowRoom() / 6.0;
+			p.drawRoundedRect(card.adjusted(grow / 3, grow, -grow / 3, grow), r, r);
 		}
-		p.setPen(QPen(kPanelEdge, 1));
-		p.setBrush(kPanel);
-		p.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), r, r);
+		p.setPen(QPen(Theme::colors().panelBorder, 1));
+		p.setBrush(Theme::colors().panel);
+		p.drawRoundedRect(card.adjusted(0.5, 0.5, -0.5, -0.5), r, r);
 	}
 };
 
@@ -702,7 +704,7 @@ UnlockPage::UnlockPage(QWidget *parent) :
 
 	UnlockCard *card = new UnlockCard();
 	m_body = new QVBoxLayout(card);
-	m_body->setContentsMargins(Theme::px(32), Theme::px(32), Theme::px(32), Theme::px(28));
+	m_body->setContentsMargins(Theme::px(32), Theme::px(32), Theme::px(32), Theme::px(28) + UnlockCard::shadowRoom());
 	m_body->setSpacing(Theme::px(22));
 	QHBoxLayout *cardRow = new QHBoxLayout();
 	cardRow->addStretch(1);

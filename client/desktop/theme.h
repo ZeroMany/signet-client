@@ -3,6 +3,7 @@
 
 #include <QColor>
 #include <QFont>
+#include <QObject>
 #include <QIcon>
 #include <QPixmap>
 #include <QString>
@@ -10,6 +11,7 @@
 
 class QKeySequence;
 class QWidget;
+class QLabel;
 
 class QApplication;
 class QPainter;
@@ -49,15 +51,65 @@ struct Palette {
 	QColor dangerFill;   // the "Wipe the Signet" button
 	QColor dangerBorder; // the outline of Reset... and Wipe...
 	QColor dangerLine;   // the border of the "Erase the Signet" card
+	QColor softFill;     // a "Soft" button, the device tile in the sidebar
+	QColor softBorder;
+	QColor handle;       // a scroll bar or the sidebar's edge under the mouse
+	QColor disabled;     // text that can't be used right now
+	QColor rowHover;     // a list row under the mouse
+	QColor rowButton;    // a row's buttons when the row is selected
+	QColor rowButtonBorder;
+	QColor iconTile;     // behind an entry's icon
+	QColor iconTileBorder;
+	QColor midlight;
+	QColor switchOff;    // the track of a switch that is off
+	QColor knobOff;      // and its knob
+	QColor inset;        // a box set into a panel: a note, the unlock picture
+	QColor sidebarHover; // a sidebar item under the mouse
 };
 
+// Dark is the design's look, and the default. System follows the
+// computer's own light or dark setting.
+enum Mode {
+	Dark,
+	Light,
+	System
+};
+
+// The colors of the current look.
 const Palette &colors();
+Mode mode();
+// Whether the light colors are in use (for System, what the computer uses).
+bool isLight();
+// Switches between dark and light. Everything on screen changes right
+// away: painted widgets pick the new colors up as they draw, and the
+// colors in style sheets are swapped for their light or dark match.
+void setMode(Mode mode);
+// "dark", "light" or "system", as kept in the settings file.
+QString modeName(Mode mode);
+Mode modeFromName(const QString &name);
 
 // The accent color: buttons, highlights and the selected sidebar item.
+// In the light look it's a deeper shade of the chosen color, so text and
+// lines in it are easy to read on white.
 QColor accent();
+// The color that was chosen, one of accentChoices() or the user's own.
+QColor chosenAccent();
 void setAccent(const QColor &color);
+// How a chosen accent color is shown in the current look.
+QColor accentFor(const QColor &chosen);
 // The accent colors the app offers (the first one is the default).
 const QVector<QColor> &accentChoices();
+
+// Tells widgets that keep colors of their own (a style sheet with a mix of
+// the accent, say) that the accent or the look changed.
+class Notifier : public QObject
+{
+	Q_OBJECT
+public:
+	static Notifier *get();
+signals:
+	void changed();
+};
 
 // a laid over b: t = 0 gives b, t = 1 gives a.
 QColor mix(const QColor &a, const QColor &b, qreal t);
@@ -73,6 +125,9 @@ QFont font(qreal designPx, int weight = QFont::Normal);
 // yubikey, download, warning, chevron.
 QPixmap pixmap(const QString &name, const QColor &color, int designPx = 16);
 QIcon icon(const QString &name, const QColor &color, int designPx = 16);
+// Shows a line icon in a label, and keeps it in the right color when the
+// look changes.
+void setIconPixmap(QLabel *label, const QString &name, const QColor &color, int designPx = 16);
 // The Signet mark in the sidebar, in the accent color.
 QPixmap brandPixmap(int designPx = 28);
 

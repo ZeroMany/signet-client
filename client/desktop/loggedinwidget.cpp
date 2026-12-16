@@ -260,7 +260,6 @@ LoggedInWidget::LoggedInWidget(QProgressBar *loading_progress, MainWindow *mw, Q
 	m_pages->addWidget(m_devicePage);
 	m_settingsPage = new SettingsPage(m_mainWindow);
 	connect(m_settingsPage, &SettingsPage::deviceRequested, this, &LoggedInWidget::showDevicePage);
-	connect(m_settingsPage, SIGNAL(accentChanged()), this, SLOT(accentChanged()));
 	connect(m_settingsPage, SIGNAL(listSpacingChanged(bool)), this, SLOT(listSpacingChanged(bool)));
 	m_pages->addWidget(m_settingsPage);
 	m_pages->setCurrentWidget(m_main);
@@ -1874,14 +1873,6 @@ void LoggedInWidget::showSettingsPage(bool backups)
 	if (backups) {
 		m_settingsPage->showBackups();
 	}
-}
-
-void LoggedInWidget::accentChanged()
-{
-	// Most of the window paints with the accent as it draws; the search
-	// field's selection color is set once, so it gets set again.
-	m_search->updateAccent();
-	update();
 }
 
 void LoggedInWidget::listSpacingChanged(bool compact)
