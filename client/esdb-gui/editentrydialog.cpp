@@ -12,8 +12,24 @@ extern "C" {
 #include <QPushButton>
 #include <QLabel>
 #include <QCloseEvent>
+#include <QStringList>
 
 #include "style.h"
+
+// "Account" or "Credit Card" in the middle of a sentence: "account",
+// "credit card". Words in capitals, like "SSH", stay as they are.
+static QString sentenceCase(const QString &name)
+{
+	QStringList words = name.split(' ');
+	for (QString &w : words) {
+		if (w.size() > 1 && w.at(0).isUpper() && w.mid(1) == w.mid(1).toLower()) {
+			w[0] = w.at(0).toLower();
+		} else if (w.size() == 1) {
+			w = w.toLower();
+		}
+	}
+	return words.join(' ');
+}
 
 EditEntryDialog::EditEntryDialog(QString typeName, int id, QWidget *parent) :
 	QDialog(parent),
@@ -31,7 +47,7 @@ EditEntryDialog::EditEntryDialog(QString typeName, int id, QWidget *parent) :
 {
 	m_isNew = true;
 	setWindowModality(Qt::WindowModal);
-	setWindowTitle("New " + typeName);
+	setWindowTitle("New " + sentenceCase(typeName));
 }
 
 
@@ -51,7 +67,7 @@ EditEntryDialog::EditEntryDialog(QString typeName, esdbEntry *ent, QWidget *pare
 	m_entry(ent)
 {
 	setWindowModality(Qt::WindowModal);
-	setWindowTitle("Edit entry");
+	setWindowTitle("Edit " + sentenceCase(typeName));
 	m_isNew = false;
 }
 
@@ -137,8 +153,9 @@ void EditEntryDialog::oversizedDialog()
 
 void EditEntryDialog::submitButtonPressed()
 {
-	QString title = (m_isNew ? "Add " : "Save ") + m_typeName;
-	QString action = (m_isNew ? "save " : "save changes so") + m_typeName.toLower() + " \"" + entryName() + "\"";
+	QString title = (m_isNew ? "Add " : "Save ") + sentenceCase(m_typeName);
+	QString name = QString::fromUtf8("\u201C") + entryName() + QString::fromUtf8("\u201D");
+	QString action = m_isNew ? "save " + name : "save the changes to " + name;
 
 	block blk;
 	auto tmp = createEntry(m_id);
@@ -279,7 +296,7 @@ void EditEntryDialog::edited()
 void EditEntryDialog::entryNameEdited()
 {
 	if (!m_isNew) {
-		setWindowTitle("Edit entry");
+		setWindowTitle("Edit " + sentenceCase(m_typeName));
 	}
 }
 

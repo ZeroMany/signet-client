@@ -1,42 +1,53 @@
 #include "buttonwaitdialog.h"
-#include "signetapplication.h"
+#include "buttonwaitwidget.h"
+#include "theme.h"
 
-#include <QPixmap>
-#include <QTimer>
+#include <QPainter>
+#include <QVBoxLayout>
 
 ButtonWaitDialog::ButtonWaitDialog(QString title, QString action, QWidget *parent, bool longPress) :
-    QMessageBox(QMessageBox::NoIcon, title, "", QMessageBox::Cancel, parent, Qt::Dialog | Qt::MSWindowsFixedSizeDialogHint),
-	m_timeLeft(sTimeoutPeriod),
-	m_action(action),
-    m_longPress(longPress)
+	QDialog(parent, Qt::Dialog | Qt::MSWindowsFixedSizeDialogHint | Qt::WindowTitleHint | Qt::WindowCloseButtonHint)
 {
+	setWindowTitle(title);
 	setWindowModality(Qt::WindowModal);
 
-	QPixmap pm(":/images/button_press.png");
-	setIconPixmap(pm.scaledToHeight(SignetApplication::get()->defaultIconHeight() * 2));
-	updateText();
+	m_card = new ButtonWaitWidget(action, longPress, this);
+	connect(m_card, SIGNAL(canceled()), this, SLOT(cancelWait()));
+	connect(m_card, SIGNAL(timeout()), this, SLOT(cancelWait()));
 
-	SignetApplication *app = SignetApplication::get();
-	connect(app, SIGNAL(signetdevTimerEvent(int)),
-		this, SLOT(signetdevTimerEvent(int)));
+	QVBoxLayout *layout = new QVBoxLayout(this);
+	int margin = Theme::px(14);
+	layout->setContentsMargins(margin, margin, margin, margin);
+	layout->addWidget(m_card);
+
+	// What a screen reader says when the window opens.
+	setAccessibleName(title);
+	setAccessibleDescription(m_card->title() + " " + m_card->detail());
+	m_card->setAccessibleName(m_card->title());
+	m_card->setAccessibleDescription(m_card->detail());
+	m_card->setToolTip(m_card->title() + " " + m_card->detail());
+
+	setFixedSize(Theme::px(580), m_card->sizeHint().height() + margin * 2);
 }
 
-void ButtonWaitDialog::updateText()
+void ButtonWaitDialog::paintEvent(QPaintEvent *event)
 {
-	setText(QString("Push ") + (m_longPress ? "and HOLD" : "") + " button on device to " + m_action + "\n\nTimeout in " + QString::number(m_timeLeft) + " seconds");
+	Q_UNUSED(event);
+	QPainter p(this);
+	p.fillRect(rect(), Theme::colors().window);
+}
+
+void ButtonWaitDialog::cancelWait()
+{
+	done(QMessageBox::Cancel);
 }
 
 void ButtonWaitDialog::resetTimeout()
 {
-	m_timeLeft = sTimeoutPeriod;
-	updateText();
+	m_card->resetTimeout();
 }
 
 void ButtonWaitDialog::signetdevTimerEvent(int val)
 {
-	m_timeLeft = val;
-	if (!m_timeLeft) {
-		done(QMessageBox::Cancel);
-	}
-	updateText();
+	m_card->signetdevTimerEvent(val);
 }
