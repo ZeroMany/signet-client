@@ -181,6 +181,7 @@ SOURCES += esdb-gui/esdbmodel.cpp \
     esdb-gui/typedescedit.cpp \
     esdb-gui/groupdatabasefield.cpp \
     esdb-gui/account/editaccount.cpp \
+    esdb-gui/entryform.cpp \
     esdb-gui/account/accountactionbar.cpp \
     esdb-gui/bookmark/bookmarkactionbar.cpp \
     esdb-gui/generic/genericactionbar.cpp \
@@ -209,6 +210,7 @@ HEADERS +=  esdb-gui/esdbmodel.h \
     esdb-gui/typedescedit.h \
     esdb-gui/groupdatabasefield.h \
     esdb-gui/account/editaccount.h \
+    esdb-gui/entryform.h \
     esdb-gui/account/accountactionbar.h \
     esdb-gui/bookmark/bookmarkactionbar.h \
     esdb-gui/generic/genericactionbar.h \
