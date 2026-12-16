@@ -20,8 +20,10 @@ struct signetdevCmdRespInfo;
 namespace PageUi {
 class ToggleSwitch;
 }
-namespace EditAccountUi {
+namespace EntryForm {
 class IconTile;
+}
+namespace EditAccountUi {
 class FolderPicker;
 class PasswordBox;
 class StrengthMeter;
@@ -65,7 +67,7 @@ private:
 	QString m_savedPassword;
 	genericFields m_savedFields;
 
-	EditAccountUi::IconTile *m_tile;
+	EntryForm::IconTile *m_tile;
 	QLabel *m_title;
 	QLineEdit *m_accountNameEdit;
 	EditAccountUi::FolderPicker *m_folder;

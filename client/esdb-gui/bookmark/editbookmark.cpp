@@ -1,29 +1,26 @@
 #include "editbookmark.h"
 
-#include <QBoxLayout>
-#include <QLineEdit>
-#include <QLabel>
-#include <QPushButton>
-
-#include "databasefield.h"
-#include "buttonwaitdialog.h"
-
-extern "C" {
-#include "signetdev/host/signetdev.h"
-}
-
 #include "bookmark.h"
+#include "entryform.h"
+#include "entryiconprovider.h"
+#include "pagewidgets.h"
+#include "theme.h"
+#include "themebutton.h"
 
-#include "signetapplication.h"
-#include "style.h"
+#include <QBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPainter>
+
+using namespace EntryForm;
+using namespace PageUi;
 
 EditBookmark::EditBookmark(int id, const QString &name, QWidget *parent) :
 	EditEntryDialog("Bookmark", id, parent),
-	m_bookmark(NULL)
+	m_bookmark(nullptr)
 {
 	setup(name);
 }
-
 
 EditBookmark::EditBookmark(bookmark *bookmark, QWidget *parent) :
 	EditEntryDialog("Bookmark", bookmark, parent),
@@ -33,27 +30,88 @@ EditBookmark::EditBookmark(bookmark *bookmark, QWidget *parent) :
 	m_settingFields = true;
 	m_urlField->setText(bookmark->url);
 	m_settingFields = false;
+	updateTile();
 }
 
 void EditBookmark::setup(QString name)
 {
-	QBoxLayout *nameLayout = new QBoxLayout(QBoxLayout::LeftToRight);
-	m_nameField = new QLineEdit(name);
+	const Theme::Palette &c = Theme::colors();
+	setWindowTitle(isNew() ? "New bookmark" : "Edit bookmark");
+	setAttribute(Qt::WA_StyledBackground, false);
 
-	nameLayout->addWidget(new genericText("Name"));
-	nameLayout->addWidget(m_nameField);
+	QVBoxLayout *outer = new QVBoxLayout(this);
+	outer->setContentsMargins(0, 0, 0, 0);
+	outer->setSpacing(0);
 
-	m_urlField = new DatabaseField("URL", 140);
+	m_tile = new IconTile("bookmark");
+	m_title = makeLabel(isNew() ? "New bookmark" : "Edit bookmark", 20, 700, c.text, false);
+	outer->addWidget(makeHeader(m_tile, m_title, "The icon comes from your icon pack and follows the website."));
 
-	QBoxLayout *layout = new QBoxLayout(QBoxLayout::TopToBottom);
-	layout->setAlignment(Qt::AlignTop);
-	layout->addLayout(nameLayout);
-	layout->addWidget(m_urlField);
-	EditEntryDialog::setup(layout);
+	FormArea *scroll = new FormArea();
+	QWidget *form = new QWidget();
+	form->setAutoFillBackground(false);
+	QVBoxLayout *fl = new QVBoxLayout(form);
+	fl->setContentsMargins(Theme::px(24), Theme::px(20), Theme::px(24), Theme::px(22));
+	fl->setSpacing(Theme::px(7));
 
-	connect(m_urlField, SIGNAL(textEdited(QString)), this, SLOT(edited()));
-	connect(m_nameField, SIGNAL(textEdited(QString)), this, SLOT(edited()));
+	m_nameField = makeInput("Name");
+	m_nameField->setText(name);
+	fl->addWidget(fieldLabel("Name", m_nameField));
+	fl->addWidget(m_nameField);
+	fl->addSpacing(Theme::px(9));
+	m_urlField = makeInput("Website");
+	m_urlField->setPlaceholderText("https://");
+	fl->addWidget(fieldLabel("Website", m_urlField));
+	fl->addWidget(m_urlField);
+	fl->addStretch(1);
+	scroll->setWidget(form);
+	outer->addWidget(scroll, 1);
+
+	Footer foot = makeFooter(this, "This bookmark is too big for the Signet. Shorten it to save it.");
+	m_oversized = foot.oversized;
+	m_saveButton = foot.save;
+	outer->addWidget(foot.widget);
+	EditEntryDialog::setupCustom(m_saveButton, m_oversized);
+
+	connect(m_nameField, SIGNAL(textEdited(QString)), this, SLOT(changed()));
 	connect(m_nameField, SIGNAL(textEdited(QString)), this, SLOT(entryNameEdited()));
+	connect(m_urlField, SIGNAL(textEdited(QString)), this, SLOT(changed()));
+	connect(Theme::Notifier::get(), SIGNAL(changed()), this, SLOT(restyle()));
+
+	restyle();
+	updateTile();
+	sizeDialog(this, 560, 430, 400);
+	m_nameField->setFocus();
+}
+
+void EditBookmark::paintEvent(QPaintEvent *event)
+{
+	Q_UNUSED(event);
+	QPainter p(this);
+	p.fillRect(rect(), Theme::colors().panel);
+}
+
+void EditBookmark::restyle()
+{
+	styleInput(m_nameField);
+	styleInput(m_urlField);
+	update();
+}
+
+void EditBookmark::updateTile()
+{
+	QString name = m_nameField->text();
+	m_tile->set(name, icons().iconFor(name, m_urlField->text()));
+}
+
+void EditBookmark::changed()
+{
+	edited();
+	updateTile();
+	// A bookmark needs a name.
+	if (m_nameField->text().trimmed().isEmpty()) {
+		m_saveButton->setEnabled(false);
+	}
 }
 
 QString EditBookmark::entryName()

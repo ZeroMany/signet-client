@@ -1,6 +1,7 @@
 #include "editaccount.h"
 
 #include "account.h"
+#include "entryform.h"
 #include "entryiconprovider.h"
 #include "entrylist.h"
 #include "pagewidgets.h"
@@ -14,7 +15,6 @@ extern "C" {
 #include "signetdev/host/signetdev.h"
 };
 
-#include <QApplication>
 #include <QBoxLayout>
 #include <QFocusEvent>
 #include <QFontInfo>
@@ -28,133 +28,16 @@ extern "C" {
 #include <QPainter>
 #include <QPlainTextEdit>
 #include <QRegularExpressionValidator>
-#include <QScreen>
 #include <QScrollArea>
-#include <QShortcut>
 #include <QSpinBox>
 #include <QWheelEvent>
 
 #include <algorithm>
 
 using namespace PageUi;
+using namespace EntryForm;
 
 namespace EditAccountUi {
-
-// The text boxes: 44 high, rounded, on the field color.
-static void styleInput(QWidget *w, int fontPx = 15)
-{
-	const Theme::Palette &c = Theme::colors();
-	QColor accent = Theme::accent();
-	QString focus = Theme::mix(accent, c.field, 0.7).name();
-	w->setStyleSheet(QString("QLineEdit, QPlainTextEdit { background: %1; border: 1px solid %2; border-radius: %3px; "
-				 "color: %4; font-size: %5px; selection-background-color: %6; selection-color: %7 } "
-				 "QLineEdit { padding: 0 %8px } "
-				 "QPlainTextEdit { padding: %9px %10px } "
-				 "QLineEdit:focus, QPlainTextEdit:focus { border: 1px solid %11 } "
-				 "QLineEdit:disabled, QPlainTextEdit:disabled { color: %12 }")
-			 .arg(c.field.name()).arg(c.midlight.name()).arg(Theme::px(11))
-			 .arg(c.text.name()).arg(Theme::px(fontPx))
-			 .arg(accent.name()).arg(c.onAccent.name())
-			 .arg(Theme::px(12)).arg(Theme::px(8)).arg(Theme::px(10)).arg(focus)
-			 .arg(c.disabled.name()));
-}
-
-static QLineEdit *makeInput(const QString &accessibleName, int height = 44)
-{
-	QLineEdit *e = new QLineEdit();
-	e->setFrame(false);
-	e->setFixedHeight(Theme::px(height));
-	e->setAccessibleName(accessibleName);
-	return e;
-}
-
-static QLabel *fieldLabel(const QString &text, QWidget *buddy)
-{
-	QLabel *l = makeLabel(text, 13, 600, Theme::colors().buttonText, false);
-	l->setBuddy(buddy);
-	return l;
-}
-
-// Picks an entry's icon the way the list does, for the tile at the top.
-static EntryIconProvider &icons()
-{
-	static EntryIconProvider *provider = nullptr;
-	if (!provider) {
-		provider = new EntryIconProvider();
-		QObject::connect(IconPackNotifier::get(), &IconPackNotifier::changed, []() {
-			provider->reload();
-		});
-	}
-	return *provider;
-}
-
-// The entry's icon, or its first letter on a colored tile.
-class IconTile : public QWidget
-{
-public:
-	explicit IconTile(QWidget *parent = nullptr) : QWidget(parent)
-	{
-		setFixedSize(Theme::px(52), Theme::px(52));
-	}
-	void set(const QString &name, const QIcon &icon)
-	{
-		m_name = name;
-		m_icon = icon;
-		update();
-	}
-protected:
-	void paintEvent(QPaintEvent *) override
-	{
-		const Theme::Palette &c = Theme::colors();
-		QPainter p(this);
-		p.setRenderHint(QPainter::Antialiasing);
-		QRectF r(rect());
-		qreal radius = Theme::px(14);
-		p.setPen(Qt::NoPen);
-		if (!m_icon.isNull()) {
-			p.setBrush(c.iconTile);
-			p.drawRoundedRect(r, radius, radius);
-			if (c.iconTileBorder.alpha()) {
-				p.setBrush(Qt::NoBrush);
-				p.setPen(QPen(c.iconTileBorder, 1));
-				p.drawRoundedRect(r.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
-			}
-			int s = Theme::px(34);
-			QPixmap pm = m_icon.pixmap(QSize(s, s));
-			QSize ps = pm.size() / pm.devicePixelRatio();
-			p.drawPixmap(QRect((width() - ps.width()) / 2, (height() - ps.height()) / 2, ps.width(), ps.height()), pm);
-			return;
-		}
-		QString title = m_name.trimmed();
-		if (title.isEmpty()) {
-			// A new account with no name yet: a plain tile with a person.
-			p.setBrush(c.softFill);
-			p.drawRoundedRect(r, radius, radius);
-			p.setBrush(Qt::NoBrush);
-			p.setPen(QPen(c.softBorder, 1));
-			p.drawRoundedRect(r.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
-			QPixmap pm = Theme::pixmap("user", c.textSoft, 22);
-			QSize ps = pm.size() / pm.devicePixelRatio();
-			p.drawPixmap(QRect((width() - ps.width()) / 2, (height() - ps.height()) / 2, ps.width(), ps.height()), pm);
-			return;
-		}
-		QString letter = "?";
-		for (QChar ch : title) {
-			if (ch.isLetterOrNumber()) {
-				letter = ch.toUpper();
-				break;
-			}
-		}
-		p.setBrush(EntryList::letterColor(title));
-		p.drawRoundedRect(r, radius, radius);
-		p.setFont(Theme::font(22, QFont::Bold));
-		p.setPen(QColor("#0E1013"));
-		p.drawText(rect(), Qt::AlignCenter, letter);
-	}
-private:
-	QString m_name;
-	QIcon m_icon;
-};
 
 // The folder: looks like a text box, and opens a menu of the folders.
 class FolderPicker : public QAbstractButton
@@ -616,20 +499,6 @@ protected:
 	}
 };
 
-// The form scrolls under the fixed title and buttons.
-class FormArea : public QScrollArea
-{
-public:
-	explicit FormArea(QWidget *parent = nullptr) : QScrollArea(parent)
-	{
-		setFrameShape(QFrame::NoFrame);
-		setWidgetResizable(true);
-		setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-		setStyleSheet("QScrollArea { background: transparent; border: none; }");
-		viewport()->setAutoFillBackground(false);
-	}
-};
-
 }
 
 using namespace EditAccountUi;
@@ -680,19 +549,9 @@ void EditAccount::setup(QString name)
 	//
 	// The title
 	//
-	QWidget *head = new QWidget();
-	QHBoxLayout *hl = new QHBoxLayout(head);
-	hl->setContentsMargins(Theme::px(24), Theme::px(24), Theme::px(24), Theme::px(4));
-	hl->setSpacing(Theme::px(16));
-	m_tile = new IconTile();
-	hl->addWidget(m_tile, 0, Qt::AlignVCenter);
-	QVBoxLayout *words = new QVBoxLayout();
-	words->setSpacing(Theme::px(3));
+	m_tile = new IconTile("user");
 	m_title = makeLabel(isNew() ? "New account" : "Edit account", 20, 700, c.text, false);
-	words->addWidget(m_title);
-	words->addWidget(makeLabel("The icon comes from your icon pack and follows the website.", 13, 400, c.textSoft));
-	hl->addLayout(words, 1);
-	outer->addWidget(head);
+	outer->addWidget(makeHeader(m_tile, m_title, "The icon comes from your icon pack and follows the website."));
 
 	//
 	// The form
@@ -818,27 +677,10 @@ void EditAccount::setup(QString name)
 	//
 	// Save and Cancel
 	//
-	QWidget *foot = new SettingRow(true, true);
-	QVBoxLayout *fl = new QVBoxLayout(foot);
-	fl->setContentsMargins(Theme::px(24), Theme::px(16), Theme::px(24), Theme::px(16));
-	fl->setSpacing(Theme::px(10));
-	m_oversized = makeLabel("This account is too big for the Signet. Shorten or remove something to save it.",
-				13, 600, c.danger);
-	fl->addWidget(m_oversized);
-	QHBoxLayout *buttons = new QHBoxLayout();
-	buttons->setSpacing(Theme::px(12));
-	buttons->addWidget(iconLabel("device", c.textSoft, 18), 0, Qt::AlignVCenter);
-	buttons->addWidget(makeLabel("Saving writes to your Signet. You\u2019ll press its button once to confirm.",
-				     13, 400, c.textSoft), 1);
-	ThemeButton *cancel = new ThemeButton("Cancel", ThemeButton::Outline);
-	cancel->setMetrics(40, 10, 14, 16);
-	buttons->addWidget(cancel);
-	m_saveButton = new ThemeButton("Save", ThemeButton::Primary);
-	m_saveButton->setMetrics(40, 10, 14, 20);
-	m_saveButton->setToolTip("Save (" + Theme::keyText(QKeySequence(Qt::CTRL | Qt::Key_S)) + ")");
-	buttons->addWidget(m_saveButton);
-	fl->addLayout(buttons);
-	outer->addWidget(foot);
+	Footer foot = makeFooter(this, "This account is too big for the Signet. Shorten or remove something to save it.");
+	m_oversized = foot.oversized;
+	m_saveButton = foot.save;
+	outer->addWidget(foot.widget);
 
 	EditEntryDialog::setupCustom(m_saveButton, m_oversized);
 
@@ -861,13 +703,6 @@ void EditAccount::setup(QString name)
 	connect(m_symbols, SIGNAL(toggled(bool)), this, SLOT(generatorOptionsChanged()));
 	connect(m_symbolSet, SIGNAL(editingFinished()), this, SLOT(generatorOptionsChanged()));
 	connect(add, SIGNAL(clicked()), this, SLOT(addExtraField()));
-	connect(cancel, SIGNAL(clicked()), this, SLOT(reject()));
-	QShortcut *save = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_S), this);
-	connect(save, &QShortcut::activated, this, [this]() {
-		if (m_saveButton->isEnabled()) {
-			m_saveButton->click();
-		}
-	});
 	connect(SignetApplication::get(), SIGNAL(signetdevGetRandBits(signetdevCmdRespInfo,QByteArray)),
 		this, SLOT(signetdevGetRandBits(signetdevCmdRespInfo,QByteArray)));
 	connect(Theme::Notifier::get(), SIGNAL(changed()), this, SLOT(restyle()));
@@ -875,14 +710,7 @@ void EditAccount::setup(QString name)
 	restyle();
 	updateStrength();
 
-	// The design's width, and as tall as the screen allows.
-	QScreen *screen = parentWidget() ? QGuiApplication::screenAt(parentWidget()->window()->geometry().center()) : nullptr;
-	if (!screen) {
-		screen = QGuiApplication::primaryScreen();
-	}
-	int maxH = screen ? screen->availableGeometry().height() - Theme::px(80) : Theme::px(900);
-	setMinimumSize(Theme::px(560), qMin(Theme::px(520), maxH));
-	resize(Theme::px(660), qMin(Theme::px(900), maxH));
+	sizeDialog(this, 660, 900, 520);
 	m_accountNameEdit->setFocus();
 }
 
