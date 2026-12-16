@@ -30,6 +30,11 @@ public:
 	explicit PasswordEdit(QWidget *parent = 0);
 	QString password() const;
 	void setPassword(const QString &pass);
+	// A password of this many characters from lower and upper case
+	// letters, digits and (if symbols isn't empty) these symbols, with
+	// at least one of each. rand is random data from the Signet, mixed
+	// with the computer's own.
+	static QString makePassword(const QByteArray &rand, int length, const QString &symbols);
 signals:
 	void textEdited(QString);
 public slots:

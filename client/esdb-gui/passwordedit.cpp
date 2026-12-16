@@ -111,13 +111,20 @@ void PasswordEdit::signetdevGetRandBits(signetdevCmdRespInfo info, QByteArray bl
 void PasswordEdit::generatePasswordComplete(QByteArray rand)
 {
 	m_generateOptions->show();
-	int num_chars = m_numGenChars->value();
+	QString result = makePassword(rand, m_numGenChars->value(),
+				      m_genSymbols->isChecked() ? m_genSymbolSet->text() : QString());
+	m_passwordField->setText(result);
+	emit textEdited(result);
+}
+
+QString PasswordEdit::makePassword(const QByteArray &rand, int length, const QString &symbols)
+{
+	int num_chars = length;
 	QString result;
 	QString charset;
 	QString lowers("abcdefghijklmnopqrstuvwxyz");
 	QString uppers("ABCDEFGHIJKLMNOPQRSTUVWXYZ");
 	QString numbers("0123456789");
-	QString symbols = m_genSymbolSet->text();
 
 	struct pwgen_charset {
 		QString chars;
@@ -140,8 +147,8 @@ void PasswordEdit::generatePasswordComplete(QByteArray rand)
 	sets[2].use = true;
 	sets[2].min_count = 1;
 
-	sets[3].chars = m_genSymbolSet->text();
-	sets[3].use = m_genSymbols->isChecked();
+	sets[3].chars = symbols;
+	sets[3].use = !symbols.isEmpty();
 	sets[3].min_count = 1;
 
 	std::random_device dev;
@@ -217,10 +224,8 @@ void PasswordEdit::generatePasswordComplete(QByteArray rand)
 			break;
 		}
 	} while(1);
-	m_passwordField->setText(result);
-	emit textEdited(result);
+	return result;
 }
-
 
 void PasswordEdit::passwordTextEdited(QString str)
 {

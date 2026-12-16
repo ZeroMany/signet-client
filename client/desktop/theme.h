@@ -122,7 +122,7 @@ QFont font(qreal designPx, int weight = QFont::Normal);
 // A line icon from the design, drawn in one color. Names: user, copy,
 // check, keyboard, more, search, plus, pin, lock, power, folder, bookmark,
 // note, types, device, settings, info, close, open, eye, edit, trash, sort,
-// yubikey, download, warning, chevron.
+// yubikey, download, warning, chevron, generate, eyeOff.
 QPixmap pixmap(const QString &name, const QColor &color, int designPx = 16);
 QIcon icon(const QString &name, const QColor &color, int designPx = 16);
 // Shows a line icon in a label, and keeps it in the right color when the

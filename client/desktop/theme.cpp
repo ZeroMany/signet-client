@@ -534,6 +534,8 @@ static const QHash<QString, Shape> &shapes()
 		s.insert("download", {"<path d='M12 4v11M7.5 10.5L12 15l4.5-4.5M4 19h16'/>", 2.1});
 		s.insert("warning", {"<path d='M12 3l10 18H2z'/><path d='M12 10v5M12 18h.01'/>", 2});
 		s.insert("chevron", {"<path d='M6 9l6 6 6-6'/>", 2});
+		s.insert("generate", {"<path d='M20 11a8 8 0 0 0-14.6-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.6 4.5L20 16M20 20v-4h-4'/>", 2});
+		s.insert("eyeOff", {"<path d='M3 3l18 18'/><path d='M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6'/><path d='M9.9 9.9a3 3 0 0 0 4.2 4.2'/>", 1.9});
 		s.insert("trash", {"<path d='M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3'/>", 1.9});
 	}
 	return s;

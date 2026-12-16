@@ -55,16 +55,34 @@ EditEntryDialog::EditEntryDialog(QString typeName, esdbEntry *ent, QWidget *pare
 	m_isNew = false;
 }
 
-void EditEntryDialog::setupBase()
+void EditEntryDialog::connectDevice()
 {
 	setWindowModality(Qt::WindowModal);
 	SignetApplication *app = SignetApplication::get();
 	connect(app, SIGNAL(signetdevCmdResp(signetdevCmdRespInfo)),
 		this, SLOT(signetdevCmdResp(signetdevCmdRespInfo)));
+}
 
-	m_submitButton = new QPushButton(m_isNew ? "&Create" : "&Save");
+void EditEntryDialog::setupCustom(QAbstractButton *submit, QLabel *oversized)
+{
+	connectDevice();
+	m_submitButton = submit;
+	m_undoChangesButton = nullptr;
+	m_dataOversized = oversized;
+	m_dataOversized->hide();
+	m_closeOnSave = true;
+	connect(m_submitButton, SIGNAL(clicked()), this, SLOT(submitButtonPressed()));
+	m_submitButton->setDisabled(true);
+}
+
+void EditEntryDialog::setupBase()
+{
+	connectDevice();
+
+	QPushButton *submit = new QPushButton(m_isNew ? "&Create" : "&Save");
+	m_submitButton = submit;
 	connect(m_submitButton, SIGNAL(pressed()), this, SLOT(submitButtonPressed()));
-	m_submitButton->setDefault(true);
+	submit->setDefault(true);
 	m_submitButton->setDisabled(true);
 
 	if (!m_isNew) {
@@ -160,7 +178,9 @@ void EditEntryDialog::undoButtonPressed()
 	m_settingFields = false;
 	entryNameEdited();
 	m_changesMade = false;
-	m_undoChangesButton->setDisabled(true);
+	if (m_undoChangesButton) {
+		m_undoChangesButton->setDisabled(true);
+	}
 	m_submitButton->setDisabled(true);
 }
 
@@ -197,7 +217,9 @@ void EditEntryDialog::signetdevCmdResp(signetdevCmdRespInfo info)
 				applyChanges(m_entry);
 				emit entryChanged(m_id);
 				m_submitButton->setDisabled(true);
-				m_undoChangesButton->setDisabled(true);
+				if (m_undoChangesButton) {
+					m_undoChangesButton->setDisabled(true);
+				}
 				m_changesMade = false;
 				if (m_closeOnSave) {
 					accept();
@@ -213,7 +235,7 @@ void EditEntryDialog::signetdevCmdResp(signetdevCmdRespInfo info)
 	case BUTTON_PRESS_TIMEOUT:
 	case BUTTON_PRESS_CANCELED:
 		m_submitButton->setDisabled(false);
-		if (!m_isNew) {
+		if (m_undoChangesButton) {
 			m_undoChangesButton->setDisabled(false);
 		}
 		break;
@@ -232,7 +254,7 @@ void EditEntryDialog::edited()
 {
 	if (!m_settingFields) {
 		m_submitButton->setDisabled(false);
-		if (!m_isNew) {
+		if (m_undoChangesButton) {
 			m_undoChangesButton->setDisabled(false);
 		}
 		m_changesMade = true;

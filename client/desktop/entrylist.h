@@ -2,6 +2,7 @@
 #define ENTRYLIST_H
 
 #include <QAbstractScrollArea>
+#include <QColor>
 #include <QList>
 #include <QString>
 
@@ -89,6 +90,8 @@ public:
 	// Whether a row button can be used for this entry.
 	static bool canCopyUsername(esdbEntry *entry);
 	static QString siteOf(const QString &url);
+	// The color of the letter tile for an entry with no icon of its own.
+	static QColor letterColor(const QString &title);
 
 signals:
 	void actionClicked(esdbEntry *entry, int action);
