@@ -4,6 +4,9 @@
 // The phone app's logic: connect to the Signet, unlock it (password, and
 // the YubiKey if the Signet needs one), list the accounts, and copy a
 // username or password. The phone app never changes the vault.
+//
+// It picks the screen (the QML files in this folder) and tells it what
+// happens by calling its functions; the screens answer with signals.
 
 #include "signetapplication.h"
 #include "esdb.h"
@@ -12,14 +15,13 @@
 #include <QTimer>
 #include <QElapsedTimer>
 #include <QQmlApplicationEngine>
-#include <QSet>
-#include <QStringList>
 
 #include "esdb/account/esdbaccountmodule.h"
 #include "esdb/esdb.h"
 
-class EsdbEntryModel;
-class EsdbGroupModel;
+class PhoneEntryModel;
+class PhoneFolderModel;
+class PhoneUi;
 
 namespace HwKey {
 class LoginKeyBuilder;
@@ -38,27 +40,37 @@ class SignetDeviceManager : public QObject, public SignetAsyncListener
 	// press to unlock: log out again as soon as it unlocks.
 	bool m_lockWhenUnlocked;
 	int m_hwKeySlot;
+	// Why the Signet was locked, for the note on the unlock screen.
+	enum LockReason {
+		LOCK_NONE,
+		LOCK_BUTTON,  // the Lock button
+		LOCK_PHONE,   // the phone was locked
+		LOCK_IDLE     // not used for a while
+	};
+	LockReason m_lockReason;
+	// The account whose password is being read (waits for the button).
+	int m_copyUid;
+	// The person tapped Cancel while the Signet waited for its button.
+	bool m_buttonCanceled;
 	void setLoaderSource(QString str);
 	QObject *findQMLObject(QString name);
 	QObject *loginComponent();
+	QObject *unlockedItem();
 	void callQml(QObject *obj, const char *function, const QVariant &a = QVariant(), const QVariant &b = QVariant());
 	void updateHardwareKeyInfo();
 	QList<esdbEntry *> m_entries;
-	QList<esdbEntry *> m_entriesFiltered;
 	esdbAccountModule m_acctTypeModule;
-	EsdbEntryModel *m_model;
-	EsdbGroupModel *m_groupModel;
-	QSet<QString> m_groups;
-	QStringList m_groupsSorted;
+	PhoneEntryModel *m_model;
+	PhoneFolderModel *m_folderModel;
+	PhoneUi *m_ui;
 	QObject *m_loadingProgress;
-	QString m_filterGroup;
-	QString m_filterEntry;
 	int m_entriesLoaded;
 	int m_entriesUnreadable;
 	// Lock after this long without the app being used.
 	QTimer m_idleTimer;
 	QElapsedTimer m_sinceLastUse;
-	void filterEntries(QString groupName, QString search);
+	void showEntries();
+	account *findAccount(int uid) const;
 	void clearEntries();
 	bool eventFilter(QObject *obj, QEvent *event) override;
 public:
@@ -78,6 +90,7 @@ public slots:
 	void connectionError();
 	void enterDeviceState(int);
 	void deviceOpened();
+	void deviceTypeOpened(enum signetdev_device_type type);
 	void deviceClosed();
 	void signetdevCmdResp(signetdevCmdRespInfo info);
 	void signetdevEvent(int eventType);
@@ -88,6 +101,9 @@ private slots:
 	void loaded();
 	void loginSignal(QString password, bool useRecovery, QString recoverySecret);
 	void cancelTouchSignal();
+	void cancelButtonSignal();
+	void retrySignal();
+	void signetdevTimerEvent(int seconds);
 	void keyBuilderTouchNeeded(int slot);
 	void keyBuilderTouchAgain(int slot);
 	void keyBuilderFinished(int status);
@@ -95,10 +111,9 @@ private slots:
 	void idleTimeout();
 	void screenLocked();
 	void applicationStateChanged(Qt::ApplicationState state);
-	void filterTextChangedSignal(QString text);
-	void filterGroupChangedSignal(int index);
-	void copyUsernameSignal(int index);
-	void copyPasswordSignal(int index);
+	void copyUsernameSignal(int uid);
+	void copyPasswordSignal(int uid);
+	void clearClipboardSignal();
 };
 
 #endif // SIGNETDEVICEMANAGER_H

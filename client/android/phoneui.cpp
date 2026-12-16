@@ -1,0 +1,263 @@
+#include "phoneui.h"
+
+#include <QGuiApplication>
+#include <QScopedPointer>
+#include <QSettings>
+
+#ifdef Q_OS_ANDROID
+#include <QAndroidJniEnvironment>
+#include <QAndroidJniObject>
+#endif
+
+namespace {
+
+// The same 12 accents as the desktop app (desktop/theme.cpp), first is
+// the default.
+const char *const ACCENTS[][2] = {
+	{"#E3B65C", "Gold"}, {"#F4A261", "Apricot"}, {"#F28DB2", "Pink"}, {"#D59BF6", "Orchid"},
+	{"#A99BFF", "Violet"}, {"#7FB2FF", "Blue"}, {"#5CC8F0", "Sky"}, {"#5FD4C4", "Teal"},
+	{"#7DD37F", "Green"}, {"#C2D86A", "Lime"}, {"#D8C3A5", "Sand"}, {"#C9CED6", "Silver"}
+};
+const int ACCENT_COUNT = sizeof(ACCENTS) / sizeof(ACCENTS[0]);
+
+// Kept on this phone only.
+QSettings *openSettings()
+{
+	return new QSettings("nthdimtech", "signet-phone");
+}
+
+// The window colors of the two looks (phone screens' Theme.qml), for
+// Android's status and navigation bars.
+const unsigned int DARK_WINDOW = 0xFF0E1013;
+const unsigned int LIGHT_WINDOW = 0xFFF5F6F8;
+
+#ifdef Q_OS_ANDROID
+const char *ACTIVITY_CLASS = "com/nthdimtech/SignetActivity";
+const char *NFC_CLASS = "com/nthdimtech/YubiKeyNfc";
+const char *USB_CLASS = "com/nthdimtech/YubiKeyUsb";
+
+void clearException()
+{
+	QAndroidJniEnvironment env;
+	if (env->ExceptionCheck()) {
+		env->ExceptionClear();
+	}
+}
+#endif
+
+bool phoneIsDark()
+{
+#ifdef Q_OS_ANDROID
+	jboolean dark = QAndroidJniObject::callStaticMethod<jboolean>(ACTIVITY_CLASS, "isNightMode", "()Z");
+	clearException();
+	return dark;
+#else
+	return true;
+#endif
+}
+
+int phoneNfcState()
+{
+#ifdef Q_OS_ANDROID
+	// A YubiKey plugged in over USB (through a hub) works without NFC.
+	jboolean usb = QAndroidJniObject::callStaticMethod<jboolean>(USB_CLASS, "isPluggedIn", "()Z");
+	clearException();
+	if (usb) {
+		return PhoneUi::NfcReady;
+	}
+	jint state = QAndroidJniObject::callStaticMethod<jint>(NFC_CLASS, "state", "()I");
+	clearException();
+	// Same numbers as YubiKeyNfc.START_*.
+	switch (state) {
+	case 1:
+		return PhoneUi::NfcMissing;
+	case 2:
+		return PhoneUi::NfcOff;
+	default:
+		return PhoneUi::NfcReady;
+	}
+#else
+	return PhoneUi::NfcReady;
+#endif
+}
+
+}
+
+PhoneUi::PhoneUi(QObject *parent) :
+	QObject(parent),
+	m_systemDark(true),
+	m_nfcState(NfcReady),
+	m_watchNfc(false),
+	m_testing(false)
+{
+	QScopedPointer<QSettings> settings(openSettings());
+	m_themeMode = settings->value("phone/theme", "dark").toString();
+	if (m_themeMode != "system" && m_themeMode != "light") {
+		m_themeMode = "dark";
+	}
+	m_accent = settings->value("phone/accent", ACCENTS[0][0]).toString();
+	if (!accentChoices().contains(m_accent, Qt::CaseInsensitive)) {
+		m_accent = ACCENTS[0][0];
+	}
+	m_systemDark = phoneIsDark();
+
+	// Dark mode and NFC can be changed in the phone's settings while the
+	// app is open, so look again now and then (cheap calls) while it's in
+	// front.
+	m_poll.setInterval(1000);
+	connect(&m_poll, SIGNAL(timeout()), this, SLOT(poll()));
+	m_poll.start();
+	connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
+		if (state == Qt::ApplicationActive) {
+			m_poll.start();
+			refresh();
+		} else {
+			m_poll.stop();
+		}
+	});
+	applySystemBars();
+}
+
+void PhoneUi::setThemeMode(const QString &mode)
+{
+	QString m = (mode == "system" || mode == "light") ? mode : QString("dark");
+	if (m == m_themeMode) {
+		return;
+	}
+	m_themeMode = m;
+	QScopedPointer<QSettings>(openSettings())->setValue("phone/theme", m_themeMode);
+	emit lookChanged();
+	applySystemBars();
+}
+
+void PhoneUi::setAccent(const QString &accent)
+{
+	QString match;
+	for (int i = 0; i < ACCENT_COUNT; i++) {
+		if (accent.compare(ACCENTS[i][0], Qt::CaseInsensitive) == 0) {
+			match = ACCENTS[i][0];
+		}
+	}
+	if (match.isEmpty() || match == m_accent) {
+		return;
+	}
+	m_accent = match;
+	QScopedPointer<QSettings>(openSettings())->setValue("phone/accent", m_accent);
+	emit lookChanged();
+}
+
+bool PhoneUi::light() const
+{
+	if (m_themeMode == "system") {
+		return !m_systemDark;
+	}
+	return m_themeMode == "light";
+}
+
+QStringList PhoneUi::accentChoices() const
+{
+	QStringList list;
+	for (int i = 0; i < ACCENT_COUNT; i++) {
+		list.append(ACCENTS[i][0]);
+	}
+	return list;
+}
+
+QStringList PhoneUi::accentNames() const
+{
+	QStringList list;
+	for (int i = 0; i < ACCENT_COUNT; i++) {
+		list.append(ACCENTS[i][1]);
+	}
+	return list;
+}
+
+void PhoneUi::setWatchNfc(bool watch)
+{
+	if (watch == m_watchNfc) {
+		return;
+	}
+	m_watchNfc = watch;
+	emit watchNfcChanged();
+	if (m_watchNfc) {
+		poll();
+	}
+}
+
+QString PhoneUi::versionText() const
+{
+	// As SignetApplication::versionText(), from version.pri: "1.0 Alpha 10".
+	QString text = QString::number(SIGNET_VERSION_MAJOR) + "." + QString::number(SIGNET_VERSION_MINOR);
+	if (SIGNET_VERSION_ALPHA > 0) {
+		return text + " Alpha " + QString::number(SIGNET_VERSION_ALPHA);
+	}
+	return text + "." + QString::number(SIGNET_VERSION_PATCH);
+}
+
+void PhoneUi::setDeviceName(const QString &name)
+{
+	if (name != m_deviceName) {
+		m_deviceName = name;
+		emit deviceNameChanged();
+	}
+}
+
+void PhoneUi::setTestState(int nfcState, bool systemDark)
+{
+	m_testing = true;
+	bool wasLight = light();
+	m_systemDark = systemDark;
+	if (light() != wasLight) {
+		emit lookChanged();
+	}
+	if (nfcState != m_nfcState) {
+		m_nfcState = nfcState;
+		emit nfcStateChanged();
+	}
+}
+
+void PhoneUi::openNfcSettings()
+{
+#ifdef Q_OS_ANDROID
+	QAndroidJniObject::callStaticMethod<void>(ACTIVITY_CLASS, "openNfcSettings", "()V");
+	clearException();
+#endif
+}
+
+void PhoneUi::refresh()
+{
+	if (m_testing) {
+		return;
+	}
+	bool wasLight = light();
+	m_systemDark = phoneIsDark();
+	if (light() != wasLight) {
+		emit lookChanged();
+		applySystemBars();
+	}
+	if (m_watchNfc) {
+		int state = phoneNfcState();
+		if (state != m_nfcState) {
+			m_nfcState = state;
+			emit nfcStateChanged();
+		}
+	}
+}
+
+void PhoneUi::poll()
+{
+	refresh();
+}
+
+void PhoneUi::applySystemBars()
+{
+#ifdef Q_OS_ANDROID
+	bool isLight = light();
+	jint color = (jint)(isLight ? LIGHT_WINDOW : DARK_WINDOW);
+	QAndroidJniObject::callStaticMethod<void>(ACTIVITY_CLASS, "setBarColors", "(IZ)V", color, (jboolean)isLight);
+	clearException();
+#else
+	Q_UNUSED(DARK_WINDOW);
+	Q_UNUSED(LIGHT_WINDOW);
+#endif
+}

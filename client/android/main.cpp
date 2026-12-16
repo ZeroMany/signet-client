@@ -1,8 +1,11 @@
 #include <QQmlApplicationEngine>
+#include <QQmlContext>
 #include <QUrl>
 
 #include "signetapplication.h"
+#include "phoneicons.h"
 #include "phonesecurity.h"
+#include "phoneui.h"
 
 int main(int argc, char *argv[])
 {
@@ -12,6 +15,12 @@ int main(int argc, char *argv[])
 	QCoreApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
 
 	SignetApplication app(argc, argv);
+
+	// The look (theme, accent) and the phone's NFC, for every screen; and
+	// the icons, drawn in the theme's colors.
+	PhoneUi *phoneUi = new PhoneUi(&app);
+	app.qmlEngine().rootContext()->setContextProperty("phoneUi", phoneUi);
+	app.qmlEngine().addImageProvider("icon", new PhoneIconProvider());
 
 	app.qmlEngine().load(QUrl(QStringLiteral("qrc:/main.qml")));
 	if (app.qmlEngine().rootObjects().isEmpty())

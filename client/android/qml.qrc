@@ -1,14 +1,34 @@
 <RCC>
     <qresource prefix="/">
         <file>main.qml</file>
-        <file>../images/signet.png</file>
         <file>no_device.qml</file>
+        <file>connecting.qml</file>
+        <file>uninitialized.qml</file>
         <file>login.qml</file>
         <file>loading_entries.qml</file>
         <file>unlocked.qml</file>
-        <file>../images/search.png</file>
-        <file>connecting.qml</file>
-        <file>uninitialized.qml</file>
-        <file>components/Banner.qml</file>
+        <file>components/qmldir</file>
+        <file>components/Theme.qml</file>
+        <file>components/Brand.qml</file>
+        <file>components/Icon.qml</file>
+        <file>components/IconButton.qml</file>
+        <file>components/NfcPrompt.qml</file>
+        <file>components/Panel.qml</file>
+        <file>components/Picture.qml</file>
+        <file>components/PreHeader.qml</file>
+        <file>components/PressPrompt.qml</file>
+        <file>components/Pulse.qml</file>
+        <file>components/Ring.qml</file>
+        <file>components/RoundAction.qml</file>
+        <file>components/ScreenColumn.qml</file>
+        <file>components/SectionLabel.qml</file>
+        <file>components/SettingsPage.qml</file>
+        <file>components/SgButton.qml</file>
+        <file>components/StepMark.qml</file>
+        <file>components/SgField.qml</file>
+        <file>components/SgText.qml</file>
+        <file>components/Sheet.qml</file>
+        <file>components/Spinner.qml</file>
+        <file>components/Toast.qml</file>
     </qresource>
 </RCC>

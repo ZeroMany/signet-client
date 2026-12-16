@@ -1,13 +1,21 @@
-import QtQuick 2.9
-import QtQuick.Window 2.2
-import QtQuick.Controls 2.2
+import QtQuick 2.12
+import QtQuick.Window 2.12
+import QtQuick.Controls 2.12
+import "components"
 
 Window {
     visible: true
     title: qsTr("Signet")
+    color: Theme.window
+    width: 390
+    height: 844
+
+    // signetdevicemanager.cpp picks the screen: plug in, connecting,
+    // unlock, loading, accounts, not set up.
     Loader {
         id: mainLoader
         objectName: "mainLoader"
         anchors.fill: parent
+        focus: true
     }
 }

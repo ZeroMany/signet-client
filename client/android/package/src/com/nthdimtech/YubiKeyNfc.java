@@ -130,6 +130,21 @@ public class YubiKeyNfc {
 		}
 	}
 
+	// START_OK if NFC is on, START_NO_NFC or START_NFC_OFF, without
+	// starting to look for a key. The unlock screen shows a card for the
+	// last two.
+	public static int state() {
+		final Activity activity = QtNative.activity();
+		if (activity == null) {
+			return START_OK;
+		}
+		final NfcAdapter nfc = NfcAdapter.getDefaultAdapter(activity);
+		if (nfc == null) {
+			return START_NO_NFC;
+		}
+		return nfc.isEnabled() ? START_OK : START_NFC_OFF;
+	}
+
 	public static int start() {
 		final Activity activity = QtNative.activity();
 		if (activity == null) {
