@@ -142,6 +142,7 @@ MainWindow::MainWindow(QWidget *parent) :
 	// for your Signet", shows it).
 	m_settings.autoLockMinutes = 10;
 	m_settings.compactList = false;
+	m_settings.theme = "dark";
 	SignetApplication *app = SignetApplication::get();
 	genericTypeDesc *g = new genericTypeDesc(-1);
 	g->name = "generic";
@@ -1164,6 +1165,7 @@ void MainWindow::saveSettings()
 	}
 	obj.insert("pinnedEntries", pinned);
 	obj.insert("accentColor", QJsonValue(m_settings.accentColor));
+	obj.insert("theme", QJsonValue(m_settings.theme));
 	obj.insert("compactList", QJsonValue(m_settings.compactList));
 
 	QJsonObject keyboardLayouts;
@@ -1475,6 +1477,9 @@ void MainWindow::loadSettings()
 		m_settings.accentColor.clear();
 	}
 	Theme::setAccent(QColor(m_settings.accentColor));
+	QJsonValue theme = obj.value("theme");
+	m_settings.theme = Theme::modeName(Theme::modeFromName(theme.toString()));
+	Theme::setMode(Theme::modeFromName(m_settings.theme));
 	QJsonValue compactList = obj.value("compactList");
 	m_settings.compactList = compactList.isBool() && compactList.toBool();
 	m_settings.pinnedEntries.clear();

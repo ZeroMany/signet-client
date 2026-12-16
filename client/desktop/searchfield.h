@@ -19,8 +19,10 @@ public:
 		return m_edit;
 	}
 	void setPlaceholder(const QString &text);
-	// After the accent color changes in Settings.
+private slots:
+	// After the accent color or the look changes in Settings.
 	void updateAccent();
+public:
 	QSize sizeHint() const override;
 protected:
 	void paintEvent(QPaintEvent *event) override;

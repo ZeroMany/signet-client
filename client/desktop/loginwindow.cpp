@@ -35,7 +35,7 @@ protected:
 		QPainter p(this);
 		p.setRenderHint(QPainter::Antialiasing);
 		p.setPen(Qt::NoPen);
-		p.setBrush(Theme::colors().field);
+		p.setBrush(Theme::colors().inset);
 		p.drawRoundedRect(QRectF(rect()), Theme::px(12), Theme::px(12));
 	}
 };
@@ -136,7 +136,7 @@ LoginWindow::LoginWindow(MainWindow *parent) : UnlockPage(parent),
 	noteLayout->setContentsMargins(Theme::px(14), Theme::px(12), Theme::px(14), Theme::px(12));
 	noteLayout->setSpacing(Theme::px(10));
 	QLabel *keyIcon = new QLabel();
-	keyIcon->setPixmap(Theme::pixmap("yubikey", c.textSoft, 22));
+	Theme::setIconPixmap(keyIcon, "yubikey", c.textSoft, 22);
 	keyIcon->setStyleSheet("background: transparent");
 	m_keyNoteText = new QLabel();
 	Theme::styleLabel(m_keyNoteText, 13, 400, c.buttonText);

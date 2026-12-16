@@ -47,6 +47,7 @@ struct localSettings {
 	// The accent color picked in Settings, like "#E3B65C" (empty: the
 	// first one, Brass).
 	QString accentColor;
+	QString theme;  // "dark", "light" or "system"
 	// Smaller rows in the list of entries.
 	bool compactList;
 };

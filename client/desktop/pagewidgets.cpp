@@ -23,7 +23,7 @@ QLabel *makeLabel(const QString &text, qreal size, int weight, const QColor &col
 QLabel *iconLabel(const QString &icon, const QColor &color, int size)
 {
 	QLabel *l = new QLabel();
-	l->setPixmap(Theme::pixmap(icon, color, size));
+	Theme::setIconPixmap(l, icon, color, size);
 	l->setFixedSize(Theme::px(size), Theme::px(size));
 	return l;
 }
@@ -202,11 +202,11 @@ void ToggleSwitch::paintEvent(QPaintEvent *event)
 	p.setRenderHint(QPainter::Antialiasing);
 	QRectF track(3, 3, width() - 6, height() - 6);
 	qreal r = track.height() / 2;
-	QColor bg = isChecked() ? accent : c.buttonBorder;
+	QColor bg = isChecked() ? accent : c.switchOff;
 	if (!isEnabled()) {
 		bg = Theme::mix(bg, c.panel, 0.4);
 	} else if (m_hover) {
-		bg = Theme::mix(QColor(Qt::white), bg, 0.08);
+		bg = Theme::mix(c.text, bg, 0.08);
 	}
 	p.setPen(Qt::NoPen);
 	p.setBrush(bg);
@@ -214,7 +214,7 @@ void ToggleSwitch::paintEvent(QPaintEvent *event)
 	qreal knob = Theme::px(20);
 	qreal inset = (track.height() - knob) / 2;
 	qreal x = isChecked() ? track.right() - inset - knob : track.left() + inset;
-	p.setBrush(isChecked() ? c.onAccent : c.buttonText);
+	p.setBrush(isChecked() ? c.onAccent : c.knobOff);
 	p.drawEllipse(QRectF(x, track.top() + inset, knob, knob));
 	if (hasFocus()) {
 		p.setBrush(Qt::NoBrush);

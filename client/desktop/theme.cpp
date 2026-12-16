@@ -1,6 +1,13 @@
 #include "theme.h"
 
 #include <QApplication>
+#include <QLabel>
+#include <QProcess>
+#include <QRegularExpression>
+#include <QSettings>
+#include <QStandardPaths>
+#include <QTimer>
+#include <QtMath>
 #include <QGuiApplication>
 #include <QHash>
 #include <QKeySequence>
@@ -14,39 +21,123 @@
 
 namespace Theme {
 
-static QColor s_accent;
+static QColor s_accent;       // as chosen
+static QColor s_shownAccent;  // as shown in the current look
+static Mode s_mode = Dark;
+static bool s_light = false;
+static QApplication *s_app = nullptr;
+static QString s_legacySheet;
+static QColor s_systemWindow;  // the desktop's window color, before the app's
+
+static Palette darkPalette()
+{
+	Palette p;
+	p.window = QColor("#0E1013");
+	p.sidebar = QColor("#121418");
+	p.field = QColor("#1A1E24");
+	p.fieldBorder = QColor("#2A3038");
+	p.card = QColor("#1F242B");
+	p.cardBorder = QColor("#343A44");
+	p.hover = QColor("#2A3038");
+	p.line = QColor("#22262D");
+	p.text = QColor("#E8EAEE");
+	p.textSoft = QColor("#A4ABB6");
+	p.textFaint = QColor("#858E9A");
+	p.buttonText = QColor("#C9CED6");
+	p.buttonBorder = QColor("#3A414B");
+	p.tag = QColor("#20252C");
+	p.success = QColor("#63D297");
+	p.danger = QColor("#FF8A80");
+	p.onAccent = QColor("#17130A");
+	p.panel = QColor("#15181D");
+	p.panelBorder = QColor("#262B33");
+	p.warning = QColor("#F5A35C");
+	p.dangerFill = QColor("#E5534B");
+	p.dangerBorder = QColor("#6A3A3A");
+	p.dangerLine = QColor("#4A2D2D");
+	p.softFill = QColor("#252A32");
+	p.softBorder = QColor("#323842");
+	p.handle = QColor("#5A626E");
+	p.disabled = QColor("#5A626E");
+	p.rowHover = QColor("#13161A");
+	p.rowButton = QColor("#222730");
+	p.rowButtonBorder = QColor("#363C46");
+	p.iconTile = QColor("#F0F3F6");
+	p.iconTileBorder = QColor(0, 0, 0, 0);
+	p.midlight = QColor("#2E343D");
+	p.switchOff = QColor("#3A414B");
+	p.knobOff = QColor("#C9CED6");
+	p.inset = QColor("#1A1E24");
+	p.sidebarHover = QColor("#1A1E24");
+	return p;
+}
+
+// The light look: white panels on a pale gray window. Every text color
+// reads at 4.5:1 or more on the window, the sidebar and the panels.
+static Palette lightPalette()
+{
+	Palette p;
+	p.window = QColor("#F5F6F8");
+	p.sidebar = QColor("#ECEEF1");
+	p.field = QColor("#FFFFFF");
+	p.fieldBorder = QColor("#CBD1D9");
+	p.card = QColor("#FFFFFF");
+	p.cardBorder = QColor("#D3D8DF");
+	p.hover = QColor("#E3E6EB");
+	p.line = QColor("#DFE3E8");
+	p.text = QColor("#15181D");
+	p.textSoft = QColor("#4F5763");
+	p.textFaint = QColor("#5B6370");
+	p.buttonText = QColor("#2B3038");
+	p.buttonBorder = QColor("#C6CCD5");
+	p.tag = QColor("#E6E9ED");
+	p.success = QColor("#137443");
+	p.danger = QColor("#BE2B21");
+	p.onAccent = QColor("#FFFFFF");
+	p.panel = QColor("#FFFFFF");
+	p.panelBorder = QColor("#DCE0E6");
+	p.warning = QColor("#9A4D08");
+	p.dangerFill = QColor("#C42F26");
+	p.dangerBorder = QColor("#E3A39D");
+	p.dangerLine = QColor("#F0D0CC");
+	p.softFill = QColor("#EEF0F3");
+	p.softBorder = QColor("#D3D8DF");
+	p.handle = QColor("#A0A7B1");
+	p.disabled = QColor("#A0A7B1");
+	p.rowHover = QColor("#EBEDF1");
+	p.rowButton = QColor("#FFFFFF");
+	p.rowButtonBorder = QColor("#C6CCD5");
+	p.iconTile = QColor("#FFFFFF");
+	p.iconTileBorder = QColor("#DCE0E6");
+	p.midlight = QColor("#D3D8DF");
+	p.switchOff = QColor("#BFC6CF");
+	p.knobOff = QColor("#FFFFFF");
+	p.inset = QColor("#F0F2F5");
+	p.sidebarHover = QColor("#E1E4E9");
+	return p;
+}
+
+static const Palette &dark()
+{
+	static Palette p = darkPalette();
+	return p;
+}
+
+static const Palette &light()
+{
+	static Palette p = lightPalette();
+	return p;
+}
 
 const Palette &colors()
 {
-	static Palette p;
-	static bool ready = false;
-	if (!ready) {
-		p.window = QColor("#0E1013");
-		p.sidebar = QColor("#121418");
-		p.field = QColor("#1A1E24");
-		p.fieldBorder = QColor("#2A3038");
-		p.card = QColor("#1F242B");
-		p.cardBorder = QColor("#343A44");
-		p.hover = QColor("#2A3038");
-		p.line = QColor("#22262D");
-		p.text = QColor("#E8EAEE");
-		p.textSoft = QColor("#A4ABB6");
-		p.textFaint = QColor("#858E9A");
-		p.buttonText = QColor("#C9CED6");
-		p.buttonBorder = QColor("#3A414B");
-		p.tag = QColor("#20252C");
-		p.success = QColor("#63D297");
-		p.danger = QColor("#FF8A80");
-		p.onAccent = QColor("#17130A");
-		p.panel = QColor("#15181D");
-		p.panelBorder = QColor("#262B33");
-		p.warning = QColor("#F5A35C");
-		p.dangerFill = QColor("#E5534B");
-		p.dangerBorder = QColor("#6A3A3A");
-		p.dangerLine = QColor("#4A2D2D");
-		ready = true;
-	}
-	return p;
+	return s_light ? light() : dark();
+}
+
+Notifier *Notifier::get()
+{
+	static Notifier notifier;
+	return &notifier;
 }
 
 const QVector<QColor> &accentChoices()
@@ -65,23 +156,304 @@ const QVector<QColor> &accentChoices()
 	return list;
 }
 
+// Relative luminance and contrast ratio, as in WCAG 2.
+static qreal luminance(const QColor &color)
+{
+	auto channel = [](qreal v) {
+		return v <= 0.04045 ? v / 12.92 : qPow((v + 0.055) / 1.055, 2.4);
+	};
+	return 0.2126 * channel(color.redF()) + 0.7152 * channel(color.greenF()) + 0.0722 * channel(color.blueF());
+}
+
+static qreal contrast(const QColor &a, const QColor &b)
+{
+	qreal la = luminance(a), lb = luminance(b);
+	return (qMax(la, lb) + 0.05) / (qMin(la, lb) + 0.05);
+}
+
+QColor accentFor(const QColor &chosen)
+{
+	QColor base = chosen.isValid() ? chosen : accentChoices().first();
+	if (!s_light) {
+		return base;
+	}
+	// The design's accents are light, made for the dark look. On white
+	// they're darkened, keeping their hue, until text in them reads at
+	// 4.5:1 on the tint of a selected sidebar item. White text on them
+	// then reads just as well.
+	QColor hsl = base.toHsl();
+	qreal h = hsl.hslHueF(), sat = hsl.hslSaturationF(), l = hsl.lightnessF();
+	if (h < 0) {
+		h = 0;
+	}
+	QColor ref("#E6E9EE");
+	QColor c = base;
+	while (l > 0 && contrast(c, ref) < 4.5) {
+		l = qMax(0.0, l - 0.01);
+		c = QColor::fromHslF(h, sat, l);
+	}
+	return c.toRgb();
+}
+
+QColor chosenAccent()
+{
+	return s_accent.isValid() ? s_accent : accentChoices().first();
+}
+
 QColor accent()
 {
-	if (!s_accent.isValid()) {
-		return accentChoices().first();
+	if (!s_shownAccent.isValid()) {
+		s_shownAccent = accentFor(chosenAccent());
 	}
-	return s_accent;
+	return s_shownAccent;
+}
+
+Mode mode()
+{
+	return s_mode;
+}
+
+bool isLight()
+{
+	return s_light;
+}
+
+QString modeName(Mode m)
+{
+	switch (m) {
+	case Light:
+		return "light";
+	case System:
+		return "system";
+	default:
+		return "dark";
+	}
+}
+
+Mode modeFromName(const QString &name)
+{
+	if (name == "light") {
+		return Light;
+	}
+	if (name == "system") {
+		return System;
+	}
+	return Dark;
+}
+
+static void applyToApp();
+static void swapColors(const Palette &from, const QColor &fromAccent);
+static bool systemIsLight();
+
+// Follows the computer's setting while the mode is System: it's looked at
+// again whenever the app comes to the front, or the computer says its
+// look changed.
+class SystemWatcher : public QObject
+{
+public:
+	static void install()
+	{
+		static SystemWatcher *watcher = nullptr;
+		if (!watcher && qApp) {
+			watcher = new SystemWatcher(qApp);
+			qApp->installEventFilter(watcher);
+			connect(qApp, &QGuiApplication::applicationStateChanged, watcher, [](Qt::ApplicationState state) {
+				if (state == Qt::ApplicationActive) {
+					recheck();
+				}
+			});
+		}
+	}
+	static void recheck()
+	{
+		if (s_mode == System && systemIsLight() != s_light) {
+			setMode(System);
+		}
+	}
+protected:
+	explicit SystemWatcher(QObject *parent) : QObject(parent) {}
+	bool eventFilter(QObject *watched, QEvent *event) override
+	{
+		if (event->type() == QEvent::ThemeChange && watched->isWidgetType() &&
+		    static_cast<QWidget *>(watched)->isWindow()) {
+			QTimer::singleShot(0, qApp, []() { recheck(); });
+		}
+		return false;
+	}
+};
+
+void setMode(Mode m)
+{
+	s_mode = m;
+	bool light = (m == Light) || (m == System && systemIsLight());
+	if (m == System) {
+		SystemWatcher::install();
+	}
+	if (light == s_light) {
+		return;
+	}
+	const Palette &before = colors();
+	QColor accentBefore = accent();
+	s_light = light;
+	s_shownAccent = accentFor(chosenAccent());
+	swapColors(before, accentBefore);
 }
 
 void setAccent(const QColor &color)
 {
+	QColor before = accent();
 	s_accent = color.isValid() ? color : accentChoices().first();
-	if (qApp) {
-		QPalette pal = qApp->palette();
-		pal.setColor(QPalette::Highlight, s_accent);
-		pal.setColor(QPalette::Link, s_accent);
-		qApp->setPalette(pal);
+	s_shownAccent = accentFor(s_accent);
+	if (s_shownAccent != before) {
+		swapColors(colors(), before);
 	}
+}
+
+// Swaps the old look's colors for the new one's everywhere they are kept
+// rather than painted: the app's palette and style sheet, the style sheets
+// widgets set on themselves, and icons drawn into labels.
+static void swapColors(const Palette &from, const QColor &fromAccent)
+{
+	if (!qApp) {
+		return;
+	}
+	applyToApp();
+
+	// Each old color and the new color it becomes. The text colors come
+	// first, so a color two roles share goes to the text role, and the
+	// accent last (the silver one is also the dark look's button text).
+	const Palette &to = colors();
+	QList<QPair<QRgb, QColor> > map;
+	auto add = [&map](const QColor &a, const QColor &b) {
+		for (const auto &m : map) {
+			if (m.first == a.rgb()) {
+				return;
+			}
+		}
+		map.append(qMakePair(a.rgb(), b));
+	};
+	add(from.text, to.text);
+	add(from.textSoft, to.textSoft);
+	add(from.textFaint, to.textFaint);
+	add(from.buttonText, to.buttonText);
+	add(from.success, to.success);
+	add(from.danger, to.danger);
+	add(from.warning, to.warning);
+	add(from.onAccent, to.onAccent);
+	add(from.disabled, to.disabled);
+	add(from.window, to.window);
+	add(from.sidebar, to.sidebar);
+	add(from.panel, to.panel);
+	add(from.field, to.field);
+	add(from.card, to.card);
+	add(from.buttonBorder, to.buttonBorder);
+	add(from.fieldBorder, to.fieldBorder);
+	add(from.cardBorder, to.cardBorder);
+	add(from.panelBorder, to.panelBorder);
+	add(from.hover, to.hover);
+	add(from.line, to.line);
+	add(from.tag, to.tag);
+	add(from.dangerFill, to.dangerFill);
+	add(from.dangerBorder, to.dangerBorder);
+	add(from.dangerLine, to.dangerLine);
+	add(from.softFill, to.softFill);
+	add(from.softBorder, to.softBorder);
+	add(fromAccent, accent());
+	auto swap = [&map](const QColor &color) -> QColor {
+		for (const auto &m : map) {
+			if (m.first == color.rgb()) {
+				QColor c = m.second;
+				c.setAlpha(color.alpha());
+				return c;
+			}
+		}
+		return color;
+	};
+
+	static const QRegularExpression hex("#[0-9A-Fa-f]{8}\\b|#[0-9A-Fa-f]{6}\\b");
+	for (QWidget *w : QApplication::allWidgets()) {
+		QString sheet = w->styleSheet();
+		if (!sheet.isEmpty() && sheet.contains('#')) {
+			QString out;
+			int last = 0;
+			QRegularExpressionMatchIterator it = hex.globalMatch(sheet);
+			while (it.hasNext()) {
+				QRegularExpressionMatch m = it.next();
+				QString token = m.captured();
+				QColor c(token);
+				out += sheet.midRef(last, m.capturedStart() - last);
+				out += c.isValid() ? swap(c).name(token.size() == 9 ? QColor::HexArgb : QColor::HexRgb) : token;
+				last = m.capturedEnd();
+			}
+			out += sheet.midRef(last);
+			if (out != sheet) {
+				w->setStyleSheet(out);
+			}
+		}
+		// A label showing one of the line icons (see iconPixmap()).
+		QVariant icon = w->property("themeIcon");
+		QLabel *label = qobject_cast<QLabel *>(w);
+		if (icon.isValid() && label) {
+			QColor c = swap(w->property("themeIconColor").value<QColor>());
+			label->setPixmap(pixmap(icon.toString(), c, w->property("themeIconSize").toInt()));
+			label->setProperty("themeIconColor", c);
+		}
+		w->update();
+	}
+	emit Notifier::get()->changed();
+}
+
+static bool systemIsLight()
+{
+#if defined(Q_OS_WIN)
+	QSettings s("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+		    QSettings::NativeFormat);
+	return s.value("AppsUseLightTheme", 1).toInt() != 0;
+#elif defined(Q_OS_MACOS)
+	// "Dark" when the Mac is in dark mode; nothing (and an error) in light.
+	QProcess p;
+	p.start("defaults", QStringList() << "read" << "-g" << "AppleInterfaceStyle");
+	if (p.waitForFinished(1000)) {
+		return !QString::fromUtf8(p.readAllStandardOutput()).contains("Dark", Qt::CaseInsensitive);
+	}
+	return true;
+#else
+	QString desktop = qgetenv("XDG_CURRENT_DESKTOP");
+	if (desktop.contains("KDE", Qt::CaseInsensitive)) {
+		// KDE keeps its colors in kdeglobals: "BackgroundNormal=r,g,b".
+		QSettings kde(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/kdeglobals",
+			      QSettings::IniFormat);
+		QStringList rgb = kde.value("Colors:Window/BackgroundNormal").toStringList();
+		if (rgb.size() >= 3) {
+			return QColor(rgb.at(0).toInt(), rgb.at(1).toInt(), rgb.at(2).toInt()).lightness() >= 128;
+		}
+	}
+	QString gsettings = QStandardPaths::findExecutable("gsettings");
+	if (!gsettings.isEmpty()) {
+		// GNOME and the desktops built on it.
+		auto read = [&gsettings](const QString &key) {
+			QProcess p;
+			p.start(gsettings, QStringList() << "get" << "org.gnome.desktop.interface" << key);
+			return p.waitForFinished(1000) ? QString::fromUtf8(p.readAllStandardOutput()).trimmed() : QString();
+		};
+		QString scheme = read("color-scheme");
+		if (scheme.contains("dark")) {
+			return false;
+		}
+		if (read("gtk-theme").contains("dark", Qt::CaseInsensitive)) {
+			return false;
+		}
+		if (!scheme.isEmpty()) {
+			return true;
+		}
+	}
+	QString gtkTheme = qgetenv("GTK_THEME");
+	if (!gtkTheme.isEmpty()) {
+		return !gtkTheme.contains("dark", Qt::CaseInsensitive);
+	}
+	// What the desktop gave Qt before the app set its own colors.
+	return !s_systemWindow.isValid() || s_systemWindow.lightness() >= 128;
+#endif
 }
 
 QColor mix(const QColor &a, const QColor &b, qreal t)
@@ -208,6 +580,14 @@ QPixmap pixmap(const QString &name, const QColor &color, int designPx)
 	return pm;
 }
 
+void setIconPixmap(QLabel *label, const QString &name, const QColor &color, int designPx)
+{
+	label->setPixmap(pixmap(name, color, designPx));
+	label->setProperty("themeIcon", name);
+	label->setProperty("themeIconColor", color);
+	label->setProperty("themeIconSize", designPx);
+}
+
 QIcon icon(const QString &name, const QColor &color, int designPx)
 {
 	QIcon icn;
@@ -269,13 +649,18 @@ void styleLabel(QWidget *label, qreal designPx, int cssWeight, const QColor &col
 			     .arg(px(designPx)).arg(cssWeight).arg(color.name(QColor::HexArgb)));
 }
 
-void apply(QApplication *app, const QString &legacySheet)
+static void applyToApp()
 {
+	QApplication *app = s_app;
+	if (!app) {
+		return;
+	}
+	const QString &legacySheet = s_legacySheet;
 	const Palette &c = colors();
 	QColor acc = accent();
 	QPalette pal;
-	QColor dialog("#15181D");
-	QColor disabled("#5A626E");
+	QColor dialog = c.panel;
+	QColor disabled = c.disabled;
 	pal.setColor(QPalette::Window, dialog);
 	pal.setColor(QPalette::WindowText, c.text);
 	pal.setColor(QPalette::Base, c.field);
@@ -284,14 +669,14 @@ void apply(QApplication *app, const QString &legacySheet)
 	pal.setColor(QPalette::ToolTipText, c.text);
 	pal.setColor(QPalette::Text, c.text);
 	pal.setColor(QPalette::PlaceholderText, c.textFaint);
-	pal.setColor(QPalette::Button, QColor("#222730"));
+	pal.setColor(QPalette::Button, c.rowButton);
 	pal.setColor(QPalette::ButtonText, c.text);
-	pal.setColor(QPalette::BrightText, Qt::white);
+	pal.setColor(QPalette::BrightText, s_light ? QColor(Qt::black) : QColor(Qt::white));
 	pal.setColor(QPalette::Light, c.buttonBorder);
-	pal.setColor(QPalette::Midlight, QColor("#2E343D"));
-	pal.setColor(QPalette::Mid, QColor("#262B33"));
+	pal.setColor(QPalette::Midlight, c.midlight);
+	pal.setColor(QPalette::Mid, c.panelBorder);
 	pal.setColor(QPalette::Dark, c.window);
-	pal.setColor(QPalette::Shadow, Qt::black);
+	pal.setColor(QPalette::Shadow, s_light ? QColor("#A0A7B1") : QColor(Qt::black));
 	pal.setColor(QPalette::Highlight, acc);
 	pal.setColor(QPalette::HighlightedText, c.onAccent);
 	pal.setColor(QPalette::Link, acc);
@@ -318,10 +703,22 @@ void apply(QApplication *app, const QString &legacySheet)
 		"QMenu::separator { height: 1px; background: " + border + "; margin: " + n(4) + "px " + n(6) + "px }\n"
 		"QScrollBar:vertical { background: transparent; width: " + n(10) + "px; margin: 0 }\n"
 		"QScrollBar::handle:vertical { background: " + c.buttonBorder.name() + "; min-height: " + n(32) + "px; border-radius: " + n(3) + "px; margin: 0 " + n(2) + "px }\n"
-		"QScrollBar::handle:vertical:hover { background: #5A626E }\n"
+		"QScrollBar::handle:vertical:hover { background: " + c.handle.name() + " }\n"
 		"QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0 }\n"
 		"QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent }\n";
 	app->setStyleSheet(sheet);
+}
+
+void apply(QApplication *app, const QString &legacySheet)
+{
+	if (!s_app) {
+		// Before the app's own colors replace them: the desktop's, for
+		// System on a Linux desktop that doesn't say.
+		s_systemWindow = app->palette().color(QPalette::Window);
+		s_app = app;
+	}
+	s_legacySheet = legacySheet;
+	applyToApp();
 }
 
 }

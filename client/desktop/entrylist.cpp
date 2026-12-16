@@ -546,12 +546,18 @@ static QColor letterColor(const QString &title)
 
 void EntryList::paintTile(QPainter &p, esdbEntry *entry, const QRect &tile)
 {
+	const Theme::Palette &c = Theme::colors();
 	qreal radius = Theme::px(m_compact ? 8 : 10);
 	QIcon icon = entry->getIcon();
 	if (!icon.isNull() && icon.cacheKey() != m_genericIconKey) {
 		p.setPen(Qt::NoPen);
-		p.setBrush(QColor("#F0F3F6"));
+		p.setBrush(c.iconTile);
 		p.drawRoundedRect(QRectF(tile), radius, radius);
+		if (c.iconTileBorder.alpha()) {
+			p.setBrush(Qt::NoBrush);
+			p.setPen(QPen(c.iconTileBorder, 1));
+			p.drawRoundedRect(QRectF(tile).adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
+		}
 		int s = Theme::px(m_compact ? 21 : 26);
 		QPixmap pm = icon.pixmap(QSize(s, s));
 		QSize ps = pm.size() / pm.devicePixelRatio();
@@ -606,7 +612,7 @@ void EntryList::paintEntry(QPainter &p, int row, const QRect &r)
 	bool hover = (m_hover.row == row);
 
 	if (selected || hover) {
-		QColor bg = selected ? Theme::mix(accent, QColor("#15181D"), 0.09) : QColor("#13161A");
+		QColor bg = selected ? Theme::mix(accent, c.panel, Theme::isLight() ? 0.07 : 0.09) : c.rowHover;
 		p.setPen(Qt::NoPen);
 		p.setBrush(bg);
 		p.drawRoundedRect(QRectF(r), Theme::px(12), Theme::px(12));
@@ -706,7 +712,7 @@ void EntryList::paintButton(QPainter &p, esdbEntry *entry, Action action, const 
 		enabled = !entry->getUrl().trimmed().isEmpty();
 	}
 
-	QColor bg = Qt::transparent, fg = c.buttonText, bd = QColor("#2A3038");
+	QColor bg = Qt::transparent, fg = c.buttonText, bd = c.fieldBorder;
 	if (action == More) {
 		bd = Qt::transparent;
 		if (hover || m_menuEntry == entry) {
@@ -722,16 +728,17 @@ void EntryList::paintButton(QPainter &p, esdbEntry *entry, Action action, const 
 		fg = s;
 		bd = Theme::mix(s, c.window, 0.40);
 	} else if (!enabled) {
-		fg = QColor("#5A626E");
-		bd = QColor("#22262D");
+		fg = c.disabled;
+		bd = c.line;
 	} else if (selected && action == CopyPassword) {
-		bg = Theme::mix(accent, c.window, hover ? 0.24 : 0.16);
+		// Lighter in the light look, so the accent text keeps 4.5:1.
+		bg = Theme::mix(accent, c.window, Theme::isLight() ? (hover ? 0.16 : 0.10) : (hover ? 0.24 : 0.16));
 		fg = accent;
 		bd = Theme::mix(accent, c.window, 0.40);
 	} else if (selected || hover) {
-		bg = hover ? c.hover : QColor("#222730");
+		bg = hover ? c.hover : c.rowButton;
 		fg = c.text;
-		bd = QColor("#363C46");
+		bd = c.rowButtonBorder;
 	}
 
 	qreal radius = (action == More) ? Theme::px(10) : r.height() / 2.0;

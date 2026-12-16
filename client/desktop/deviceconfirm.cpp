@@ -125,7 +125,7 @@ QLabel *makeLabel(const QString &text, qreal size, int weight, const QColor &col
 QLabel *iconLabel(const QString &icon, const QColor &color, int size)
 {
 	QLabel *l = new QLabel();
-	l->setPixmap(Theme::pixmap(icon, color, size));
+	Theme::setIconPixmap(l, icon, color, size);
 	l->setFixedSize(Theme::px(size), Theme::px(size));
 	return l;
 }
@@ -188,7 +188,7 @@ protected:
 		QPainter p(this);
 		p.setRenderHint(QPainter::Antialiasing);
 		p.setPen(Qt::NoPen);
-		p.setBrush(Theme::colors().field);
+		p.setBrush(Theme::colors().inset);
 		p.drawRoundedRect(QRectF(rect()), Theme::px(12), Theme::px(12));
 	}
 };

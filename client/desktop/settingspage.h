@@ -38,15 +38,15 @@ public:
 	static QStringList accentNames();
 signals:
 	void deviceRequested();
-	// The accent color changed (the page has already been redrawn).
-	void accentChanged();
 	void listSpacingChanged(bool compact);
 protected:
 	void paintEvent(QPaintEvent *event) override;
 	void showEvent(QShowEvent *event) override;
 private slots:
+	void pickTheme(int index);
 	void pickAccent(int index);
 	void spacingChanged(int index);
+	void lookChanged();
 	void importIconPack();
 	void removeIconPack();
 	void showLockMenu();
@@ -70,6 +70,7 @@ private:
 	QScrollArea *m_scroll;
 	QLabel *m_headerText;
 
+	PageUi::Segmented *m_theme;
 	QLabel *m_accentText;
 	QList<QAbstractButton *> m_swatches;
 	PageUi::Segmented *m_spacing;

@@ -18,6 +18,7 @@ SearchField::SearchField(QWidget *parent) :
 	m_edit->setFrame(false);
 	m_edit->setClearButtonEnabled(false);
 	updateAccent();
+	connect(Theme::Notifier::get(), SIGNAL(changed()), this, SLOT(updateAccent()));
 	m_edit->installEventFilter(this);
 
 	QHBoxLayout *l = new QHBoxLayout(this);

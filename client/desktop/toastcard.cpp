@@ -188,7 +188,7 @@ void ShortcutBar::paintEvent(QPaintEvent *event)
 	QPainter p(this);
 	p.setRenderHint(QPainter::Antialiasing);
 	p.setPen(QPen(c.line, 1));
-	p.setBrush(QColor("#15181D"));
+	p.setBrush(c.panel);
 	p.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), Theme::px(12), Theme::px(12));
 	QFont f = Theme::font(12);
 	QFontMetrics fm(f);
