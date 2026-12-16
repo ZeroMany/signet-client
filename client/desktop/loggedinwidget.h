@@ -4,8 +4,6 @@
 #include <QObject>
 #include <QWidget>
 #include <QList>
-#include <QModelIndex>
-#include <QDialog>
 #include <QUrl>
 #include <QMap>
 #include <QVector>
@@ -14,33 +12,23 @@
 #include <QTimer>
 
 class MainWindow;
-class CommThread;
 class ButtonWaitWidget;
-class QPushButton;
-class QDialog;
-class EsdbModel;
-class QListView;
-class QLineEdit;
-class QGroupBox;
-class QComboBox;
-class QFrame;
-class QRadioButton;
+class QLabel;
 class QProgressBar;
-class QComboBox;
-class QStackedWidget;
-template <typename T> class QSet;
+class QVBoxLayout;
+class Sidebar;
+class SidebarGrip;
+class EntryList;
+class SearchField;
+class ToastCard;
+class ShortcutBar;
+class ThemeButton;
 #include <map>
 
 struct account;
 struct block;
 struct esdbEntry;
 
-class SearchListbox;
-class SearchFilterEdit;
-class MainWindow;
-class QLabel;
-class AspectRatioPixmapLabel;
-class NewAccount;
 class esdbGenericModule;
 class esdbGenericTypeModule;
 class QUrl;
@@ -51,26 +39,22 @@ class QUrl;
 #include "../desktop/mainwindow.h"
 #include "entryiconprovider.h"
 
-struct entryAction {
-	QString name;
-	QString tooltip;
-	QIcon icon;
-};
-
-struct esdbTypeData {
-	QList<esdbEntry *> m_filteredList;
-};
-
 class EsdbActionBar;
-class DataTypeListModel;
 struct genericTypeDesc;
 
+//
+// The main window while the Signet is unlocked: the sidebar, and the
+// list of accounts (or bookmarks, or other entries) with its search box,
+// button prompt and notes at the bottom.
+//
+// The action bars (AccountActionBar and so on) still do the work with
+// the device; they are kept hidden and this widget calls them.
+//
 class LoggedInWidget : public QWidget
 {
 	Q_OBJECT
 	QIcon m_genericIcon;
 	MainWindow *m_mainWindow;
-	bool m_fileMode;
 
 	EntryIconProvider m_iconProvider;
 	QMap<int, esdbEntry *> m_entries;
@@ -84,27 +68,13 @@ class LoggedInWidget : public QWidget
 		esdbTypeModule *module;
 		QMap<int, esdbEntry *> *entries;
 		EsdbActionBar *actionBar;
-		QList<esdbEntry *> *filteredList;
-		EsdbModel *model;
-		bool expanded;
 		typeData(esdbTypeModule *_module);
 		~typeData();
 	};
 
-	DataTypeListModel *m_dataTypesModel;
-
 	typeData *m_activeType;
-	int m_activeTypeIndex;
-
-	esdbEntry *m_selectedEntry;
 
 	void entryIconCheck(esdbEntry *acct);
-
-	QLabel *m_filterLabel;
-	QPushButton *m_newAcctButton;
-
-	QMap<QString, int> m_entryActionTokens;
-	QList<entryAction> m_entryActions;
 
 	bool m_populating;
 	int m_populatingCantRead;
@@ -113,26 +83,14 @@ class LoggedInWidget : public QWidget
 	// a newer client). They are never offered as "free" ids, so creating a
 	// new entry can't overwrite them.
 	QSet<int> m_unreadableIds;
-	SearchListbox *m_searchListbox;
-	QStackedWidget *m_actionBarStack;
 
 	QProgressBar *m_loadingProgress;
 
 	esdbAccountModule *m_accounts;
 	esdbBookmarkModule *m_bookmarks;
-	SearchFilterEdit *m_filterEdit;
 	esdbGenericTypeModule *m_genericTypeModule;
 	std::vector<esdbGenericModule *> m_genericModules;
-	NewAccount *m_newAccountDlg;
-	QWidget *m_accountGroup;
-	QComboBox *m_viewSelector;
 	int m_signetdevCmdToken;
-	void accountActionsEnabled(bool enabled);
-	void populateEntryList(typeData *t, QString filter);
-
-	esdbEntry *selectedEntry();
-	void clearSelection();
-	void showEvent(QShowEvent *event);
 
 	int m_id;
 	int m_taskIntent;
@@ -146,15 +104,10 @@ class LoggedInWidget : public QWidget
 	EsdbActionBar *getActionBarByEntry(esdbEntry *entry);
 	EsdbActionBar *getActiveActionBar();
 	esdbTypeModule *getTypeModule(enum esdbTypes type);
-	void expandTreeItems();
-	bool selectFirstVisible();
-	bool selectFirstVisible(QModelIndex &parent);
-	void expandTreeItems(QModelIndex parent);
-	void deselectEntry();
 	void addGenericType(genericTypeDesc *genericTypeDesc_);
 	QList<typeData *> m_typeData;
 	typeData *m_miscTypeData;
-	int scoreUrlMatch(const QUrl &a, const QUrl &b);
+	typeData *m_genericTypeData;
 public:
 	const std::vector<esdbGenericModule *> &getGenericModules() const;
 	enum ID_TASK {
@@ -180,13 +133,45 @@ public:
 	QList<esdbTypeModule *> getTypeModules();
 	const QMap<int, esdbEntry *> *typeNameToEntryMap(QString name);
 	void getCurrentGroups(QString typeName, QStringList &groups);
-        ButtonWaitWidget *getButtonWaitWidget() const {
-            return m_buttonWaitWidget;
-        }
+	ButtonWaitWidget *getButtonWaitWidget() const
+	{
+		return m_buttonWaitWidget;
+	}
+
+	// The action bars say what they did, for the note at the bottom.
+	void noteCopied(esdbEntry *entry, bool username, bool password);
+	void noteTyped(esdbEntry *entry, bool username, bool password);
+	void noteRevealed(esdbEntry *entry, const QString &password);
+
+	// Things you can do with an entry, from its row, its ... menu or a
+	// keyboard shortcut.
+	enum EntryAction {
+		ACT_NONE,
+		ACT_COPY_USERNAME,
+		ACT_COPY_EMAIL,
+		ACT_COPY_PASSWORD,
+		ACT_TYPE_LOGIN,
+		ACT_TYPE_USERNAME,
+		ACT_TYPE_PASSWORD,
+		ACT_REVEAL,
+		ACT_HIDE,
+		ACT_OPEN_WEBSITE,
+		ACT_OPEN,
+		ACT_EDIT,
+		ACT_DELETE,
+		ACT_PIN
+	};
 signals:
 	void abort();
 	void enterDeviceState(int);
 	void background();
+	// The sidebar's Lock now, Lock and exit, Device and backups,
+	// Settings and About Signet.
+	void lockRequested();
+	void lockAndExitRequested();
+	void deviceMenuRequested(QPoint globalPos);
+	void settingsRequested();
+	void aboutRequested();
 public slots:
 	void open();
 	void reloadIcons();
@@ -195,27 +180,104 @@ public slots:
 	void signetdevCmdResp(signetdevCmdRespInfo info);
 	void signetdevReadAllUIdsResp(signetdevCmdRespInfo info, int id, QByteArray data, QByteArray mask);
 	void entryCreated(QString typeName, esdbEntry *entry);
-	void filterEditPressed();
-	void currentTypeIndexChanged(int idx);
-	void focusChanged(QWidget *prev, QWidget *next);
-	void selected(QModelIndex idx);
-	void activated(QModelIndex idx);
-	void pressed(QModelIndex idx);
 	void selectEntry(esdbEntry *);
-	void filterTextEdited(QString text);
-	void filterTextChanged(QString text);
 	void newEntryUI();
-	void customContextMenuRequested(QPoint pt);
 	void signetDevEvent(int);
-	void expanded(QModelIndex index);
-	void collapsed(QModelIndex index);
+protected:
+	void showEvent(QShowEvent *event) override;
+	void resizeEvent(QResizeEvent *event) override;
+	void paintEvent(QPaintEvent *event) override;
+	bool eventFilter(QObject *watched, QEvent *event) override;
 private slots:
 	void clearSecrets();
+	void sidebarActivated(const QString &key);
+	void searchEdited(const QString &text);
+	void listActionClicked(esdbEntry *entry, int action);
+	void listMenuRequested(esdbEntry *entry);
+	void listSelectionChanged(esdbEntry *entry);
+	void toggleSort();
+	void tick();
+	void clearRowState();
+	void clearClipboardNow();
+	void buttonWaitTimeLeft(int seconds);
+	void gripDragStarted();
+	void gripDragged(int dx);
+	void gripReset();
+	void gripStepped(int direction);
+	void shortcutCopyUsername();
+	void shortcutCopyPassword();
+	void shortcutTypeLogin();
+	void shortcutOpenWebsite();
+	void shortcutSearch();
+	void saveViewSettings();
 private:
-        ButtonWaitWidget *m_buttonWaitWidget;
+	ButtonWaitWidget *m_buttonWaitWidget;
 	int m_socketId;
 	QStringList m_requestedFields;
-	bool m_backgroundAfterTask;
+
+	// The new look
+	Sidebar *m_sidebar;
+	SidebarGrip *m_grip;
+	QWidget *m_main;
+	QLabel *m_titleLabel;
+	QLabel *m_countLabel;
+	ThemeButton *m_sortButton;
+	ThemeButton *m_newButton;
+	SearchField *m_search;
+	EntryList *m_list;
+	QVBoxLayout *m_bottomLayout;
+	ToastCard *m_toast;
+	ShortcutBar *m_shortcutBar;
+
+	// The page: a type of entry, and for accounts maybe one folder.
+	bool m_folderActive;
+	QString m_folder;
+	bool m_zToA;
+	QSet<int> m_pins;
+	int m_sidebarWidth;       // what the user chose, in design pixels
+	int m_sidebarShown;       // what fits, in design pixels
+	int m_dragStartWidth;
+	QTimer m_saveTimer;
+
+	// The action that is waiting for the Signet button, so its row
+	// button can say "Press button" and the note can say what happened.
+	esdbEntry *m_pendingEntry;
+	int m_pendingAction;
+	esdbEntry *m_rowStateEntry;
+	int m_rowStateAction;
+	int m_rowState;
+	QTimer m_rowStateTimer;
+
+	QTimer m_tickTimer;
+	int m_clipLeft;
+	bool m_toastIsClip;
+	esdbEntry *m_revealEntry;
+	QString m_revealPassword;
+	int m_revealLeft;
+
+	bool busy() const;
+	bool isAccountsPage() const;
+	bool isTypesPage() const;
+	QString pageKey() const;
+	typeData *typeDataByName(const QString &name) const;
+	void setPage(typeData *t, bool folderActive, const QString &folder);
+	void rebuildSidebar();
+	void refreshList(bool selectFirst);
+	void updateHeader();
+	void updateShortcutBar();
+	int matchScore(esdbEntry *entry, const QString &query) const;
+	void applySidebarWidth();
+	void placeGrip();
+	void runAction(esdbEntry *entry, int action);
+	bool invokeBar(esdbEntry *entry, const char *slot);
+	void showEntryMenu(esdbEntry *entry, const QRect &anchor);
+	void setRowState(esdbEntry *entry, int action, int state);
+	void showToast(int icon, const QString &title, const QString &text, bool canClear = false);
+	void hideReveal();
+	void forgetEntry(esdbEntry *entry);
+	void loadViewSettings();
+	QString typeLabel(typeData *t) const;
+	QString itemWord(typeData *t, int count) const;
 };
 
 #endif // LOGGEDINWIDGET_H

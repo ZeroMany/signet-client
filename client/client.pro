@@ -309,17 +309,20 @@ SOURCES += desktop/main.cpp \
         desktop/safeactions.cpp \
         desktop/aspectratiopixmaplabel.cpp \
         desktop/changemasterpassword.cpp \
-        desktop/searchlistbox.cpp \
         desktop/buttonwaitdialog.cpp \
         desktop/buttonwaitwidget.cpp \
-        desktop/searchfilteredit.cpp \
         desktop/loginwindow.cpp \
         desktop/touchprompt.cpp \
         desktop/hardwarekeydialog.cpp \
         desktop/challengerefresh.cpp \
 	desktop/cleartextpasswordeditor.cpp \
 	desktop/cleartextpasswordselector.cpp \
-	desktop/datatypelistmodel.cpp
+	desktop/theme.cpp \
+	desktop/themebutton.cpp \
+	desktop/sidebar.cpp \
+	desktop/entrylist.cpp \
+	desktop/searchfield.cpp \
+	desktop/toastcard.cpp
 
 
 HEADERS +=  desktop/mainwindow.h \
@@ -335,17 +338,20 @@ HEADERS +=  desktop/mainwindow.h \
         desktop/safeactions.h \
         desktop/aspectratiopixmaplabel.h \
         desktop/changemasterpassword.h \
-        desktop/searchlistbox.h \
         desktop/buttonwaitdialog.h \
         desktop/buttonwaitwidget.h \
-        desktop/searchfilteredit.h \
         desktop/loginwindow.h \
         desktop/touchprompt.h \
         desktop/hardwarekeydialog.h \
         desktop/challengerefresh.h \
 	desktop/cleartextpasswordeditor.h \
 	desktop/cleartextpasswordselector.h \
-	desktop/datatypelistmodel.h
+	desktop/theme.h \
+	desktop/themebutton.h \
+	desktop/sidebar.h \
+	desktop/entrylist.h \
+	desktop/searchfield.h \
+	desktop/toastcard.h
 
 #
 # Qt single appliction
@@ -470,7 +476,9 @@ win32 {
 # from version.pri (shown in the file's Properties > Details).
 RC_ICONS = images/signet.ico
 QMAKE_TARGET_PRODUCT = Signet
-QMAKE_TARGET_DESCRIPTION = Signet client
+# The file details only take plain numbers as a version, so the
+# description carries the full one, like "Signet client 1.0 Alpha 1".
+QMAKE_TARGET_DESCRIPTION = Signet client $$SIGNET_VERSION_TEXT
 }
 
 include(hwkey/hwkey.pri)

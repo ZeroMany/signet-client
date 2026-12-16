@@ -46,7 +46,8 @@ protected:
 		INTENT_NONE,
 		INTENT_OPEN_ENTRY,
 		INTENT_COPY_ENTRY,
-		INTENT_TYPE_ENTRY
+		INTENT_TYPE_ENTRY,
+		INTENT_REVEAL_ENTRY
 	};
 	void accessEntry(esdbEntry *entry, int intent, QString message, bool backgroundApp);
 public:

@@ -1,6 +1,7 @@
 #ifndef LOCALSETTINGS_H
 #define LOCALSETTINGS_H
 
+#include <QList>
 #include <QVector>
 #include <QMap>
 #include <QString>
@@ -34,6 +35,10 @@ struct localSettings {
 	// YubiKey or password last changed). Only a date: nothing from the
 	// Signet or the YubiKey is saved.
 	QDateTime lastChallengeRefresh;
+	// The sidebar's width, in pixels at 100% screen scaling.
+	int sidebarWidth;
+	// Entries pinned to the top of the list, by their id on the Signet.
+	QList<int> pinnedEntries;
 };
 
 #endif // LOCALSETTINGS_H

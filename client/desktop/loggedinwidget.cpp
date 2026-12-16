@@ -1,33 +1,23 @@
 #include "loggedinwidget.h"
 
+#include <QAction>
+#include <QApplication>
 #include <QBoxLayout>
-#include <QPushButton>
-#include <QListView>
+#include <QKeyEvent>
+#include <QLabel>
 #include <QLineEdit>
-#include <QDir>
-#include <QApplication>
-#include <QClipboard>
-#include <QMessageBox>
 #include <QMenu>
-#include <QMenuBar>
-#include <QGroupBox>
-#include <QComboBox>
-#include <QFrame>
-#include <QApplication>
-#include <QUrl>
-#include <QDesktopServices>
-#include <QRadioButton>
+#include <QMessageBox>
+#include <QPainter>
+#include <QGuiApplication>
+#include <QScreen>
 #include <QProgressBar>
-#include <QStackedWidget>
+#include <QShortcut>
 #include <QStringList>
 #include <QSet>
+#include <QUrl>
+#include <algorithm>
 #include "esdb.h"
-#include "esdbmodel.h"
-#include "aspectratiopixmaplabel.h"
-#include "editaccount.h"
-#include "searchlistbox.h"
-#include "searchfilteredit.h"
-#include "buttonwaitdialog.h"
 #include "signetapplication.h"
 #include "esdbactionbar.h"
 #include "generictypedesc.h"
@@ -37,8 +27,15 @@
 #include "genericactionbar.h"
 #include "bookmarkactionbar.h"
 #include "accountactionbar.h"
-#include "generictypedesc.h"
 #include "buttonwaitwidget.h"
+#include "safeactions.h"
+#include "theme.h"
+#include "themebutton.h"
+#include "sidebar.h"
+#include "entrylist.h"
+#include "searchfield.h"
+#include "toastcard.h"
+#include "account.h"
 
 extern "C" {
 #include "signetdev/host/signetdev.h"
@@ -48,27 +45,32 @@ extern "C" {
 
 #include "bookmark.h"
 #include "generic.h"
-#include "datatypelistmodel.h"
-#include "generictext.h"
+
+// Sidebar width limits, in design pixels. The main area keeps at least
+// mainMinWidth, so the sidebar gets narrower in a narrow window.
+static const int sidebarMinWidth = 248;
+static const int sidebarMaxWidth = 360;
+static const int mainMinWidth = 776;
+
+// How long a revealed password stays on screen.
+static const int revealSeconds = 60;
+
+static QString revealLine(const QString &password, int secondsLeft)
+{
+	return password + QString::fromUtf8("   \u00b7   hides in ") + QString::number(secondsLeft) + " s";
+}
 
 LoggedInWidget::typeData::typeData(esdbTypeModule *_module) :
 	module(_module),
 	entries(nullptr),
-	actionBar(nullptr),
-	filteredList(nullptr),
-	model(nullptr),
-	expanded(false)
+	actionBar(nullptr)
 {
 	entries = new QMap<int, esdbEntry *>();
-	filteredList = new QList<esdbEntry *>();
-	model = new EsdbModel(module, filteredList);
 }
 
 LoggedInWidget::typeData::~typeData()
 {
 	delete entries;
-	delete filteredList;
-	delete model;
 	delete module;
 	actionBar->deleteLater();
 }
@@ -93,29 +95,35 @@ const std::vector<esdbGenericModule *> &LoggedInWidget::getGenericModules() cons
 LoggedInWidget::LoggedInWidget(QProgressBar *loading_progress, MainWindow *mw, QWidget *parent) : QWidget(parent),
 	m_mainWindow(mw),
 	m_activeType(nullptr),
-	m_selectedEntry(nullptr),
-	m_filterLabel(nullptr),
-	m_newAcctButton(nullptr),
 	m_populating(true),
 	m_populatingCantRead(0),
 	m_populatingDamaged(0),
-	m_searchListbox(nullptr),
 	m_loadingProgress(loading_progress),
-	m_filterEdit(nullptr),
-	m_accountGroup(nullptr),
 	m_signetdevCmdToken(-1),
 	m_id(-1),
+	m_taskIntent(0),
+	m_taskActionBar(nullptr),
 	m_idTask(ID_TASK_NONE),
-	m_buttonWaitWidget(nullptr)
+	m_buttonWaitWidget(nullptr),
+	m_folderActive(false),
+	m_zToA(false),
+	m_sidebarWidth(sidebarMinWidth),
+	m_sidebarShown(sidebarMinWidth),
+	m_dragStartWidth(sidebarMinWidth),
+	m_pendingEntry(nullptr),
+	m_pendingAction(ACT_NONE),
+	m_rowStateEntry(nullptr),
+	m_rowStateAction(EntryList::NoAction),
+	m_rowState(EntryList::Idle),
+	m_clipLeft(0),
+	m_toastIsClip(false),
+	m_revealEntry(nullptr),
+	m_revealLeft(0)
 {
 	m_genericIcon = QIcon(":images/generic-entry.png");
 
 	m_clearSecretsTimer.setSingleShot(true);
 	connect(&m_clearSecretsTimer, SIGNAL(timeout()), this, SLOT(clearSecrets()));
-
-	m_activeTypeIndex = 0;
-
-	m_dataTypesModel = new DataTypeListModel();
 
 	genericTypeDesc *miscTypeDesc = new genericTypeDesc(-1);
 	miscTypeDesc->name = "Misc";
@@ -129,29 +137,30 @@ LoggedInWidget::LoggedInWidget(QProgressBar *loading_progress, MainWindow *mw, Q
 	typeData *accountsTypeData = new typeData(m_accounts);
 	accountsTypeData->actionBar = new AccountActionBar(this, m_writeEnabled, m_typeEnabled);
 	m_typeData.push_back(accountsTypeData);
-	m_dataTypesModel->addModule(m_accounts, true);
 
 	m_bookmarks = new esdbBookmarkModule();
 	typeData *bookmarksTypeData = new typeData(m_bookmarks);
 	bookmarksTypeData->actionBar = new BookmarkActionBar(m_bookmarks, this, m_writeEnabled, m_typeEnabled);
 	m_typeData.push_back(bookmarksTypeData);
-	m_dataTypesModel->addModule(m_bookmarks, true);
 
 	m_miscTypeData = new typeData(m_genericModules[0]);
 	m_miscTypeData->actionBar = new GenericActionBar(this, m_miscTypeData->module, miscTypeDesc, m_writeEnabled, m_typeEnabled);
 	m_typeData.push_back(m_miscTypeData);
-	m_dataTypesModel->addModule(m_miscTypeData->module, true);
 
 	m_genericTypeModule = new esdbGenericTypeModule();
-	typeData *genericTypeData = new typeData(m_genericTypeModule);
-	genericTypeData->actionBar = new GenericTypeActionBar(this, genericTypeData->module, m_writeEnabled, m_typeEnabled);
-	m_typeData.push_back(genericTypeData);
-	m_dataTypesModel->addModule(m_genericTypeModule, true);
+	m_genericTypeData = new typeData(m_genericTypeModule);
+	m_genericTypeData->actionBar = new GenericTypeActionBar(this, m_genericTypeData->module, m_writeEnabled, m_typeEnabled);
+	m_typeData.push_back(m_genericTypeData);
 
-	m_activeType = m_typeData.at(m_activeTypeIndex);
+	m_activeType = accountsTypeData;
+
+	for (auto iter : m_typeData) {
+		connect(iter->actionBar, SIGNAL(background()), this, SIGNAL(background()));
+		connect(iter->actionBar, SIGNAL(abort()), this, SIGNAL(abort()));
+		iter->actionBar->hide();
+	}
 
 	SignetApplication *app = SignetApplication::get();
-	connect(app, SIGNAL(focusChanged(QWidget*,QWidget*)), this, SLOT(focusChanged(QWidget*,QWidget*)));
 
 	connect(app, SIGNAL(signetdevCmdResp(signetdevCmdRespInfo)), this,
 		SLOT(signetdevCmdResp(signetdevCmdRespInfo)));
@@ -162,81 +171,129 @@ LoggedInWidget::LoggedInWidget(QProgressBar *loading_progress, MainWindow *mw, Q
 	connect(app, SIGNAL(signetdevReadAllUIdsResp(signetdevCmdRespInfo, int, QByteArray, QByteArray)), this,
 		SLOT(signetdevReadAllUIdsResp(signetdevCmdRespInfo, int, QByteArray, QByteArray)));
 
-	m_filterEdit = new SearchFilterEdit();
-	QObject::connect(m_filterEdit, SIGNAL(textEdited(QString)),
-			 this, SLOT(filterTextEdited(QString)));
-	QObject::connect(m_filterEdit, SIGNAL(returnPressed()),
-			 this, SLOT(filterEditPressed()));
-
-	QIcon plus_icn = QIcon(":/images/plus.png");
-
-	m_newAcctButton = new QPushButton(plus_icn, "");
-	m_newAcctButton->setAutoDefault(true);
-	m_newAcctButton->setToolTip("New account");
-	QObject::connect(m_newAcctButton, SIGNAL(pressed()), this, SLOT(newEntryUI()));
-
-	m_actionBarStack = new QStackedWidget();
-	for (auto iter : m_typeData) {
-		connect(iter->actionBar, SIGNAL(background()), this, SIGNAL(background()));
-		connect(iter->actionBar, SIGNAL(abort()), this, SIGNAL(abort()));
-		m_actionBarStack->addWidget(iter->actionBar);
-	}
-
-	int iconSize = (app->defaultIconHeight()*12)/10;
-	m_filterLabel = new QLabel();
-	//new AspectRatioPixmapLabel();
-	QIcon icn = QIcon(":/images/search.png");
-	QPixmap pm = icn.pixmap(QSize(iconSize,iconSize));
-	m_filterLabel->setPixmap(pm);
-	m_filterLabel->setScaledContents(true);
-	m_filterLabel->setToolTip("Account search");
-
-	m_searchListbox = new SearchListbox(m_filterEdit, m_activeType->model);
-	m_searchListbox->setContextMenuPolicy(Qt::CustomContextMenu);
-	connect(m_searchListbox, SIGNAL(activated(QModelIndex)), this, SLOT(activated(QModelIndex)));
-	connect(m_searchListbox, SIGNAL(pressed(QModelIndex)), this, SLOT(pressed(QModelIndex)));
-	connect(m_searchListbox, SIGNAL(selected(QModelIndex)), this, SLOT(selected(QModelIndex)));
-	connect(m_searchListbox, SIGNAL(filterTextChanged(QString)), this, SLOT(filterTextChanged(QString)));
-	connect(m_searchListbox, SIGNAL(customContextMenuRequested(QPoint)), this, SLOT(customContextMenuRequested(QPoint)));
-
-	m_filterEdit->setSearchListbox(m_searchListbox);
-
-	QBoxLayout *filter_layout = new QBoxLayout(QBoxLayout::LeftToRight);
-	filter_layout->addWidget(m_filterLabel);
-	filter_layout->addWidget(m_filterEdit);
-	filter_layout->addWidget(m_newAcctButton);
-	m_filterLabel->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-	m_filterEdit->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-	m_newAcctButton->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-
-	m_viewSelector = new QComboBox();
-	m_viewSelector->setModel(m_dataTypesModel);
-	m_viewSelector->setCurrentIndex(m_activeTypeIndex);
-	connect(m_viewSelector, SIGNAL(currentIndexChanged(int)), this, SLOT(currentTypeIndexChanged(int)));
 	connect(IconPackNotifier::get(), SIGNAL(changed()), this, SLOT(reloadIcons()));
 
-	QBoxLayout *top_layout = new QBoxLayout(QBoxLayout::TopToBottom);
-	top_layout->setAlignment(Qt::AlignTop);
+	loadViewSettings();
 
-	top_layout->addLayout(filter_layout);
-	top_layout->addWidget(m_viewSelector);
-	top_layout->addWidget(m_searchListbox);
-	top_layout->addWidget(m_actionBarStack);
-	top_layout->setAlignment(m_actionBarStack, Qt::AlignBottom);
+	//
+	// The sidebar
+	//
+	m_sidebar = new Sidebar();
+	m_sidebar->setDeviceName(m_mainWindow->deviceType() == SIGNETDEV_DEVICE_HC ? "Signet HC" : "Signet");
+	connect(m_sidebar, SIGNAL(activated(QString)), this, SLOT(sidebarActivated(QString)));
+	connect(m_sidebar, SIGNAL(lockNow()), this, SIGNAL(lockRequested()));
+	connect(m_sidebar, SIGNAL(lockAndExit()), this, SIGNAL(lockAndExitRequested()));
 
-	setLayout(top_layout);
+	//
+	// The main area
+	//
+	m_main = new QWidget();
+	QVBoxLayout *main = new QVBoxLayout(m_main);
+	main->setContentsMargins(Theme::px(24), Theme::px(28), Theme::px(24), 0);
+	main->setSpacing(0);
 
-	selectEntry(nullptr);
+	const Theme::Palette &c = Theme::colors();
+	QHBoxLayout *header = new QHBoxLayout();
+	header->setContentsMargins(Theme::px(8), 0, Theme::px(8), 0);
+	header->setSpacing(Theme::px(12));
+	QVBoxLayout *titles = new QVBoxLayout();
+	titles->setContentsMargins(0, 0, 0, 0);
+	titles->setSpacing(Theme::px(2));
+	m_titleLabel = new QLabel();
+	Theme::styleLabel(m_titleLabel, 24, 700, c.text);
+	m_titleLabel->setTextFormat(Qt::PlainText);
+	m_countLabel = new QLabel();
+	Theme::styleLabel(m_countLabel, 13, 400, c.textSoft);
+	m_countLabel->setTextFormat(Qt::PlainText);
+	titles->addWidget(m_titleLabel);
+	titles->addWidget(m_countLabel);
+	header->addLayout(titles, 1);
+	m_sortButton = new ThemeButton("A to Z", ThemeButton::Outline);
+	m_sortButton->setIconName("sort");
+	m_sortButton->setMetrics(40, 10, 13, 14);
+	m_sortButton->setToolTip("Change the order of the list");
+	connect(m_sortButton, SIGNAL(clicked()), this, SLOT(toggleSort()));
+	header->addWidget(m_sortButton);
+	m_newButton = new ThemeButton("New account", ThemeButton::Primary);
+	m_newButton->setIconName("plus");
+	m_newButton->setMetrics(40, 10, 14, 16);
+	connect(m_newButton, SIGNAL(clicked()), this, SLOT(newEntryUI()));
+	header->addWidget(m_newButton);
+	main->addLayout(header);
+	main->addSpacing(Theme::px(18));
 
-	connect(m_searchListbox, SIGNAL(expanded(QModelIndex)),
-		this, SLOT(expanded(QModelIndex)));
-	connect(m_searchListbox, SIGNAL(collapsed(QModelIndex)),
-		this, SLOT(collapsed(QModelIndex)));
+	QHBoxLayout *searchRow = new QHBoxLayout();
+	searchRow->setContentsMargins(Theme::px(8), 0, Theme::px(8), 0);
+	m_search = new SearchField();
+	connect(m_search->lineEdit(), SIGNAL(textEdited(QString)), this, SLOT(searchEdited(QString)));
+	m_search->lineEdit()->installEventFilter(this);
+	searchRow->addWidget(m_search);
+	main->addLayout(searchRow);
+	main->addSpacing(Theme::px(14));
 
-	m_searchListbox->setEnabled(false);
-	m_filterEdit->setEnabled(false);
-	m_newAcctButton->setEnabled(false);
-	m_filterLabel->setEnabled(false);
+	m_list = new EntryList();
+	m_list->setGenericIconKey(m_genericIcon.cacheKey());
+	connect(m_list, SIGNAL(actionClicked(esdbEntry*,int)), this, SLOT(listActionClicked(esdbEntry*,int)));
+	connect(m_list, SIGNAL(menuRequested(esdbEntry*)), this, SLOT(listMenuRequested(esdbEntry*)));
+	connect(m_list, SIGNAL(selectionChanged(esdbEntry*)), this, SLOT(listSelectionChanged(esdbEntry*)));
+	connect(m_list, SIGNAL(emptyButtonClicked()), this, SLOT(newEntryUI()));
+	main->addWidget(m_list, 1);
+
+	m_bottomLayout = new QVBoxLayout();
+	m_bottomLayout->setContentsMargins(Theme::px(8), Theme::px(10), Theme::px(8), Theme::px(14));
+	m_bottomLayout->setSpacing(Theme::px(10));
+	m_toast = new ToastCard();
+	connect(m_toast, SIGNAL(clearNow()), this, SLOT(clearClipboardNow()));
+	m_bottomLayout->addWidget(m_toast);
+	m_shortcutBar = new ShortcutBar();
+	m_bottomLayout->addWidget(m_shortcutBar, 0, Qt::AlignHCenter);
+	main->addLayout(m_bottomLayout);
+
+	QHBoxLayout *top = new QHBoxLayout(this);
+	top->setContentsMargins(0, 0, 0, 0);
+	top->setSpacing(0);
+	top->addWidget(m_sidebar);
+	top->addSpacing(1);
+	top->addWidget(m_main, 1);
+
+	m_grip = new SidebarGrip(this);
+	connect(m_grip, SIGNAL(dragStarted()), this, SLOT(gripDragStarted()));
+	connect(m_grip, SIGNAL(dragged(int)), this, SLOT(gripDragged(int)));
+	connect(m_grip, SIGNAL(reset()), this, SLOT(gripReset()));
+	connect(m_grip, SIGNAL(stepped(int)), this, SLOT(gripStepped(int)));
+	m_grip->raise();
+	applySidebarWidth();
+
+	//
+	// Keyboard shortcuts. Lock (Ctrl L) and Lock and exit (Ctrl Q) belong
+	// to the main window.
+	//
+	struct { int keys; const char *slot; } shortcuts[] = {
+		{ int(Qt::CTRL | Qt::SHIFT | Qt::Key_C), SLOT(shortcutCopyUsername()) },
+		{ int(Qt::CTRL | Qt::Key_C), SLOT(shortcutCopyPassword()) },
+		{ int(Qt::CTRL | Qt::Key_T), SLOT(shortcutTypeLogin()) },
+		{ int(Qt::CTRL | Qt::Key_O), SLOT(shortcutOpenWebsite()) },
+		{ int(Qt::CTRL | Qt::Key_F), SLOT(shortcutSearch()) }
+	};
+	for (auto &s : shortcuts) {
+		QShortcut *sc = new QShortcut(QKeySequence(s.keys), this);
+		sc->setContext(Qt::WindowShortcut);
+		connect(sc, SIGNAL(activated()), this, s.slot);
+	}
+
+	m_rowStateTimer.setSingleShot(true);
+	connect(&m_rowStateTimer, SIGNAL(timeout()), this, SLOT(clearRowState()));
+	m_tickTimer.setInterval(1000);
+	connect(&m_tickTimer, SIGNAL(timeout()), this, SLOT(tick()));
+	m_tickTimer.start();
+	m_saveTimer.setSingleShot(true);
+	m_saveTimer.setInterval(600);
+	connect(&m_saveTimer, SIGNAL(timeout()), this, SLOT(saveViewSettings()));
+
+	setPage(m_activeType, false, QString());
+	rebuildSidebar();
+
+	m_main->setEnabled(false);
 	m_populating = true;
 	m_populatingCantRead = 0;
 	m_populatingDamaged = 0;
@@ -251,9 +308,32 @@ ButtonWaitWidget *LoggedInWidget::beginButtonWait(QString action, bool longPress
 {
 	if (m_buttonWaitWidget == nullptr) {
 		m_buttonWaitWidget = new ButtonWaitWidget(action, longPress);
-		int idx = m_mainWindow->loggedInStack()->addWidget(m_buttonWaitWidget);
-		m_mainWindow->loggedInStack()->setCurrentIndex(idx);
-		m_mainWindow->updateGeometry();
+		connect(m_buttonWaitWidget, SIGNAL(timeLeftChanged(int)), this, SLOT(buttonWaitTimeLeft(int)));
+		m_bottomLayout->insertWidget(0, m_buttonWaitWidget);
+		m_buttonWaitWidget->show();
+		if (m_pendingEntry) {
+			int rowAction = EntryList::NoAction;
+			switch (m_pendingAction) {
+			case ACT_COPY_PASSWORD:
+				rowAction = EntryList::CopyPassword;
+				break;
+			case ACT_TYPE_LOGIN:
+			case ACT_TYPE_USERNAME:
+			case ACT_TYPE_PASSWORD:
+				rowAction = EntryList::TypeLogin;
+				break;
+			case ACT_OPEN:
+				if (m_pendingEntry->type != ESDB_TYPE_ACCOUNT && m_pendingEntry->type != ESDB_TYPE_BOOKMARK) {
+					rowAction = EntryList::Open;
+				}
+				break;
+			default:
+				break;
+			}
+			if (rowAction != EntryList::NoAction) {
+				setRowState(m_pendingEntry, rowAction, EntryList::Waiting);
+			}
+		}
 	}
 	return m_buttonWaitWidget;
 }
@@ -261,10 +341,19 @@ ButtonWaitWidget *LoggedInWidget::beginButtonWait(QString action, bool longPress
 void LoggedInWidget::endButtonWait()
 {
 	if (m_buttonWaitWidget != nullptr) {
-		m_mainWindow->loggedInStack()->removeWidget(m_buttonWaitWidget);
+		m_bottomLayout->removeWidget(m_buttonWaitWidget);
+		m_buttonWaitWidget->hide();
 		m_buttonWaitWidget->deleteLater();
 		m_buttonWaitWidget = nullptr;
 	}
+	if (m_rowState == EntryList::Waiting) {
+		clearRowState();
+	}
+}
+
+void LoggedInWidget::buttonWaitTimeLeft(int seconds)
+{
+	m_list->setWaitLeft(seconds / 10.0);
 }
 
 void LoggedInWidget::signetdevReadAllUIdsResp(signetdevCmdRespInfo info, int uid, QByteArray data, QByteArray mask)
@@ -328,48 +417,24 @@ void LoggedInWidget::signetdevReadAllUIdsResp(signetdevCmdRespInfo info, int uid
 				//TODO
 			}
 		}
-		m_searchListbox->setEnabled(true);
-		m_filterEdit->setEnabled(true);
-		m_newAcctButton->setEnabled(true);
-		m_filterLabel->setEnabled(true);
-		populateEntryList(m_activeType, m_searchListbox->filterText());
+		// Forget pins of entries that are no longer on this Signet.
+		QSet<int> pins;
+		for (int id : m_pins) {
+			if (m_entries.contains(id)) {
+				pins.insert(id);
+			}
+		}
+		m_pins = pins;
+		m_main->setEnabled(true);
+		rebuildSidebar();
+		updateHeader();
+		refreshList(true);
 		emit enterDeviceState(SignetApplication::STATE_LOGGED_IN);
 		m_signetdevCmdToken = -1;
 	}
 
 	if (do_abort) {
 		abort();
-	}
-}
-
-void LoggedInWidget::expandTreeItems(QModelIndex parent)
-{
-	for (int i = 0; i < m_activeType->model->rowCount(parent); i++) {
-		QModelIndex child = m_activeType->model->index(i, 0, parent);
-		if (!(static_cast<EsdbModelItem *>(child.internalPointer())->isLeafItem())) {
-			m_searchListbox->setExpanded(child, true);
-			expandTreeItems(child);
-		}
-	}
-}
-
-void LoggedInWidget::expandTreeItems()
-{
-	expandTreeItems(QModelIndex());
-	m_activeType->expanded = true;
-}
-
-void LoggedInWidget::currentTypeIndexChanged(int idx)
-{
-	if (idx < m_typeData.size()) {
-		m_activeTypeIndex = idx;
-		m_activeType = m_typeData.at(m_activeTypeIndex);
-		m_searchListbox->setModel(m_activeType->model);
-
-		m_selectedEntry = nullptr;
-		m_actionBarStack->setCurrentIndex(idx);
-		populateEntryList(m_activeType, m_filterEdit->text());
-		m_filterEdit->setFocus();
 	}
 }
 
@@ -386,8 +451,9 @@ void LoggedInWidget::secretsInMemory()
 void LoggedInWidget::clearSecrets()
 {
 	// Wait if something may still be using an opened entry: a device task
-	// in progress, a button prompt, or a question box on screen.
-	if (m_idTask != ID_TASK_NONE || m_buttonWaitWidget || QApplication::activeModalWidget()) {
+	// in progress, a button prompt, a question box on screen or a
+	// password shown in the list.
+	if (m_idTask != ID_TASK_NONE || m_buttonWaitWidget || QApplication::activeModalWidget() || m_revealEntry) {
 		m_clearSecretsTimer.start(10 * 1000);
 		return;
 	}
@@ -400,6 +466,8 @@ void LoggedInWidget::clearSecrets()
 
 LoggedInWidget::~LoggedInWidget()
 {
+	m_revealPassword.fill(QChar(0));
+	m_revealPassword.clear();
 	for (esdbEntry *entry : m_entries) {
 		if (entry) {
 			entry->clearSecrets();
@@ -411,7 +479,7 @@ LoggedInWidget::~LoggedInWidget()
 
 void LoggedInWidget::open()
 {
-	m_filterEdit->setFocus();
+	m_search->lineEdit()->setFocus();
 }
 
 void LoggedInWidget::signetDevEvent(int code)
@@ -422,68 +490,6 @@ void LoggedInWidget::signetDevEvent(int code)
 		break;
 	}
 }
-
-void LoggedInWidget::expanded(QModelIndex index)
-{
-	if (m_activeType)
-		m_activeType->model->expand(index, true);
-	if (!m_selectedEntry && m_searchListbox->filterText().size()) {
-		selectFirstVisible();
-	}
-}
-
-void LoggedInWidget::collapsed(QModelIndex index)
-{
-	if (m_activeType)
-		m_activeType->model->expand(index, false);
-}
-
-int LoggedInWidget::scoreUrlMatch(const QUrl &a, const QUrl &b)
-{
-	int score = 0;
-	QString hostA = a.host();
-	QString hostB = b.host();
-
-	if (hostA.size() == 0 || hostB.size() == 0) {
-		return 0;
-	}
-
-	QStringList urlHostAparts = hostA.split(".");
-	QStringList urlHostBparts = hostB.split(".");
-
-	int hostMatches = 0;
-	for (int j = 0; j < std::min(urlHostAparts.size(), urlHostBparts.size()); j++) {
-		QString partA = urlHostAparts[urlHostAparts.size() - j - 1];
-		QString partB = urlHostBparts[urlHostBparts.size() - j - 1];
-		if (!QString::compare(partA, partB, Qt::CaseInsensitive)) {
-			hostMatches++;
-		} else if (j == 1) {
-			hostMatches = 0;
-			break;
-		} else if (j > 2) {
-			break;
-		}
-	}
-
-	if (hostMatches) {
-		score += hostMatches;
-		//TODO: give some credit for partial path matches
-		if (!QString::compare(a.path(), b.path(), Qt::CaseInsensitive)) {
-			score++;
-			if (!QString::compare(a.scheme(), b.scheme(), Qt::CaseInsensitive)) {
-				score++;
-			}
-		}
-	}
-	return score;
-}
-
-#include <QJsonArray>
-#include <QJsonValue>
-#include <QJsonObject>
-#include <QJsonDocument>
-#include "account.h"
-
 
 bool LoggedInWidget::beginIDTask(int id, enum ID_TASK task, int intent, EsdbActionBar *bar)
 {
@@ -540,12 +546,9 @@ void LoggedInWidget::entryChanged(int id)
 	esdbEntry *entry = m_entries[id];
 	if (entry) {
 		entryIconCheck(entry);
-		int typeIdx = entryToIndex(entry);
-		typeData *td = m_typeData.at(typeIdx);
-		if (entry->type == ESDB_TYPE_GENERIC_TYPE_DESC) {
-			m_dataTypesModel->moduleChanged(td->module);
-		}
-		populateEntryList(td, m_filterEdit->text());
+		refreshList(false);
+		rebuildSidebar();
+		updateHeader();
 	}
 }
 
@@ -575,29 +578,41 @@ void LoggedInWidget::signetdevCmdResp(signetdevCmdRespInfo info)
 		break;
 	case SIGNETDEV_CMD_UPDATE_UID: {
 		if (m_idTask == ID_TASK_DELETE) {
-			EsdbActionBar *bar = getActiveActionBar();
+			EsdbActionBar *bar = m_taskActionBar ? m_taskActionBar : getActiveActionBar();
 			enum ID_TASK task = m_idTask;
 			m_idTask = ID_TASK_NONE;
 			bar->idTaskComplete(false, m_id, nullptr, task, m_taskIntent);
-			if (code == OKAY) {
-				auto iter = m_entries.find(m_id);
-				if (m_activeType->module == m_genericTypeModule) {
-					genericTypeDesc *e = static_cast<genericTypeDesc *>(*iter);
+			auto iter = m_entries.find(m_id);
+			if (code == OKAY && iter != m_entries.end() && *iter) {
+				esdbEntry *deleted = *iter;
+				QString name = deleted->getTitle();
+				if (deleted->type == ESDB_TYPE_GENERIC_TYPE_DESC) {
+					genericTypeDesc *e = static_cast<genericTypeDesc *>(deleted);
 					for (auto typeIter = m_typeData.begin(); typeIter != m_typeData.end(); typeIter++) {
 						struct typeData *d = (*typeIter);
-						if (d->module->name() == e->name) {
+						if (d->module->name() == e->name && d != m_genericTypeData) {
 							m_miscTypeData->entries->unite(*(d->entries));
-							m_dataTypesModel->removeModule(d->module);
-							m_genericModules[e->typeId] = nullptr;
+							if (e->typeId < m_genericModules.size()) {
+								m_genericModules[e->typeId] = nullptr;
+							}
+							if (m_activeType == d) {
+								m_activeType = m_genericTypeData;
+							}
 							delete d;
 							m_typeData.erase(typeIter);
 							break;
 						}
 					}
 				}
+				forgetEntry(deleted);
 				m_entries.erase(iter);
-				m_activeType->entries->erase(m_activeType->entries->find(m_id));
-				populateEntryList(m_activeType, m_filterEdit->text());
+				for (typeData *t : m_typeData) {
+					t->entries->remove(m_id);
+				}
+				rebuildSidebar();
+				refreshList(false);
+				updateHeader();
+				showToast(ToastCard::Check, "Deleted " + name, "It was erased from your Signet.");
 			}
 		}
 	}
@@ -626,86 +641,21 @@ void LoggedInWidget::signetdevReadUIdResp(signetdevCmdRespInfo info, QByteArray 
 
 void LoggedInWidget::getSelectedAccountRect(QRect &r)
 {
-	QRect s = m_searchListbox->visualRect(m_searchListbox->currentIndex());
-	r.setTopLeft(m_searchListbox->mapToGlobal(s.topLeft()));
-	r.setBottomRight(m_searchListbox->mapToGlobal(s.bottomRight()));
-}
-
-void LoggedInWidget::deselectEntry()
-{
-	m_filterEdit->setText(m_searchListbox->filterText());
-	getActiveActionBar()->selectEntry(nullptr);
-	m_filterEdit->setFocus();
-	m_selectedEntry = nullptr;
-	m_searchListbox->setCurrentIndex(QModelIndex());
+	r = m_list->rowGlobalRect(m_list->selectedEntry());
 }
 
 void LoggedInWidget::selectEntry(esdbEntry *entry)
 {
-	//TODO: make sure the entry type matches
-	m_selectedEntry = entry;
-	if (!entry) {
-		m_filterEdit->setText(m_searchListbox->filterText());
-		getActiveActionBar()->selectEntry(nullptr);
-	} else {
-		m_searchListbox->setFocus();
-		EsdbActionBar *bar = getActionBarByEntry(entry);
-		if (bar)
-			bar->selectEntry(entry);
-		QString title = entry->getTitle();
-		bool wordStart;
-		int wordLocation;
-		int loc = entry->matchLocation(m_searchListbox->filterText(), wordStart, wordLocation);
-
-		int start = m_searchListbox->filterText().size();
-		if (start) {
-			m_filterEdit->setText(title);
-			if (loc >= 0)
-				m_filterEdit->setSelection(loc, start);
-		} else {
-			m_filterEdit->setText(QString());
-			m_filterEdit->setFocus();
-		}
-		QModelIndex index = m_activeType->model->findEntry(m_selectedEntry);
-		m_searchListbox->scrollTo(index);
-	}
-}
-
-void LoggedInWidget::customContextMenuRequested(QPoint pt)
-{
-	selected(m_searchListbox->indexAt(pt));
-	esdbEntry *entry = m_selectedEntry;
-	if (m_selectedEntry) {
-		EsdbActionBar *bar = getActionBarByEntry(entry);
-		if (bar)
-			bar->defaultAction(entry);
-	}
-}
-
-
-void LoggedInWidget::filterTextEdited(QString text)
-{
-	Q_UNUSED(text);
-	m_searchListbox->setFilterText(m_filterEdit->text());
-	if (text.size()) {
-		m_searchListbox->setFocus();
-	}
-	filterTextChanged(m_searchListbox->filterText());
-}
-
-void LoggedInWidget::focusChanged(QWidget *prev, QWidget *next)
-{
-	if ((prev == m_searchListbox || prev == m_filterEdit) &&
-	    (next != m_searchListbox && next != m_filterEdit && next != nullptr)) {
-	}
-	if (next == m_filterEdit) {
-		m_filterEdit->setText(m_searchListbox->filterText());
+	// The action bars clear the selection before they delete an entry;
+	// the row stays selected until it is gone, so you can see which one.
+	if (entry) {
+		m_list->setSelectedEntry(entry);
 	}
 }
 
 EsdbActionBar *LoggedInWidget::getActiveActionBar()
 {
-	return static_cast<EsdbActionBar *>(m_actionBarStack->widget(m_activeTypeIndex));
+	return m_activeType->actionBar;
 }
 
 int LoggedInWidget::entryToIndex(esdbEntry *entry)
@@ -742,7 +692,7 @@ EsdbActionBar *LoggedInWidget::getActionBarByEntry(esdbEntry *entry)
 	EsdbActionBar *bar = nullptr;
 	int index = entryToIndex(entry);
 	if (index >= 0) {
-		bar = static_cast<EsdbActionBar *>(m_actionBarStack->widget(index));
+		bar = m_typeData.at(index)->actionBar;
 	}
 	return bar;
 }
@@ -768,28 +718,6 @@ esdbTypeModule *LoggedInWidget::getTypeModule(enum esdbTypes type)
 		break;
 	}
 	return module;
-}
-
-void LoggedInWidget::filterTextChanged(QString text)
-{
-	populateEntryList(m_activeType, text);
-	QList<esdbEntry *> *filteredList = m_activeType->filteredList;
-	if (!selectedEntry() && filteredList->size()) {
-		if (text.size() == 0) {
-			selectEntry(nullptr);
-			m_searchListbox->setCurrentIndex(QModelIndex());
-		} else {
-			selectFirstVisible();
-		}
-	} else {
-		selectEntry(selectedEntry());
-	}
-}
-
-void LoggedInWidget::showEvent(QShowEvent *event)
-{
-	Q_UNUSED(event);
-	m_filterEdit->setFocus();
 }
 
 esdbEntry *LoggedInWidget::findEntry(QString type, QString name) const
@@ -903,69 +831,15 @@ void LoggedInWidget::getEntryDone(int id, int code, block *blk, bool task)
 				int index = entryToIndex(entry);
 				if (index >= 0) {
 					m_typeData.at(index)->entries->insert(id, entry);
-					populateEntryList(m_activeType, m_searchListbox->filterText());
+					rebuildSidebar();
+					refreshList(false);
+					updateHeader();
 				}
 			}
 		}
 	}
 	if (blk)
 		delete blk;
-}
-
-void LoggedInWidget::selected(QModelIndex idx)
-{
-	if (idx.isValid()) {
-		EsdbModelItem *item = static_cast<EsdbModelItem *>(idx.internalPointer());
-		if (item && item->isLeafItem()) {
-			EsdbModelLeafItem *ent = static_cast<EsdbModelLeafItem *>(idx.internalPointer());
-			selectEntry(ent->leafNode());
-		} else {
-			selectEntry(nullptr);
-		}
-	} else {
-		selectEntry(nullptr);
-	}
-}
-
-void LoggedInWidget::activated(QModelIndex idx)
-{
-	if (idx.isValid()) {
-		EsdbModelItem *item = static_cast<EsdbModelItem *>(idx.internalPointer());
-		if (item && item->isLeafItem()) {
-			EsdbModelLeafItem *ent = static_cast<EsdbModelLeafItem *>(idx.internalPointer());
-			esdbEntry *entry = ent->leafNode();
-			getActiveActionBar()->defaultAction(entry);
-		}
-	}
-}
-
-void LoggedInWidget::pressed(QModelIndex idx)
-{
-	if (idx.isValid()) {
-		EsdbModelItem *item = static_cast<EsdbModelItem *>(idx.internalPointer());
-		if (item && item->isLeafItem()) {
-			EsdbModelLeafItem *ent = static_cast<EsdbModelLeafItem *>(idx.internalPointer());
-			esdbEntry *entry = ent->leafNode();
-			selectEntry(entry);
-		} else {
-			m_searchListbox->setExpanded(idx, !m_searchListbox->isExpanded(idx));
-		}
-	}
-}
-
-esdbEntry *LoggedInWidget::selectedEntry()
-{
-	return m_selectedEntry;
-}
-
-void LoggedInWidget::filterEditPressed()
-{
-	esdbEntry *entry = selectedEntry();
-	if (entry) {
-		getActiveActionBar()->defaultAction(entry);
-	} else if (m_filterEdit->text().size()) {
-		newEntryUI();
-	}
 }
 
 int LoggedInWidget::getUnusedTypeId()
@@ -1040,8 +914,12 @@ int LoggedInWidget::getUnusedId(const QSet<int> &reserved)
 	}
 }
 
+
 void LoggedInWidget::newEntryUI()
 {
+	if (busy()) {
+		return;
+	}
 	int id = getUnusedId();
 	if (id < 0) {
 		SignetApplication::messageBoxError(QMessageBox::Warning,
@@ -1050,18 +928,20 @@ void LoggedInWidget::newEntryUI()
 						   this);
 		return;
 	}
+	// With nothing matching the search, the search text becomes the name.
 	QString entryName;
-	if (!m_selectedEntry) {
-		entryName = m_filterEdit->text();
+	if (!m_list->selectedEntry()) {
+		entryName = m_search->lineEdit()->text().trimmed();
 	}
 	getActiveActionBar()->newInstanceUI(id, entryName);
 }
 
 void LoggedInWidget::finishTask()
 {
-	m_searchListbox->setFilterText(QString());
-	filterTextChanged(m_searchListbox->filterText());
 	m_idTask = ID_TASK_NONE;
+	if (isVisible() && !QApplication::activeModalWidget()) {
+		m_search->lineEdit()->setFocus();
+	}
 }
 
 // Called when an icon pack was imported or removed in Settings.
@@ -1073,9 +953,7 @@ void LoggedInWidget::reloadIcons()
 			entryIconCheck(entry);
 		}
 	}
-	if (m_activeType) {
-		populateEntryList(m_activeType, m_filterEdit->text());
-	}
+	m_list->viewport()->update();
 }
 
 void LoggedInWidget::entryIconCheck(esdbEntry *entry)
@@ -1088,14 +966,14 @@ void LoggedInWidget::entryIconCheck(esdbEntry *entry)
 	}
 }
 
-
 void LoggedInWidget::addGenericType(genericTypeDesc *genericTypeDesc)
 {
 	typeData *d = new typeData(new esdbGenericModule(genericTypeDesc));
 	d->actionBar = new GenericActionBar(this, d->module, genericTypeDesc, m_writeEnabled, m_typeEnabled);
+	d->actionBar->hide();
+	connect(d->actionBar, SIGNAL(background()), this, SIGNAL(background()));
+	connect(d->actionBar, SIGNAL(abort()), this, SIGNAL(abort()));
 	m_typeData.push_back(d);
-	m_actionBarStack->addWidget(d->actionBar);
-	m_dataTypesModel->addModule(d->module, false);
 	if (m_genericModules.size() <= genericTypeDesc->typeId) {
 		m_genericModules.resize(genericTypeDesc->typeId + 1, nullptr);
 	}
@@ -1106,105 +984,935 @@ void LoggedInWidget::entryCreated(QString typeName, esdbEntry *entry)
 {
 	if (entry) {
 		secretsInMemory();
-		m_searchListbox->setFilterText(QString());
 		entryIconCheck(entry);
 		m_entries[entry->id] = entry;
+		bool onThisPage = false;
 		for (auto t : m_typeData) {
 			if (t->module->name() == typeName) {
 				t->entries->insert(entry->id, entry);
-				populateEntryList(t, m_filterEdit->text());
+				onThisPage = (t == m_activeType);
 			}
 		}
 		if (entry->type == ESDB_TYPE_GENERIC_TYPE_DESC) {
 			genericTypeDesc *genericTypeDesc_ = static_cast<genericTypeDesc *>(entry);
 			addGenericType(genericTypeDesc_);
 		}
+		if (onThisPage) {
+			// Show the new entry: leave its folder or the search if it
+			// isn't in them.
+			if (m_folderActive && entry->getPath() != m_folder) {
+				m_folderActive = false;
+				m_folder.clear();
+				updateHeader();
+			}
+			if (matchScore(entry, m_search->lineEdit()->text().trimmed()) <= 0) {
+				m_search->lineEdit()->clear();
+			}
+		}
+		rebuildSidebar();
+		refreshList(false);
+		updateHeader();
+		if (onThisPage) {
+			m_list->setSelectedEntry(entry);
+		}
 	}
 }
 
-bool LoggedInWidget::selectFirstVisible(QModelIndex &parent)
+//
+// The new look
+//
+
+void LoggedInWidget::paintEvent(QPaintEvent *event)
 {
-	EsdbModelItem *item = static_cast<EsdbModelItem *>(parent.internalPointer());
-	if (item && item->isLeafItem()) {
-		m_searchListbox->setCurrentIndex(parent);
-		selectEntry(item->leafNode());
-		return true;
-	} else {
-		if (parent.isValid() && !m_searchListbox->isExpanded(parent)) {
-			return false;
+	Q_UNUSED(event);
+	QPainter p(this);
+	p.fillRect(rect(), Theme::colors().window);
+}
+
+void LoggedInWidget::showEvent(QShowEvent *event)
+{
+	QWidget::showEvent(event);
+	m_search->lineEdit()->setFocus();
+}
+
+void LoggedInWidget::resizeEvent(QResizeEvent *event)
+{
+	QWidget::resizeEvent(event);
+	applySidebarWidth();
+}
+
+bool LoggedInWidget::busy() const
+{
+	return m_buttonWaitWidget || m_idTask != ID_TASK_NONE;
+}
+
+bool LoggedInWidget::isAccountsPage() const
+{
+	return m_activeType && m_activeType->module == m_accounts;
+}
+
+bool LoggedInWidget::isTypesPage() const
+{
+	return m_activeType == m_genericTypeData;
+}
+
+QString LoggedInWidget::pageKey() const
+{
+	return "type:" + m_activeType->module->name();
+}
+
+LoggedInWidget::typeData *LoggedInWidget::typeDataByName(const QString &name) const
+{
+	for (typeData *t : m_typeData) {
+		if (t->module->name() == name) {
+			return t;
 		}
-		int rowCount = m_activeType->model->rowCount(parent);
-		for (int i = 0; i < rowCount; i++) {
-			QModelIndex child = m_activeType->model->index(i, 0, parent);
-			if (selectFirstVisible(child)) {
+	}
+	return nullptr;
+}
+
+QString LoggedInWidget::typeLabel(typeData *t) const
+{
+	if (t == m_genericTypeData) {
+		return "Entry types";
+	}
+	return t->module->name();
+}
+
+QString LoggedInWidget::itemWord(typeData *t, int count) const
+{
+	bool one = (count == 1);
+	if (t->module == m_accounts) {
+		return one ? "account" : "accounts";
+	} else if (t->module == m_bookmarks) {
+		return one ? "bookmark" : "bookmarks";
+	} else if (t == m_genericTypeData) {
+		return one ? "entry type" : "entry types";
+	}
+	return one ? "entry" : "entries";
+}
+
+void LoggedInWidget::rebuildSidebar()
+{
+	QList<Sidebar::Item> items;
+	typeData *accounts = m_typeData.at(0);
+	items.append(Sidebar::Item("type:" + m_accounts->name(), "Accounts", "user", accounts->entries->size()));
+
+	// The folders of the accounts, with how many accounts each has.
+	QMap<QString, int> folders;
+	for (esdbEntry *e : *accounts->entries) {
+		QString path = e->getPath();
+		if (!path.isEmpty()) {
+			folders[path]++;
+		}
+	}
+	QStringList names = folders.keys();
+	std::sort(names.begin(), names.end(), [](const QString &a, const QString &b) {
+		return QString::localeAwareCompare(a.toLower(), b.toLower()) < 0;
+	});
+	for (const QString &name : names) {
+		items.append(Sidebar::Item("folder:" + name, name, "folder", folders.value(name), SidebarItem::Folder));
+	}
+	if (m_folderActive && !folders.contains(m_folder)) {
+		// The folder is gone (its last account moved or was deleted).
+		m_folderActive = false;
+		m_folder.clear();
+		updateHeader();
+		refreshList(false);
+	}
+
+	for (typeData *t : m_typeData) {
+		if (t == accounts || t == m_genericTypeData) {
+			continue;
+		}
+		if (t == m_miscTypeData && t->entries->isEmpty() && m_activeType != t) {
+			continue;
+		}
+		QString icon = (t->module == m_bookmarks) ? "bookmark" : "note";
+		items.append(Sidebar::Item("type:" + t->module->name(), typeLabel(t), icon, t->entries->size()));
+	}
+	items.append(Sidebar::Item("type:" + m_genericTypeModule->name(), "Entry types", "types", -1, SidebarItem::Faint));
+	m_sidebar->setVaultItems(items);
+	if (m_folderActive) {
+		m_sidebar->setActive("folder:" + m_folder, pageKey());
+	} else {
+		m_sidebar->setActive(pageKey());
+	}
+}
+
+void LoggedInWidget::sidebarActivated(const QString &key)
+{
+	if (key == "device") {
+		QRect r = m_sidebar->itemGlobalRect(key);
+		emit deviceMenuRequested(QPoint(r.right() + Theme::px(6), r.top()));
+	} else if (key == "settings") {
+		emit settingsRequested();
+	} else if (key == "about") {
+		emit aboutRequested();
+	} else if (key.startsWith("folder:")) {
+		setPage(m_typeData.at(0), true, key.mid(7));
+	} else if (key.startsWith("type:")) {
+		typeData *t = typeDataByName(key.mid(5));
+		if (t) {
+			setPage(t, false, QString());
+		}
+	}
+}
+
+void LoggedInWidget::setPage(typeData *t, bool folderActive, const QString &folder)
+{
+	bool samePage = (t == m_activeType && folderActive == m_folderActive && folder == m_folder);
+	m_activeType = t;
+	m_folderActive = folderActive && t->module == m_accounts;
+	m_folder = m_folderActive ? folder : QString();
+	if (!samePage) {
+		m_search->lineEdit()->clear();
+		hideReveal();
+	}
+	if (m_folderActive) {
+		m_sidebar->setActive("folder:" + m_folder, pageKey());
+	} else {
+		m_sidebar->setActive(pageKey());
+	}
+	updateHeader();
+	updateShortcutBar();
+	refreshList(!samePage);
+	m_search->lineEdit()->setFocus();
+}
+
+void LoggedInWidget::updateHeader()
+{
+	typeData *t = m_activeType;
+	int count = 0;
+	if (m_folderActive) {
+		for (esdbEntry *e : *t->entries) {
+			if (e->getPath() == m_folder) {
+				count++;
+			}
+		}
+	} else {
+		count = t->entries->size();
+	}
+	QString word = itemWord(t, count);
+	if (m_folderActive) {
+		m_titleLabel->setText(m_folder);
+		m_countLabel->setText(QString::number(count) + " " + word + " in this folder");
+		m_search->setPlaceholder("Search in " + m_folder);
+	} else {
+		m_titleLabel->setText(typeLabel(t));
+		if (t->module == m_accounts || t->module == m_bookmarks) {
+			m_countLabel->setText(QString::number(count) + " " + word + " on your Signet");
+		} else {
+			m_countLabel->setText(QString::number(count) + " " + word);
+		}
+		if (t->module == m_accounts) {
+			m_search->setPlaceholder("Search names, usernames, websites and folders");
+		} else if (t->module == m_bookmarks) {
+			m_search->setPlaceholder("Search names, websites and folders");
+		} else {
+			m_search->setPlaceholder("Search names and folders");
+		}
+	}
+	if (t->module == m_accounts) {
+		m_newButton->setText("New account");
+	} else if (t->module == m_bookmarks) {
+		m_newButton->setText("New bookmark");
+	} else if (t == m_genericTypeData) {
+		m_newButton->setText("New entry type");
+	} else {
+		m_newButton->setText("New entry");
+	}
+	m_sortButton->setText(m_zToA ? "Z to A" : "A to Z");
+}
+
+void LoggedInWidget::updateShortcutBar()
+{
+	QList<QPair<QString, QString> > items;
+	auto key = [](int k) {
+		return Theme::keyText(QKeySequence(k));
+	};
+	if (isAccountsPage()) {
+		items << qMakePair(key(Qt::CTRL | Qt::SHIFT | Qt::Key_C), QString("Copy username"));
+		items << qMakePair(key(Qt::CTRL | Qt::Key_C), QString("Copy password"));
+		items << qMakePair(key(Qt::CTRL | Qt::Key_T), QString("Type login"));
+		items << qMakePair(key(Qt::CTRL | Qt::Key_O), QString("Open website"));
+	} else {
+		if (m_activeType->module == m_bookmarks) {
+			items << qMakePair(key(Qt::CTRL | Qt::Key_O), QString("Open website"));
+		}
+		items << qMakePair(key(Qt::CTRL | Qt::Key_F), QString("Search"));
+		items << qMakePair(QString("Enter"), QString("More actions"));
+	}
+	m_shortcutBar->setItems(items);
+}
+
+void LoggedInWidget::toggleSort()
+{
+	m_zToA = !m_zToA;
+	updateHeader();
+	refreshList(false);
+}
+
+// How well an entry matches the search: 0 for no match. A match in the
+// name counts more than one in the username, website or folder.
+int LoggedInWidget::matchScore(esdbEntry *entry, const QString &query) const
+{
+	if (query.isEmpty()) {
+		return 1;
+	}
+	int quality = entry->matchQuality(query);
+	if (quality > 0) {
+		return 100 + quality;
+	}
+	QStringList fields;
+	fields << entry->getPath();
+	if (entry->type == ESDB_TYPE_ACCOUNT) {
+		account *a = static_cast<account *>(entry);
+		fields << a->userName << a->email << a->url;
+	} else if (entry->type == ESDB_TYPE_BOOKMARK) {
+		fields << entry->getUrl();
+	}
+	for (const QString &f : fields) {
+		if (f.contains(query, Qt::CaseInsensitive)) {
+			return 1;
+		}
+	}
+	return 0;
+}
+
+void LoggedInWidget::refreshList(bool selectFirst)
+{
+	typeData *t = m_activeType;
+	QString query = m_search->lineEdit()->text().trimmed();
+	QList<esdbEntry *> matches;
+	QHash<esdbEntry *, int> scores;
+	for (esdbEntry *e : *t->entries) {
+		if (m_folderActive && e->getPath() != m_folder) {
+			continue;
+		}
+		int score = matchScore(e, query);
+		if (score > 0) {
+			matches.append(e);
+			scores.insert(e, score);
+		}
+	}
+	bool zToA = m_zToA;
+	std::sort(matches.begin(), matches.end(), [&](esdbEntry *a, esdbEntry *b) {
+		int sa = scores.value(a), sb = scores.value(b);
+		if (sa != sb) {
+			return sa > sb;
+		}
+		int c = QString::localeAwareCompare(a->getTitle().toLower(), b->getTitle().toLower());
+		if (c == 0) {
+			return a->id < b->id;
+		}
+		return zToA ? c > 0 : c < 0;
+	});
+
+	QList<EntryList::Row> rows;
+	QList<esdbEntry *> others;
+	EntryList::Row header;
+	header.header = true;
+	QList<EntryList::Row> pinnedRows;
+	for (esdbEntry *e : matches) {
+		if (m_pins.contains(e->id)) {
+			EntryList::Row r;
+			r.entry = e;
+			pinnedRows.append(r);
+		} else {
+			others.append(e);
+		}
+	}
+	if (!pinnedRows.isEmpty()) {
+		header.pinHeader = true;
+		header.label = "Pinned";
+		rows.append(header);
+		rows.append(pinnedRows);
+	}
+	if (!others.isEmpty()) {
+		header.pinHeader = false;
+		if (!query.isEmpty() && pinnedRows.isEmpty()) {
+			header.label = "Best matches first";
+		} else if (!pinnedRows.isEmpty()) {
+			header.label = "Everything else";
+		} else {
+			header.label = zToA ? "Z to A" : "A to Z";
+		}
+		rows.append(header);
+		for (esdbEntry *e : others) {
+			EntryList::Row r;
+			r.entry = e;
+			rows.append(r);
+		}
+	}
+	m_list->setRows(rows);
+	m_list->setShowFolder(!m_folderActive);
+
+	QString word = itemWord(t, 1);
+	if (t == m_genericTypeData) {
+		word = "entry type";
+	}
+	if (!query.isEmpty()) {
+		QString where = "names and folders";
+		if (t->module == m_accounts) {
+			where = "names, usernames, websites and folders";
+		} else if (t->module == m_bookmarks) {
+			where = "names, websites and folders";
+		}
+		m_list->setEmptyMessage(QString::fromUtf8("Nothing matches \u201c") + query + QString::fromUtf8("\u201d"),
+					"Search looks inside " + where + ".",
+					"Add it as a new " + word);
+	} else if (m_folderActive) {
+		m_list->setEmptyMessage("No accounts in this folder yet", "An account goes in a folder when you edit it.", QString());
+	} else {
+		m_list->setEmptyMessage("No " + itemWord(t, 2) + " yet",
+					"Add one, and your Signet keeps it safe.",
+					"New " + word);
+	}
+
+	if (selectFirst || !m_list->selectedEntry()) {
+		m_list->selectFirst();
+	}
+	m_list->setRevealed(m_revealEntry, m_revealEntry ? revealLine(m_revealPassword, m_revealLeft) : QString());
+	if (m_rowStateEntry && !m_list->containsEntry(m_rowStateEntry)) {
+		m_list->setActionState(nullptr, EntryList::NoAction, EntryList::Idle);
+	}
+}
+
+void LoggedInWidget::searchEdited(const QString &text)
+{
+	refreshList(!text.trimmed().isEmpty());
+}
+
+void LoggedInWidget::listSelectionChanged(esdbEntry *entry)
+{
+	if (entry) {
+		EsdbActionBar *bar = getActionBarByEntry(entry);
+		if (bar) {
+			bar->selectEntry(entry);
+		}
+	}
+}
+
+void LoggedInWidget::listActionClicked(esdbEntry *entry, int action)
+{
+	switch (action) {
+	case EntryList::CopyUsername:
+		runAction(entry, ACT_COPY_USERNAME);
+		break;
+	case EntryList::CopyPassword:
+		runAction(entry, ACT_COPY_PASSWORD);
+		break;
+	case EntryList::TypeLogin:
+		runAction(entry, ACT_TYPE_LOGIN);
+		break;
+	case EntryList::OpenWebsite:
+		runAction(entry, ACT_OPEN_WEBSITE);
+		break;
+	case EntryList::Open:
+		runAction(entry, ACT_OPEN);
+		break;
+	case EntryList::More:
+		showEntryMenu(entry, m_list->actionGlobalRect(entry, EntryList::More));
+		break;
+	default:
+		break;
+	}
+}
+
+void LoggedInWidget::listMenuRequested(esdbEntry *entry)
+{
+	showEntryMenu(entry, m_list->actionGlobalRect(entry, EntryList::More));
+}
+
+void LoggedInWidget::showEntryMenu(esdbEntry *entry, const QRect &anchor)
+{
+	if (!entry) {
+		return;
+	}
+	const Theme::Palette &c = Theme::colors();
+	QIcon press = Theme::icon("device", c.textSoft, 14);
+	QMenu menu(this);
+	menu.setMinimumWidth(Theme::px(270));
+	auto add = [&](const QString &text, int action, bool needsPress, const QString &keys = QString()) {
+		QAction *a = menu.addAction(keys.isEmpty() ? text : text + "\t" + keys);
+		a->setData(action);
+		if (needsPress) {
+			a->setIcon(press);
+		}
+		return a;
+	};
+	auto key = [](int k) {
+		return Theme::keyText(QKeySequence(k));
+	};
+	bool pinned = m_pins.contains(entry->id);
+	QString pinText = pinned ? "Unpin from the top" : "Pin to the top";
+	switch (entry->type) {
+	case ESDB_TYPE_ACCOUNT: {
+		account *a = static_cast<account *>(entry);
+		if (!a->email.isEmpty() && a->email != a->userName) {
+			add("Copy email", ACT_COPY_EMAIL, false);
+		}
+		if (m_revealEntry == entry) {
+			add("Hide password", ACT_HIDE, false);
+		} else {
+			add("Show password", ACT_REVEAL, true);
+		}
+		if (m_typeEnabled) {
+			add("Type login", ACT_TYPE_LOGIN, true, key(Qt::CTRL | Qt::Key_T));
+			add("Type username only", ACT_TYPE_USERNAME, true);
+			add("Type password only", ACT_TYPE_PASSWORD, true);
+		}
+		if (!a->url.trimmed().isEmpty()) {
+			add("Open website", ACT_OPEN_WEBSITE, false, key(Qt::CTRL | Qt::Key_O));
+		}
+		menu.addSeparator();
+		add(pinText, ACT_PIN, false);
+		add("Edit, with notes and extra fields", ACT_EDIT, true);
+		add("Delete", ACT_DELETE, true);
+	}
+	break;
+	case ESDB_TYPE_BOOKMARK:
+		if (!entry->getUrl().trimmed().isEmpty()) {
+			add("Open website", ACT_OPEN_WEBSITE, false, key(Qt::CTRL | Qt::Key_O));
+		}
+		menu.addSeparator();
+		add(pinText, ACT_PIN, false);
+		add("Edit", ACT_EDIT, true);
+		add("Delete", ACT_DELETE, true);
+		break;
+	case ESDB_TYPE_GENERIC_TYPE_DESC:
+		add("Edit entry type", ACT_OPEN, true);
+		menu.addSeparator();
+		add(pinText, ACT_PIN, false);
+		add("Delete", ACT_DELETE, true);
+		break;
+	default:
+		add("Open", ACT_OPEN, true);
+		menu.addSeparator();
+		add(pinText, ACT_PIN, false);
+		add("Delete", ACT_DELETE, true);
+		break;
+	}
+	menu.addSeparator();
+	QAction *note = menu.addAction(press, "Needs a press of the Signet button");
+	note->setEnabled(false);
+
+	// Below the ... button, or above it if there is no room below.
+	QSize size = menu.sizeHint();
+	QPoint pos(anchor.right() + 1 - size.width(), anchor.bottom() + Theme::px(4));
+	QScreen *screen = QGuiApplication::screenAt(anchor.center());
+	if (screen) {
+		QRect avail = screen->availableGeometry();
+		if (pos.y() + size.height() > avail.bottom() && anchor.top() - Theme::px(4) - size.height() >= avail.top()) {
+			pos.setY(anchor.top() - Theme::px(4) - size.height());
+		}
+	}
+	m_list->setMenuOpenFor(entry);
+	QAction *chosen = menu.exec(pos);
+	m_list->setMenuOpenFor(nullptr);
+	if (chosen && m_entries.contains(entry->id) && m_entries.value(entry->id) == entry) {
+		runAction(entry, chosen->data().toInt());
+	}
+}
+
+bool LoggedInWidget::invokeBar(esdbEntry *entry, const char *slot)
+{
+	EsdbActionBar *bar = getActionBarByEntry(entry);
+	if (!bar) {
+		return false;
+	}
+	bar->selectEntry(entry);
+	return QMetaObject::invokeMethod(bar, slot, Qt::DirectConnection);
+}
+
+void LoggedInWidget::runAction(esdbEntry *entry, int action)
+{
+	if (!entry) {
+		return;
+	}
+	m_list->setSelectedEntry(entry);
+	bool isAccount = (entry->type == ESDB_TYPE_ACCOUNT);
+	account *acct = isAccount ? static_cast<account *>(entry) : nullptr;
+
+	// These don't need the Signet button.
+	switch (action) {
+	case ACT_COPY_USERNAME:
+		if (acct && !acct->userName.isEmpty()) {
+			SafeActions::copySecret(acct->userName);
+			m_clipLeft = 0;
+			setRowState(entry, EntryList::CopyUsername, EntryList::Done);
+			showToast(ToastCard::Check, entry->getTitle() + " username copied",
+				  "No button press needed. Paste it, then copy the password.");
+		}
+		return;
+	case ACT_COPY_EMAIL:
+		if (acct && !acct->email.isEmpty()) {
+			SafeActions::copySecret(acct->email);
+			m_clipLeft = 0;
+			showToast(ToastCard::Check, entry->getTitle() + " email copied",
+				  "No button press was needed for this one.");
+		}
+		return;
+	case ACT_OPEN_WEBSITE: {
+		QString url = entry->getUrl().trimmed();
+		if (!url.isEmpty() && SafeActions::openWebsite(url, this)) {
+			showToast(ToastCard::Opened, "Opened " + EntryList::siteOf(url), "In your web browser.");
+		}
+		return;
+	}
+	case ACT_PIN:
+		if (m_pins.contains(entry->id)) {
+			m_pins.remove(entry->id);
+		} else {
+			m_pins.insert(entry->id);
+		}
+		refreshList(false);
+		m_list->setSelectedEntry(entry);
+		m_saveTimer.start();
+		return;
+	case ACT_HIDE:
+		hideReveal();
+		return;
+	default:
+		break;
+	}
+
+	// The rest need the Signet button, and one at a time.
+	if (busy()) {
+		return;
+	}
+	const char *slot = nullptr;
+	switch (entry->type) {
+	case ESDB_TYPE_ACCOUNT:
+		switch (action) {
+		case ACT_COPY_PASSWORD:
+			slot = "copyPassword";
+			break;
+		case ACT_TYPE_LOGIN:
+			slot = "typeAccountUserPassUI";
+			break;
+		case ACT_TYPE_USERNAME:
+			slot = "typeAccountUserUI";
+			break;
+		case ACT_TYPE_PASSWORD:
+			slot = "typeAccountPassUI";
+			break;
+		case ACT_REVEAL:
+			slot = "revealPasswordUI";
+			break;
+		case ACT_OPEN:
+		case ACT_EDIT:
+			slot = "openAccountUI";
+			break;
+		case ACT_DELETE:
+			slot = "deleteAccountUI";
+			break;
+		}
+		break;
+	case ESDB_TYPE_GENERIC_TYPE_DESC:
+		if (action == ACT_OPEN || action == ACT_EDIT) {
+			slot = "openEntryUI";
+		} else if (action == ACT_DELETE) {
+			slot = "deletePressed";
+		}
+		break;
+	default:
+		if (action == ACT_OPEN || action == ACT_EDIT) {
+			slot = "openEntryUI";
+		} else if (action == ACT_DELETE) {
+			slot = "deleteEntryUI";
+		}
+		break;
+	}
+	if (!slot) {
+		return;
+	}
+	if (action == ACT_REVEAL || action == ACT_DELETE) {
+		hideReveal();
+	}
+	m_pendingEntry = entry;
+	m_pendingAction = action;
+	invokeBar(entry, slot);
+	m_pendingEntry = nullptr;
+	m_pendingAction = ACT_NONE;
+}
+
+void LoggedInWidget::setRowState(esdbEntry *entry, int action, int state)
+{
+	m_rowStateEntry = entry;
+	m_rowStateAction = action;
+	m_rowState = state;
+	m_list->setActionState(entry, static_cast<EntryList::Action>(action), static_cast<EntryList::State>(state));
+	if (state == EntryList::Done) {
+		m_rowStateTimer.start(2600);
+	} else {
+		m_rowStateTimer.stop();
+	}
+}
+
+void LoggedInWidget::clearRowState()
+{
+	m_rowStateTimer.stop();
+	m_rowStateEntry = nullptr;
+	m_rowStateAction = EntryList::NoAction;
+	m_rowState = EntryList::Idle;
+	m_list->setActionState(nullptr, EntryList::NoAction, EntryList::Idle);
+}
+
+void LoggedInWidget::showToast(int icon, const QString &title, const QString &text, bool canClear)
+{
+	m_toastIsClip = canClear;
+	m_toast->showNote(static_cast<ToastCard::Icon>(icon), title, text, canClear, canClear ? 0 : 4200);
+}
+
+void LoggedInWidget::noteCopied(esdbEntry *entry, bool username, bool password)
+{
+	if (!password) {
+		return;
+	}
+	if (!username) {
+		setRowState(entry, EntryList::CopyPassword, EntryList::Done);
+	}
+	m_clipLeft = SafeActions::clipboardClearSeconds;
+	showToast(ToastCard::Check, username ? "Username and password copied" : "Password copied",
+		  "The clipboard clears itself in " + QString::number(m_clipLeft) + " s.", true);
+}
+
+void LoggedInWidget::noteTyped(esdbEntry *entry, bool username, bool password)
+{
+	QString name = entry->getTitle();
+	QString title;
+	if (username && password) {
+		title = "Typed your " + name + " login";
+		setRowState(entry, EntryList::TypeLogin, EntryList::Done);
+	} else if (username) {
+		title = "Typed the " + name + " username";
+	} else {
+		title = "Typed the " + name + " password";
+	}
+	showToast(ToastCard::Typed, title, "Into the window you used last.");
+}
+
+void LoggedInWidget::noteRevealed(esdbEntry *entry, const QString &password)
+{
+	hideReveal();
+	m_revealEntry = entry;
+	m_revealPassword = password;
+	m_revealLeft = revealSeconds;
+	m_list->setRevealed(entry, revealLine(m_revealPassword, m_revealLeft));
+}
+
+void LoggedInWidget::hideReveal()
+{
+	if (!m_revealEntry) {
+		return;
+	}
+	m_revealEntry = nullptr;
+	m_revealPassword.fill(QChar(0));
+	m_revealPassword.clear();
+	m_list->setRevealed(nullptr, QString());
+}
+
+void LoggedInWidget::tick()
+{
+	if (m_clipLeft > 0) {
+		m_clipLeft--;
+		if (m_toastIsClip && m_toast->isVisible()) {
+			if (m_clipLeft > 0) {
+				m_toast->setText("The clipboard clears itself in " + QString::number(m_clipLeft) + " s.");
+			} else {
+				m_toast->dismiss();
+			}
+		}
+	}
+	if (m_revealEntry) {
+		m_revealLeft--;
+		if (m_revealLeft <= 0) {
+			hideReveal();
+		} else {
+			m_list->setRevealed(m_revealEntry, revealLine(m_revealPassword, m_revealLeft));
+		}
+	}
+}
+
+void LoggedInWidget::clearClipboardNow()
+{
+	SafeActions::clearClipboard();
+	m_clipLeft = 0;
+	m_toast->dismiss();
+	if (m_rowStateAction == EntryList::CopyPassword || m_rowStateAction == EntryList::CopyUsername) {
+		clearRowState();
+	}
+}
+
+// An entry is gone from the Signet: forget everything about it.
+void LoggedInWidget::forgetEntry(esdbEntry *entry)
+{
+	if (m_pins.remove(entry->id)) {
+		m_saveTimer.start();
+	}
+	if (m_revealEntry == entry) {
+		hideReveal();
+	}
+	if (m_rowStateEntry == entry) {
+		clearRowState();
+	}
+}
+
+//
+// Keyboard
+//
+
+bool LoggedInWidget::eventFilter(QObject *watched, QEvent *event)
+{
+	QLineEdit *edit = m_search->lineEdit();
+	if (watched == edit) {
+		if (event->type() == QEvent::ShortcutOverride) {
+			QKeyEvent *ke = static_cast<QKeyEvent *>(event);
+			// Ctrl C copies the password unless there is search text to copy.
+			if (ke->matches(QKeySequence::Copy) && !edit->hasSelectedText()) {
+				event->ignore();
 				return true;
 			}
+		} else if (event->type() == QEvent::KeyPress) {
+			QKeyEvent *ke = static_cast<QKeyEvent *>(event);
+			switch (ke->key()) {
+			case Qt::Key_Down:
+				m_list->moveSelection(1);
+				return true;
+			case Qt::Key_Up:
+				m_list->moveSelection(-1);
+				return true;
+			case Qt::Key_PageDown:
+				m_list->moveSelection(6);
+				return true;
+			case Qt::Key_PageUp:
+				m_list->moveSelection(-6);
+				return true;
+			case Qt::Key_Return:
+			case Qt::Key_Enter:
+				if (m_list->selectedEntry()) {
+					listMenuRequested(m_list->selectedEntry());
+				} else if (!edit->text().trimmed().isEmpty()) {
+					newEntryUI();
+				}
+				return true;
+			case Qt::Key_Escape:
+				if (!edit->text().isEmpty()) {
+					edit->clear();
+					searchEdited(QString());
+					return true;
+				}
+				break;
+			default:
+				break;
+			}
 		}
-		return false;
+	}
+	return QWidget::eventFilter(watched, event);
+}
+
+void LoggedInWidget::shortcutCopyUsername()
+{
+	runAction(m_list->selectedEntry(), ACT_COPY_USERNAME);
+}
+
+void LoggedInWidget::shortcutCopyPassword()
+{
+	esdbEntry *e = m_list->selectedEntry();
+	if (e && e->type == ESDB_TYPE_ACCOUNT) {
+		runAction(e, ACT_COPY_PASSWORD);
 	}
 }
 
-
-bool LoggedInWidget::selectFirstVisible()
+void LoggedInWidget::shortcutTypeLogin()
 {
-	QModelIndex parent;
-	if (!selectFirstVisible(parent)) {
-		deselectEntry();
-		QModelIndex x = m_activeType->model->index(0);
-		m_searchListbox->setCurrentIndex(x);
-		return false;
+	esdbEntry *e = m_list->selectedEntry();
+	if (e && e->type == ESDB_TYPE_ACCOUNT && m_typeEnabled) {
+		runAction(e, ACT_TYPE_LOGIN);
 	}
-	return true;
 }
 
-void LoggedInWidget::populateEntryList(typeData *t, QString filter)
+void LoggedInWidget::shortcutOpenWebsite()
 {
-	QList<esdbEntry *> *filteredList = t->filteredList;
-	QMap<int, esdbEntry *> *data = t->entries;
-	EsdbModel *model = t->model;
-	filteredList->clear();
+	runAction(m_list->selectedEntry(), ACT_OPEN_WEBSITE);
+}
 
-	bool hasGroups = false;
-	QVector<QList<esdbEntry *> > qualityGroups;
-	for (auto x : *data) {
-		esdbEntry *entry = x;
-		if (entry->getPath().size()) {
-			hasGroups = true;
-		}
-		int quality = entry->matchQuality(filter);
-		if (quality) {
-			if (qualityGroups.size() < quality) {
-				qualityGroups.resize(quality);
-			}
-			qualityGroups[quality - 1].append(entry);
-		}
+void LoggedInWidget::shortcutSearch()
+{
+	m_search->lineEdit()->setFocus();
+	m_search->lineEdit()->selectAll();
+}
+
+//
+// The sidebar's width
+//
+
+void LoggedInWidget::applySidebarWidth()
+{
+	int stored = qBound(sidebarMinWidth, m_sidebarWidth, sidebarMaxWidth);
+	int cap = qBound(sidebarMinWidth, int(width() / Theme::scale()) - mainMinWidth, sidebarMaxWidth);
+	m_sidebarShown = qMin(stored, cap);
+	m_sidebar->setFixedWidth(Theme::px(m_sidebarShown));
+	placeGrip();
+}
+
+void LoggedInWidget::placeGrip()
+{
+	int x = Theme::px(m_sidebarShown);
+	int w = Theme::px(9);
+	m_grip->setGeometry(x - w / 2, 0, w, height());
+	m_grip->raise();
+}
+
+void LoggedInWidget::gripDragStarted()
+{
+	m_dragStartWidth = m_sidebarShown;
+}
+
+void LoggedInWidget::gripDragged(int dx)
+{
+	int cap = qBound(sidebarMinWidth, int(width() / Theme::scale()) - mainMinWidth, sidebarMaxWidth);
+	m_sidebarWidth = qBound(sidebarMinWidth, m_dragStartWidth + int(dx / Theme::scale()), cap);
+	applySidebarWidth();
+	m_saveTimer.start();
+}
+
+void LoggedInWidget::gripReset()
+{
+	m_sidebarWidth = sidebarMinWidth;
+	applySidebarWidth();
+	m_saveTimer.start();
+}
+
+void LoggedInWidget::gripStepped(int direction)
+{
+	int cap = qBound(sidebarMinWidth, int(width() / Theme::scale()) - mainMinWidth, sidebarMaxWidth);
+	m_sidebarWidth = qBound(sidebarMinWidth, m_sidebarShown + direction * 16, cap);
+	applySidebarWidth();
+	m_saveTimer.start();
+}
+
+void LoggedInWidget::loadViewSettings()
+{
+	localSettings *s = m_mainWindow->getSettings();
+	m_sidebarWidth = qBound(sidebarMinWidth, s->sidebarWidth, sidebarMaxWidth);
+	m_pins.clear();
+	for (int id : s->pinnedEntries) {
+		m_pins.insert(id);
 	}
+}
 
-	int i;
-
-	for (i = (qualityGroups.size() - 1); i >= 0; i--) {
-		filteredList->append(qualityGroups[i]);
+void LoggedInWidget::saveViewSettings()
+{
+	localSettings *s = m_mainWindow->getSettings();
+	QList<int> pins = m_pins.values();
+	std::sort(pins.begin(), pins.end());
+	if (s->sidebarWidth == m_sidebarWidth && s->pinnedEntries == pins) {
+		return;
 	}
-	model->changed(hasGroups);
-	m_searchListbox->setRootIsDecorated(hasGroups);
-
-	if (!m_activeType->expanded) {
-		expandTreeItems();
-	} else {
-		model->syncExpanded(m_searchListbox);
-	}
-
-	if (t == m_activeType) {
-		QModelIndex index = model->findEntry(m_selectedEntry);
-		bool matched = index.isValid();
-		if (!matched) {
-			if (filteredList->size() && m_selectedEntry) {
-				selectFirstVisible();
-			} else if (selectedEntry()) {
-				deselectEntry();
-			}
-		} else {
-			m_searchListbox->setCurrentIndex(index);
-		}
-	}
+	s->sidebarWidth = m_sidebarWidth;
+	s->pinnedEntries = pins;
+	m_mainWindow->saveSettings();
 }

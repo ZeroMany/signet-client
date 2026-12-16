@@ -194,11 +194,29 @@ void AccountActionBar::deleteAccountUI()
 	deleteEntry();
 }
 
+// The username and email are not hidden on the Signet, so copying them
+// needs no button press.
 void AccountActionBar::copyUsername()
 {
-	esdbEntry *entry = selectedEntry();
-	if (entry) {
-		accessAccount(static_cast<account *>(entry), false, true, false);
+	account *acct = static_cast<account *>(selectedEntry());
+	if (acct && !acct->userName.isEmpty()) {
+		SafeActions::copySecret(acct->userName);
+	}
+}
+
+void AccountActionBar::copyEmail()
+{
+	account *acct = static_cast<account *>(selectedEntry());
+	if (acct && !acct->email.isEmpty()) {
+		SafeActions::copySecret(acct->email);
+	}
+}
+
+void AccountActionBar::revealPasswordUI()
+{
+	account *acct = static_cast<account *>(selectedEntry());
+	if (acct) {
+		accessEntry(acct, INTENT_REVEAL_ENTRY, "show the " + acct->acctName + " password", false);
 	}
 }
 
@@ -215,33 +233,25 @@ void AccountActionBar::accessAccount(account *acct, bool typeData, bool username
 	m_accessUsername = username;
 	m_accessPassword = password;
 	bool doTypeData = m_typeEnabled && typeData;
+	QString name = acct->acctName;
 	QString message;
 	if (username && password) {
 		if (doTypeData) {
-			message.append("to login to ");
+			message = "type your " + name + " username and password";
 		} else {
-			message.append("to copy username and password for ");
+			message = "copy the " + name + " username and password";
 		}
-		message.append(acct->acctName);
-	} else {
-		if (username) {
-			if (doTypeData)
-				message.append("type username ");
-			else
-				message.append("copy username ");
-			m_quickTypeState = QUICKTYPE_STATE_USERNAME;
-		} else if (password) {
-			if (m_typeEnabled && typeData)
-				message.append("type password ");
-			else
-				message.append("copy password ");
-			m_quickTypeState = QUICKTYPE_STATE_PASSWORD;
-		}
-		message.append("for ");
-		message.append(acct->acctName);
+	} else if (username) {
+		message = (doTypeData ? "type the " : "copy the ") + name + " username";
+		m_quickTypeState = QUICKTYPE_STATE_USERNAME;
+	} else if (password) {
+		message = (doTypeData ? "type the " : "copy the ") + name + " password";
+		m_quickTypeState = QUICKTYPE_STATE_PASSWORD;
 	}
+	// Typing goes into the window you used before this one, so the app
+	// steps aside while you press the button.
 	accessEntry(acct, doTypeData ? INTENT_TYPE_ENTRY : INTENT_COPY_ENTRY,
-            message, username && password && doTypeData);
+		    message, doTypeData);
 }
 
 bool AccountActionBar::typeAccountData(account *acct)
@@ -287,12 +297,14 @@ bool AccountActionBar::typeAccountData(account *acct)
 		QAbstractButton *button = msg->clickedButton();
 		if (button == copyData) {
 			copyAccountData(acct, m_accessUsername, m_accessPassword);
+			m_loggedInWidget->noteCopied(acct, m_accessUsername, m_accessPassword);
 		}
 		msg->deleteLater();
         return true;
 	} else {
 		::signetdev_type_w(nullptr, &m_signetdevCmdToken,
                    (u16 *)uKeys.data(), uKeys.length());
+		m_loggedInWidget->noteTyped(acct, m_accessUsername, m_accessPassword);
         return true;
 	}
 }
@@ -331,8 +343,13 @@ bool AccountActionBar::accessEntryComplete(esdbEntry *entry, int intent)
         return typeAccountData(acct);
 	}
 	case INTENT_COPY_ENTRY: {
-        return copyAccountData(acct, m_accessUsername, m_accessPassword);
+		copyAccountData(acct, m_accessUsername, m_accessPassword);
+		m_loggedInWidget->noteCopied(acct, m_accessUsername, m_accessPassword);
+		return true;
 	}
+	case INTENT_REVEAL_ENTRY:
+		m_loggedInWidget->noteRevealed(acct, acct->password);
+		return true;
 	}
     return true;
 }
