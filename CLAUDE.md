@@ -7,3 +7,7 @@
   CI's `version` job fails a pull request that doesn't raise it. If main
   moved past your number before merging, merge main and raise it again.
   See CONTRIBUTING.md.
+- The `macos` CI job often can't get an Apple-silicon runner from GitHub
+  and ends up cancelled or timed out. Treat that as not this PR's problem
+  and don't hold a PR for it. A real Mac build or test error still needs
+  fixing.
