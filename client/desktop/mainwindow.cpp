@@ -57,6 +57,8 @@
 #include "buttonwaitdialog.h"
 #include "buttonwaitwidget.h"
 #include "loginwindow.h"
+#include "unlockpage.h"
+#include "themebutton.h"
 #include "keyboardlayouttester.h"
 
 #include "signetapplication.h"
@@ -106,7 +108,7 @@ MainWindow::MainWindow(QWidget *parent) :
 	m_backupRestoreSupported(false),
 	m_loggedInStack(nullptr),
 	m_buttonWaitWidget(nullptr),
-	m_connectingLabel(nullptr),
+	m_buttonWaitInLogin(false),
 	m_loggedIn(false),
 	m_wasConnected(false),
 	m_deviceState(SignetApplication::STATE_INVALID),
@@ -132,6 +134,9 @@ MainWindow::MainWindow(QWidget *parent) :
 	m_deviceType(SIGNETDEV_DEVICE_NONE),
 	m_autoBackupCheckPerformed(false)
 {
+	// Until loadSettings() reads the real value (the first page, "Looking
+	// for your Signet", shows it).
+	m_settings.autoLockMinutes = 10;
 	SignetApplication *app = SignetApplication::get();
 	genericTypeDesc *g = new genericTypeDesc(-1);
 	g->name = "generic";
@@ -163,6 +168,9 @@ MainWindow::MainWindow(QWidget *parent) :
 	qApp->installEventFilter(this);
 
 	QObject::connect(&m_connectingTimer, SIGNAL(timeout()), this, SLOT(connectingTimer()));
+	m_openAccountsTimer.setSingleShot(true);
+	m_openAccountsTimer.setInterval(1500);
+	QObject::connect(&m_openAccountsTimer, SIGNAL(timeout()), this, SLOT(openAccountsNow()));
 	QMenuBar *bar = new QMenuBar();
 	setMenuBar(bar);
 	m_fileMenu = bar->addMenu("&File");
@@ -1003,6 +1011,7 @@ MainWindow::~MainWindow()
 void MainWindow::restartAutoLockTimer()
 {
 	int minutes = m_settings.autoLockMinutes;
+	UnlockPage::setFooterMinutes(minutes);
 	if (m_deviceState == SignetApplication::STATE_LOGGED_IN && minutes > 0) {
 		m_autoLockTimer.start(minutes * 60 * 1000);
 	} else {
@@ -1585,6 +1594,41 @@ void MainWindow::setCentralStack(QWidget *w)
 	setCentralWidget(stack);
 }
 
+void MainWindow::setCentralPage(QWidget *w)
+{
+	QStackedWidget *stack = new QStackedWidget();
+	stack->addWidget(w);
+	setCentralWidget(stack);
+}
+
+QStringList MainWindow::unlockStepsForDevice() const
+{
+	HwKey::ScryptParams scrypt;
+	HwKey::Config cfg;
+	QStringList steps;
+	steps << "Password";
+	if (HwKey::parseHashfn(SignetApplication::get()->getHashfn(), scrypt, cfg) && cfg.required) {
+		steps << "YubiKey";
+	}
+	steps << "Signet button";
+	return steps;
+}
+
+void MainWindow::openAccountsNow()
+{
+	m_openAccountsTimer.stop();
+	if (!m_loggedInStack || !m_loadingPage) {
+		return;
+	}
+	QWidget *page = m_loadingPage;
+	m_loadingPage = nullptr;
+	if (m_deviceState == SignetApplication::STATE_LOGGED_IN) {
+		m_loggedInStack->setCurrentIndex(0);
+	}
+	m_loggedInStack->removeWidget(page);
+	page->deleteLater();
+}
+
 void MainWindow::enterDeviceState(int state)
 {
 	if (state == m_deviceState && (state != SignetApplication::STATE_LOGGED_OUT))
@@ -1600,16 +1644,26 @@ void MainWindow::enterDeviceState(int state)
 		m_backupPage = nullptr;
 		m_backupWidget = nullptr;
 		break;
-	case SignetApplication::STATE_LOGGED_IN_LOADING_ACCOUNTS: {
-		QWidget *w = m_loggedInStack->currentWidget();
-		m_loggedInStack->setCurrentIndex(0);
-		m_loggedInStack->removeWidget(w);
-		w->deleteLater();
-	}
-	break;
+	case SignetApplication::STATE_LOGGED_IN_LOADING_ACCOUNTS:
+		if (state == SignetApplication::STATE_LOGGED_IN && m_loadingPage) {
+			// "Your vault is open" for a moment, then the accounts.
+			int count = m_loggedInWidget ? m_loggedInWidget->entryCount() : 0;
+			m_loadingPage->setTitle("Your vault is open");
+			m_loadingPage->setText(QString("%1 %2 read from your Signet.")
+					       .arg(count).arg(count == 1 ? "entry" : "entries"));
+			m_loadingPage->setSteps(m_unlockSteps, m_unlockSteps.size());
+			LinkButton *go = m_loadingPage->addLink("Opening your accounts\u2026");
+			go->setSoft(true);
+			go->setToolTip("Open them now");
+			connect(go, SIGNAL(clicked()), this, SLOT(openAccountsNow()));
+			m_openAccountsTimer.start();
+		} else {
+			openAccountsNow();
+		}
+		break;
 	case SignetApplication::STATE_CONNECTING:
 		m_connectingTimer.stop();
-		m_connectingLabel = nullptr;
+		m_connectingPage = nullptr;
 		break;
 	default:
 		break;
@@ -1621,55 +1675,37 @@ void MainWindow::enterDeviceState(int state)
 	switch (m_deviceState) {
 	case SignetApplication::STATE_DISCONNECTING: {
 		m_loggedIn = false;
-		QWidget *disconnecting_widget = new QWidget();
-		QBoxLayout *layout = new QBoxLayout(QBoxLayout::TopToBottom);
-		layout->setAlignment(Qt::AlignTop);
-		disconnecting_widget->setLayout(layout);
-		QLabel *label = new genericText("Disconnecting from device");
-		layout->addWidget(label);
-		disconnecting_widget->setLayout(layout);
-		setCentralStack(disconnecting_widget);
+		setCentralPage(new UnlockStatusPage(UnlockArt::Signet, "Locking your Signet",
+						    "Disconnecting from it. One moment."));
 	}
 	break;
 	case SignetApplication::STATE_DISCONNECTED: {
 		m_loggedIn = false;
-		QWidget *disconnected_widget = new QWidget();
-		setCentralStack(disconnected_widget);
+		// Shown for a moment while the app closes.
+		setCentralPage(new UnlockStatusPage(UnlockArt::Signet, "Your Signet is locked", "Closing Signet."));
 	}
 	break;
 	case SignetApplication::STATE_CONNECTING: {
 		m_loggedIn = false;
-		QWidget *connecting_widget = new QWidget();
-		QBoxLayout *layout = new QBoxLayout(QBoxLayout::TopToBottom);
-		layout->setAlignment(Qt::AlignTop);
+		m_connectingPage = new UnlockStatusPage(UnlockArt::NoDevice, "Looking for your Signet", "One moment.");
 		if (m_wasConnected) {
-			m_connectingLabel = new genericText("No Signet device detected.\n\nPlease insert device.");
+			connectingTimer();
 			m_wasConnected = false;
 		} else {
-			m_connectingLabel = new processingText("Searching for device...");
 			m_connectingTimer.setSingleShot(true);
 			m_connectingTimer.setInterval(2000);
 			m_connectingTimer.start();
 		}
-
-		layout->addWidget(m_connectingLabel);
-
 		m_deviceMenu->setDisabled(true);
 		m_fileMenu->setDisabled(false);
-		connecting_widget->setLayout(layout);
-		setCentralStack(connecting_widget);
+		setCentralPage(m_connectingPage);
 	}
 	break;
 	case SignetApplication::STATE_STARTING_DEVICE: {
 		m_loggedIn = false;
-		QWidget *starting_widget = new QWidget();
-		QBoxLayout *layout = new QBoxLayout(QBoxLayout::TopToBottom);
-		layout->setAlignment(Qt::AlignTop);
-		layout->addWidget(new processingText("Starting up device...."));
 		m_deviceMenu->setDisabled(true);
 		m_fileMenu->setDisabled(false);
-		starting_widget->setLayout(layout);
-		setCentralStack(starting_widget);
+		setCentralPage(new UnlockStatusPage(UnlockArt::Signet, "Connecting to your Signet", "One moment."));
 	}
 	break;
 	case SignetApplication::STATE_RESET:
@@ -1677,16 +1713,14 @@ void MainWindow::enterDeviceState(int state)
 		break;
 	case SignetApplication::STATE_WIPING: {
 		m_loggedIn = false;
-		m_wipingWidget = new QWidget(this);
-		QBoxLayout *layout = new QBoxLayout(QBoxLayout::TopToBottom);
-		layout->setAlignment(Qt::AlignTop);
-		m_wipeProgress = new QProgressBar();
-		layout->addWidget(new processingText("Wiping device..."));
-		layout->addWidget(m_wipeProgress);
-		m_wipingWidget->setLayout(layout);
+		UnlockStatusPage *page = new UnlockStatusPage(UnlockArt::Signet, "Wiping your Signet",
+							      "Everything on it is being erased. Keep it plugged in "
+							      "until this finishes.");
+		m_wipingWidget = page;
+		m_wipeProgress = page->addProgress();
 		m_deviceMenu->setDisabled(true);
 		m_fileMenu->setDisabled(true);
-		setCentralStack(m_wipingWidget);
+		setCentralPage(page);
 		::signetdev_get_progress(nullptr, &m_signetdevCmdToken, 0, DS_WIPING);
 	}
 	break;
@@ -1694,17 +1728,20 @@ void MainWindow::enterDeviceState(int state)
 		m_loggedIn = true;
 		m_deviceMenu->setDisabled(true);
 		m_fileMenu->setDisabled(true);
-		QLabel *loading_label = new processingText("Loading...");
-
-		QProgressBar *loading_progress = new QProgressBar();
-
-		QVBoxLayout *layout = new QVBoxLayout();
-		layout->setAlignment(Qt::AlignTop);
-		layout->addWidget(loading_label);
-		layout->addWidget(loading_progress);
-
-		QWidget *loadingWidget = new QWidget();
-		loadingWidget->setLayout(layout);
+		if (m_unlockSteps.isEmpty()) {
+			m_unlockSteps = unlockStepsForDevice();
+		}
+		m_loadingPage = new UnlockStatusPage(UnlockArt::Signet, "Opening your vault",
+						     "Reading entries from your Signet.");
+		m_loadingPage->setSteps(m_unlockSteps, m_unlockSteps.size());
+		UnlockProgress *loading_progress = m_loadingPage->addProgress();
+		QPointer<UnlockStatusPage> loadingPage = m_loadingPage;
+		connect(loading_progress, &QProgressBar::valueChanged, loading_progress, [loadingPage, loading_progress](int value) {
+			if (loadingPage && loading_progress->maximum() > 1) {
+				loadingPage->setText(QString("Reading entries from your Signet: %1 of %2.")
+						     .arg(value).arg(loading_progress->maximum()));
+			}
+		});
 
 		m_loggedInWidget = new LoggedInWidget(loading_progress, this);
 		connect(m_loggedInWidget, SIGNAL(abort()), this, SLOT(abort()));
@@ -1720,7 +1757,7 @@ void MainWindow::enterDeviceState(int state)
 
 		m_loggedInStack = new QStackedWidget();
 		m_loggedInStack->addWidget(m_loggedInWidget);
-		m_loggedInStack->addWidget(centered(loadingWidget));
+		m_loggedInStack->addWidget(m_loadingPage);
 		m_loggedInStack->setCurrentIndex(1);
 		setCentralWidget(m_loggedInStack);
 	}
@@ -1760,41 +1797,24 @@ void MainWindow::enterDeviceState(int state)
 	break;
 	case SignetApplication::STATE_RESTORING: {
 		m_loggedIn = false;
-		m_restoreWidget = new QWidget();
-		QBoxLayout *layout = new QBoxLayout(QBoxLayout::TopToBottom);
-		layout->setAlignment(Qt::AlignTop);
-		m_restoreProgress = new QProgressBar();
-		layout->addWidget(new processingText("Restoring device..."));
-		layout->addWidget(m_restoreProgress);
-		m_restoreWidget->setLayout(layout);
+		UnlockStatusPage *page = new UnlockStatusPage(UnlockArt::Signet, "Restoring your Signet",
+							      "Writing your backup to it. Keep it plugged in until "
+							      "this finishes.");
+		m_restoreWidget = page;
+		m_restoreProgress = page->addProgress();
 		m_deviceMenu->setDisabled(true);
 		m_fileMenu->setDisabled(true);
-		setCentralStack(m_restoreWidget);
+		setCentralPage(page);
 	}
 	break;
 	case SignetApplication::STATE_BOOTLOADER: {
-		SignetApplication *app = SignetApplication::get();
-		QIcon warn = app->style()->standardIcon(QStyle::SP_MessageBoxWarning);
-		QWidget *bootloaderWidget = new QWidget();
 		m_loggedIn = false;
 		m_deviceMenu->setDisabled(true);
 		m_fileMenu->setDisabled(false);
-		QVBoxLayout *layout = new QVBoxLayout();
-		layout->setAlignment(Qt::AlignTop);
-		QLabel *warningImage = new QLabel();
-		warningImage->setPixmap(warn.pixmap(64, 64));
-		warningImage->setAlignment(Qt::AlignHCenter);
-		QLabel *failureMessage = new emphasisLargeText("Device is in firmware update mode");
-		failureMessage->setAlignment(Qt::AlignHCenter);
-		QLabel *instructionMessage = new genericText("A firmware update was started but not finished.\n"
-												 "This version of the Signet app cannot update firmware.\n"
-												 "To finish it, use the original Signet app (version 0.9.17.1).");
-		instructionMessage->setAlignment(Qt::AlignHCenter);
-		layout->addWidget(warningImage);
-		layout->addWidget(failureMessage);
-		layout->addWidget(instructionMessage);
-		bootloaderWidget->setLayout(layout);
-		setCentralStack(bootloaderWidget);
+		setCentralPage(new UnlockStatusPage(UnlockArt::SignetAlert, "Your Signet is in firmware update mode",
+						    "A firmware update was started but not finished. This version "
+						    "of the Signet app can\u2019t update firmware. To finish it, use the "
+						    "original Signet app (version 0.9.17.1)."));
 	} break;
 	case SignetApplication::STATE_UNINITIALIZED: {
 		m_loggedIn = false;
@@ -1820,21 +1840,15 @@ void MainWindow::enterDeviceState(int state)
 		m_hardwareKeyAction->setVisible(false);
 		m_passwordSlots->setVisible(false);
 
-		m_uninitPrompt = new QWidget();
-		QVBoxLayout *layout = new QVBoxLayout();
-		layout->setAlignment(Qt::AlignTop);
-		QPushButton *init_button = new QPushButton("Initialize for the first time");
-		QPushButton *restore_button = new QPushButton("Initialize from a backup file");
-		layout->addWidget(new genericText("This device is uninitialized.\n\nSelect an option below to initialize the device.\n"));
-		layout->addWidget(init_button);
-		QLabel *orText = new genericText("OR");
-		orText->setAlignment(Qt::AlignCenter);
-		layout->addWidget(orText);
-		layout->addWidget(restore_button);
-		m_uninitPrompt->setLayout(layout);
-		connect(init_button, SIGNAL(pressed()), this, SLOT(eraseDeviceUi()));
-		connect(restore_button, SIGNAL(pressed()), this, SLOT(restoreDeviceUi()));
-		setCentralStack(m_uninitPrompt);
+		UnlockStatusPage *page = new UnlockStatusPage(UnlockArt::Signet, "Set up your Signet",
+							      "This Signet is new or was reset, so it holds nothing yet. "
+							      "Set it up with a master password, or fill it from a backup file.");
+		ThemeButton *init_button = page->addButton("Set it up as new", true);
+		ThemeButton *restore_button = page->addButton("Restore from a backup file", false);
+		connect(init_button, SIGNAL(clicked()), this, SLOT(eraseDeviceUi()));
+		connect(restore_button, SIGNAL(clicked()), this, SLOT(restoreDeviceUi()));
+		m_uninitPrompt = page;
+		setCentralPage(page);
 	}
 	break;
 	case SignetApplication::STATE_LOGGED_OUT: {
@@ -1865,7 +1879,9 @@ void MainWindow::enterDeviceState(int state)
 		connect(login_window, SIGNAL(enterDeviceState(int)),
 			this, SLOT(enterDeviceState(int)));
 		connect(login_window, SIGNAL(abort()), this, SLOT(abort()));
-		setCentralStack(login_window);
+		m_unlockSteps.clear();
+		m_loginWindow = login_window;
+		setCentralPage(login_window);
 	}
 	break;
 	case SignetApplication::STATE_LOGGED_IN: {
@@ -1876,7 +1892,9 @@ void MainWindow::enterDeviceState(int state)
 		m_restoreAction->setVisible(false);
 		m_wipeDeviceAction->setVisible(false);
 		m_eraseDeviceAction->setVisible(false);
-		m_loggedInStack->setCurrentIndex(0);
+		if (!m_loadingPage) {
+			m_loggedInStack->setCurrentIndex(0);
+		}
 
 		if (m_backupRestoreSupported) {
 			m_backupAction->setVisible(true);
@@ -1974,7 +1992,14 @@ void MainWindow::abort()
 
 void MainWindow::connectingTimer()
 {
-	m_connectingLabel->setText("No Signet device detected.\n\nPlease insert device.");
+	if (!m_connectingPage) {
+		return;
+	}
+	m_connectingPage->setTitle("Plug in your Signet");
+	m_connectingPage->setText("Connect it to a USB port on this computer. Signet notices it by itself, "
+				  "so there is nothing to click.");
+	m_connectingPage->setNote("Works with Signet and Signet HC.");
+	m_connectingPage->setFooter(UnlockPage::footerText(m_settings.autoLockMinutes));
 }
 
 void MainWindow::resetTimer()
@@ -1997,18 +2022,20 @@ ButtonWaitWidget * MainWindow::beginButtonWait(QString action, bool longPress)
 		connect(m_buttonWaitWidget, SIGNAL(canceled()), this, SLOT(buttonWaitCancel()));
 	} else if (m_buttonWaitWidget == nullptr) {
 		QStackedWidget *stack = static_cast<QStackedWidget *>(centralWidget());
-		m_buttonWaitWidget = new ButtonWaitWidget(action, longPress);
+		m_buttonWaitInLogin = false;
+		if (m_loginWindow && m_loginWindow->isUnlocking() && stack->currentWidget() == m_loginWindow) {
+			// Unlocking: the press is one of the steps in the card.
+			m_buttonWaitWidget = m_loginWindow->beginButtonWait(action, longPress);
+			m_buttonWaitInLogin = true;
+		} else {
+			ButtonWaitPage *page = new ButtonWaitPage(action, longPress);
+			m_buttonWaitWidget = page->wait();
+			m_buttonWaitPage = page;
+			int index = stack->addWidget(m_buttonWaitPage);
+			stack->setCurrentIndex(index);
+		}
 		connect(m_buttonWaitWidget, SIGNAL(timeout()), this, SLOT(buttonWaitTimeout()));
 		connect(m_buttonWaitWidget, SIGNAL(canceled()), this, SLOT(buttonWaitCancel()));
-		// The card in the middle of the window.
-		QWidget *page = new QWidget();
-		QVBoxLayout *column = new QVBoxLayout(page);
-		column->addStretch(1);
-		column->addWidget(m_buttonWaitWidget);
-		column->addStretch(2);
-		m_buttonWaitPage = centered(page, 640);
-		int index = stack->addWidget(m_buttonWaitPage);
-		stack->setCurrentIndex(index);
 	}
 	return m_buttonWaitWidget;
 }
@@ -2017,6 +2044,12 @@ void MainWindow::endButtonWait()
 {
 	if (m_loggedIn && m_buttonWaitWidget) {
 		m_loggedInWidget->endButtonWait();
+		m_buttonWaitWidget = nullptr;
+	} else if (m_buttonWaitWidget && m_buttonWaitInLogin) {
+		m_buttonWaitInLogin = false;
+		if (m_loginWindow) {
+			m_loginWindow->endButtonWait();
+		}
 		m_buttonWaitWidget = nullptr;
 	} else if (m_buttonWaitWidget) {
 		QStackedWidget *stack = static_cast<QStackedWidget *>(centralWidget());
@@ -2050,7 +2083,7 @@ void MainWindow::wipeDeviceDialogFinished(int result)
 	if (result != QMessageBox::Ok) {
 		return;
 	}
-	beginButtonWait("wipe device", true);
+	beginButtonWait("wipe your Signet", true);
 	::signetdev_wipe(nullptr, &m_signetdevCmdToken);
 }
 
@@ -2270,6 +2303,6 @@ void MainWindow::restoreDeviceUi()
 		return;
 	}
 
-	beginButtonWait("start restoring device", true);
+	beginButtonWait("start restoring your Signet", true);
 	::signetdev_begin_device_restore(nullptr, &m_signetdevCmdToken);
 }

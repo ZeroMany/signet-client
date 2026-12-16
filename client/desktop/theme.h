@@ -63,7 +63,8 @@ QFont font(qreal designPx, int weight = QFont::Normal);
 
 // A line icon from the design, drawn in one color. Names: user, copy,
 // check, keyboard, more, search, plus, pin, lock, power, folder, bookmark,
-// note, types, device, settings, info, close, open, eye, edit, trash, sort.
+// note, types, device, settings, info, close, open, eye, edit, trash, sort,
+// yubikey.
 QPixmap pixmap(const QString &name, const QColor &color, int designPx = 16);
 QIcon icon(const QString &name, const QColor &color, int designPx = 16);
 // The Signet mark in the sidebar, in the accent color.

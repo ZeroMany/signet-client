@@ -149,6 +149,7 @@ static const QHash<QString, Shape> &shapes()
 		s.insert("info", {"<circle cx='12' cy='12' r='9'/><path d='M12 11v5M12 8h.01'/>", 1.8});
 		s.insert("close", {"<path d='M6 6l12 12M18 6L6 18'/>", 2});
 		s.insert("open", {"<path d='M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5'/>", 2});
+		s.insert("yubikey", {"<rect x='2' y='8' width='20' height='8' rx='3'/><circle cx='16' cy='12' r='2'/>", 1.7});
 		s.insert("eye", {"<path d='M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z'/><circle cx='12' cy='12' r='3'/>", 1.9});
 		s.insert("edit", {"<path d='M4 20h4L19 9l-4-4L4 16z'/><path d='M13.5 6.5l4 4'/>", 1.9});
 		s.insert("sort", {"<path d='M7 4v16M3.5 16.5L7 20l3.5-3.5M14 6h7M14 12h5M14 18h3'/>", 1.9});

@@ -24,8 +24,6 @@ class ButtonWaitWidget : public QWidget
 	// constant. The device should decide
 	// the timeout
 	const static int sTimeoutPeriod = 10;
-	QString title() const;
-	QString detail() const;
 protected:
 	void paintEvent(QPaintEvent *event) override;
 	void resizeEvent(QResizeEvent *event) override;
@@ -41,8 +39,23 @@ public:
 	}
 	QSize sizeHint() const override;
 	QSize minimumSizeHint() const override;
+	// "Press the button on your Signet" (or "Hold ...").
+	QString title() const;
+	// "to unlock your Signet", and for a long press how long to hold.
+	QString detail() const;
+	// What the press is for, without "to": "unlock your Signet".
+	QString action() const
+	{
+		return m_action;
+	}
+	bool longPress() const
+	{
+		return m_longPress;
+	}
 public slots:
 	void signetdevTimerEvent(int);
+	// Same as pressing Cancel.
+	void cancel();
 signals:
 	void timeout();
 	void canceled();
