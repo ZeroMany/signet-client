@@ -22,6 +22,11 @@ struct localSettings {
 	QString removableBackupVolume;
 	int removableBackupInterval;
 	QDateTime lastRemoveableBackup;
+	// The last backup made by this app: when, to which file, and whether
+	// it went to the USB drive of the automatic backups.
+	QDateTime lastBackup;
+	QString lastBackupFile;
+	bool lastBackupRemovable;
 	QMap<QString, keyboardLayout> keyboardLayouts;
 	QString activeKeyboardLayout;
 	QByteArray windowGeometry;

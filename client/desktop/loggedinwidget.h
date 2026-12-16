@@ -23,6 +23,8 @@ class SearchField;
 class ToastCard;
 class ShortcutBar;
 class ThemeButton;
+class DevicePage;
+class QStackedWidget;
 #include <map>
 
 struct account;
@@ -143,6 +145,14 @@ public:
 		return m_buttonWaitWidget;
 	}
 
+	// Device and backups, opened from the sidebar.
+	DevicePage *devicePage() const
+	{
+		return m_devicePage;
+	}
+	void showDevicePage();
+	bool devicePageShown() const;
+
 	// The action bars say what they did, for the note at the bottom.
 	void noteCopied(esdbEntry *entry, bool username, bool password);
 	void noteTyped(esdbEntry *entry, bool username, bool password);
@@ -170,11 +180,9 @@ signals:
 	void abort();
 	void enterDeviceState(int);
 	void background();
-	// The sidebar's Lock now, Lock and exit, Device and backups,
-	// Settings and About Signet.
+	// The sidebar's Lock now, Lock and exit, Settings and About Signet.
 	void lockRequested();
 	void lockAndExitRequested();
-	void deviceMenuRequested(QPoint globalPos);
 	void settingsRequested();
 	void aboutRequested();
 public slots:
@@ -215,6 +223,7 @@ private slots:
 	void shortcutOpenWebsite();
 	void shortcutSearch();
 	void saveViewSettings();
+	void deviceBusy(bool busy);
 private:
 	ButtonWaitWidget *m_buttonWaitWidget;
 	int m_socketId;
@@ -223,7 +232,9 @@ private:
 	// The new look
 	Sidebar *m_sidebar;
 	SidebarGrip *m_grip;
+	QStackedWidget *m_pages;  // the list, or Device and backups
 	QWidget *m_main;
+	DevicePage *m_devicePage;
 	QLabel *m_titleLabel;
 	QLabel *m_countLabel;
 	ThemeButton *m_sortButton;
@@ -261,6 +272,9 @@ private:
 	int m_revealLeft;
 
 	bool busy() const;
+	// The list of entries is on the screen (not Device and backups).
+	bool listShown() const;
+	void showListPage();
 	bool isAccountsPage() const;
 	bool isTypesPage() const;
 	QString pageKey() const;

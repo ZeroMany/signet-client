@@ -58,6 +58,8 @@
 #include "buttonwaitwidget.h"
 #include "loginwindow.h"
 #include "unlockpage.h"
+#include "devicepage.h"
+#include "deviceconfirm.h"
 #include "themebutton.h"
 #include "keyboardlayouttester.h"
 
@@ -108,15 +110,17 @@ MainWindow::MainWindow(QWidget *parent) :
 	m_backupRestoreSupported(false),
 	m_loggedInStack(nullptr),
 	m_buttonWaitWidget(nullptr),
-	m_buttonWaitInLogin(false),
+	m_waitHost(WaitNone),
+	m_pendingActivity(-1),
+	m_pendingOp(OpNone),
+	m_justWiped(false),
 	m_loggedIn(false),
 	m_wasConnected(false),
 	m_deviceState(SignetApplication::STATE_INVALID),
-	m_backupWidget(nullptr),
-	m_backupPage(nullptr),
 	m_buttonWaitPage(nullptr),
 	m_backupProgress(nullptr),
 	m_backupFile(nullptr),
+	m_backupToRemovable(false),
 	m_backupPrevState(SignetApplication::STATE_INVALID),
 	m_restoreWidget(nullptr),
 	m_restoreBlock(0),
@@ -344,23 +348,6 @@ void MainWindow::updateMenuBar()
 #endif
 }
 
-void MainWindow::showDeviceMenu(QPoint globalPos)
-{
-	QMenu menu(this);
-	for (QAction *a : m_deviceMenu->actions()) {
-		if (a == m_logoutAction || a->isSeparator() || !a->isVisible()) {
-			continue;
-		}
-		menu.addAction(a);
-	}
-	menu.addSeparator();
-	menu.addMenu(m_importMenu);
-	if (m_exportMenu->menuAction()->isVisible()) {
-		menu.addMenu(m_exportMenu);
-	}
-	menu.exec(globalPos);
-}
-
 QString MainWindow::csvQuote(const QString &s)
 {
 	if (s.contains(QChar('"'))) {
@@ -565,16 +552,32 @@ void MainWindow::signetdevCmdResp(signetdevCmdRespInfo info)
 			}
 		}
 		break;
-	case SIGNETDEV_CMD_END_DEVICE_BACKUP:
+	case SIGNETDEV_CMD_END_DEVICE_BACKUP: {
+		// The file is still open only if every block was written.
+		bool saved = (m_backupFile != nullptr);
+		QString path;
 		if (m_backupFile) {
+			path = m_backupFile->fileName();
 			m_backupFile->close();
 			delete m_backupFile;
 			m_backupFile = nullptr;
 		}
 		if (code == OKAY) {
+			if (saved) {
+				QDateTime now = QDateTime::currentDateTime();
+				m_settings.lastBackup = now;
+				m_settings.lastBackupFile = path;
+				m_settings.lastBackupRemovable = m_backupToRemovable;
+				if (m_backupToRemovable) {
+					m_settings.lastRemoveableBackup = now;
+				}
+				saveSettings();
+			}
 			enterDeviceState(m_backupPrevState);
 		}
-		break;
+		m_backupToRemovable = false;
+	}
+	break;
 	case SIGNETDEV_CMD_BEGIN_DEVICE_RESTORE:
 		endButtonWait();
 		if (code == OKAY) {
@@ -593,6 +596,11 @@ void MainWindow::signetdevCmdResp(signetdevCmdRespInfo info)
 			}
 		} else {
 			do_abort = do_abort && (code != BUTTON_PRESS_CANCELED && code != BUTTON_PRESS_TIMEOUT);
+			if (m_restoreFile) {
+				m_restoreFile->close();
+				delete m_restoreFile;
+				m_restoreFile = nullptr;
+			}
 		}
 		break;
 	case SIGNETDEV_CMD_END_DEVICE_RESTORE:
@@ -603,11 +611,19 @@ void MainWindow::signetdevCmdResp(signetdevCmdRespInfo info)
 	case SIGNETDEV_CMD_LOGOUT:
 		if (code == OKAY) {
 			enterDeviceState(SignetApplication::STATE_LOGGED_OUT);
+			if (m_pendingOp != OpNone) {
+				// Locked for a wipe, reset or restore: go on with it.
+				continuePendingOp();
+			}
+		} else {
+			m_pendingOp = OpNone;
+			closeConfirm();
 		}
 		break;
 	case SIGNETDEV_CMD_WIPE:
 		endButtonWait();
 		if (code == OKAY) {
+			m_justWiped = true;
 			enterDeviceState(SignetApplication::STATE_WIPING);
 		}
 		break;
@@ -641,6 +657,11 @@ void MainWindow::signetdevReadAllUIdsResp(signetdevCmdRespInfo info, int id, QBy
 		endButtonWait();
 		zipClose(m_backupZipFile, NULL);
 		m_backupZipFile = nullptr;
+		// Canceled or failed: don't leave a half-written file behind.
+		if (!m_exportFileName.isEmpty()) {
+			QFile::remove(m_exportFileName);
+		}
+		m_startedExport = false;
 		enterDeviceState(SignetApplication::STATE_LOGGED_IN);
 		return;
 	}
@@ -763,14 +784,13 @@ void MainWindow::signetdevReadAllUIdsResp(signetdevCmdRespInfo info, int id, QBy
 			}
 		}
 		m_exportData.clear();
-		QMessageBox *box = new QMessageBox(QMessageBox::Information,
-						   "Export database to CSV",
-						   "Export successful",
-						   QMessageBox::Ok,
-						   this);
-		box->setWindowModality(Qt::WindowModal);
-		box->show();
 		enterDeviceState(SignetApplication::STATE_LOGGED_IN);
+		if (m_loggedInWidget) {
+			QFileInfo fi(m_exportFileName);
+			m_loggedInWidget->devicePage()->showDone(DevicePage::Export, "Exported to " + fi.fileName(),
+				"In " + DevicePage::folderText(fi.absolutePath()) + ". It isn\u2019t encrypted, so delete it "
+				"once you\u2019re done with it.");
+		}
 	}
 }
 
@@ -896,6 +916,7 @@ void MainWindow::changePasswordUi()
 	ChangeMasterPassword *cmp = new ChangeMasterPassword(this);
 	connect(cmp, SIGNAL(abort()), this, SLOT(abort()));
 	connect(cmp, SIGNAL(saltChanged()), this, SLOT(noteChallengeRefreshed()));
+	connect(cmp, SIGNAL(finished(int)), this, SLOT(refreshDevicePage()));
 	connect(cmp, SIGNAL(finished(int)), cmp, SLOT(deleteLater()));
 	cmp->show();
 }
@@ -924,6 +945,7 @@ void MainWindow::noteChallengeRefreshed()
 {
 	m_settings.lastChallengeRefresh = QDateTime::currentDateTime();
 	saveSettings();
+	refreshDevicePage();
 }
 
 void MainWindow::runAutoBackupCheckOnce()
@@ -967,6 +989,7 @@ void MainWindow::hardwareKeyUi()
 	HardwareKeyDialog *d = new HardwareKeyDialog(this);
 	connect(d, SIGNAL(abort()), this, SLOT(abort()));
 	connect(d, SIGNAL(saltChanged()), this, SLOT(noteChallengeRefreshed()));
+	connect(d, SIGNAL(finished(int)), this, SLOT(refreshDevicePage()));
 	connect(d, SIGNAL(finished(int)), d, SLOT(deleteLater()));
 	d->show();
 }
@@ -1120,6 +1143,10 @@ void MainWindow::saveSettings()
 	obj.insert("removableBackupVolume", QJsonValue(m_settings.removableBackupVolume));
 	obj.insert("removableBackupInterval", QJsonValue(m_settings.removableBackupInterval));
 	obj.insert("lastRemoveableBackup", QJsonValue(m_settings.lastRemoveableBackup.toString()));
+	obj.insert("lastBackup", QJsonValue(m_settings.lastBackup.isValid() ?
+		m_settings.lastBackup.toString(Qt::ISODate) : QString()));
+	obj.insert("lastBackupFile", QJsonValue(m_settings.lastBackupFile));
+	obj.insert("lastBackupRemovable", QJsonValue(m_settings.lastBackupRemovable));
 	obj.insert("activeKeyboardLayout", QJsonValue(m_settings.activeKeyboardLayout));
 	obj.insert("autoLockMinutes", QJsonValue(m_settings.autoLockMinutes));
 	obj.insert("challengeRefreshDays", QJsonValue(m_settings.challengeRefreshDays));
@@ -1225,7 +1252,7 @@ void MainWindow::autoBackupCheck()
 				int rc = box->exec();
 				box->deleteLater();
 				if (rc == QMessageBox::Yes) {
-					backupDeviceUi();
+					backupNowUi();
 					return;
 				}
 			}
@@ -1290,9 +1317,9 @@ void MainWindow::backupDatabasePromptDialogFinished(int rc)
 					}
 				}
 				if (backupPathDir.exists()) {
+					// The date is saved once the backup is done.
+					m_backupToRemovable = true;
 					backupDevice(backupFileName);
-					m_settings.lastRemoveableBackup = currentTime;
-					saveSettings();
 				} else {
 					QMessageBox *box = new QMessageBox(QMessageBox::Warning,
 									   "Backup database",
@@ -1390,6 +1417,12 @@ void MainWindow::loadSettings()
 	} else {
 		m_settings.lastRemoveableBackup = QDateTime();
 	}
+
+	QJsonValue lastBackup = obj.value("lastBackup");
+	m_settings.lastBackup = lastBackup.isString() ?
+		QDateTime::fromString(lastBackup.toString(), Qt::ISODate) : QDateTime();
+	m_settings.lastBackupFile = obj.value("lastBackupFile").toString();
+	m_settings.lastBackupRemovable = obj.value("lastBackupRemovable").toBool(false);
 
 	QJsonValue autoLockMinutes = obj.value("autoLockMinutes");
 	if (autoLockMinutes.isDouble()) {
@@ -1638,11 +1671,10 @@ void MainWindow::enterDeviceState(int state)
 		break;
 	case SignetApplication::STATE_BACKING_UP:
 	case SignetApplication::STATE_EXPORTING:
-		m_loggedInStack->setCurrentIndex(0);
-		m_loggedInStack->removeWidget(m_backupPage);
-		m_backupPage->deleteLater();
-		m_backupPage = nullptr;
-		m_backupWidget = nullptr;
+		m_backupProgress = nullptr;
+		if (m_loggedInWidget) {
+			m_loggedInWidget->devicePage()->finishWork();
+		}
 		break;
 	case SignetApplication::STATE_LOGGED_IN_LOADING_ACCOUNTS:
 		if (state == SignetApplication::STATE_LOGGED_IN && m_loadingPage) {
@@ -1751,7 +1783,24 @@ void MainWindow::enterDeviceState(int state)
 		connect(m_loggedInWidget, SIGNAL(background()), this, SLOT(background()));
 		connect(m_loggedInWidget, SIGNAL(lockRequested()), this, SLOT(logoutUi()));
 		connect(m_loggedInWidget, SIGNAL(lockAndExitRequested()), this, SLOT(quit()));
-		connect(m_loggedInWidget, SIGNAL(deviceMenuRequested(QPoint)), this, SLOT(showDeviceMenu(QPoint)));
+		DevicePage *device = m_loggedInWidget->devicePage();
+		connect(device, SIGNAL(backupNow()), this, SLOT(backupNowUi()));
+		connect(device, SIGNAL(backupElsewhere()), this, SLOT(backupDeviceUi()));
+		connect(device, SIGNAL(restore()), this, SLOT(restoreDeviceUi()));
+		connect(device, SIGNAL(backupSettings()), this, SLOT(openSettingsUi()));
+		connect(device, SIGNAL(changePassword()), this, SLOT(changePasswordUi()));
+		connect(device, SIGNAL(manageYubiKey()), this, SLOT(hardwareKeyUi()));
+		connect(device, SIGNAL(refreshChallenge()), this, SLOT(refreshChallengeUi()));
+		connect(device, SIGNAL(challengeDaysChanged(int)), this, SLOT(setChallengeRefreshDays(int)));
+		connect(device, SIGNAL(importKeePass()), this, SLOT(importKeePassUI()));
+#ifdef Q_OS_UNIX
+		connect(device, SIGNAL(importPass()), this, SLOT(importPassUI()));
+#endif
+		connect(device, SIGNAL(importCSV()), this, SLOT(importCSVUI()));
+		connect(device, SIGNAL(exportCSV()), this, SLOT(exportCSVUi()));
+		connect(device, SIGNAL(passwordSlots()), this, SLOT(passwordSlotsUi()));
+		connect(device, SIGNAL(resetRequested()), this, SLOT(eraseDeviceUi()));
+		connect(device, SIGNAL(wipeRequested()), this, SLOT(wipeDeviceUi()));
 		connect(m_loggedInWidget, SIGNAL(settingsRequested()), this, SLOT(openSettingsUi()));
 		connect(m_loggedInWidget, SIGNAL(aboutRequested()), this, SLOT(aboutUi()));
 
@@ -1763,36 +1812,22 @@ void MainWindow::enterDeviceState(int state)
 	}
 	break;
 	case SignetApplication::STATE_BACKING_UP: {
+		// Shown in Device and backups, under Back up now.
 		m_loggedIn = true;
-		m_backupWidget = new QWidget();
-		QBoxLayout *layout = new QBoxLayout(QBoxLayout::TopToBottom);
-		layout->setAlignment(Qt::AlignTop);
-		m_backupProgress = new QProgressBar();
-		QFileInfo fi(m_backupFile->fileName());
-		layout->addWidget(new processingText("Backing up device to " + fi.fileName() + "..."));
-		layout->addWidget(m_backupProgress);
-		m_backupWidget->setLayout(layout);
 		m_deviceMenu->setDisabled(true);
 		m_fileMenu->setDisabled(true);
-		m_backupPage = centered(m_backupWidget);
-		m_loggedInStack->addWidget(m_backupPage);
-		m_loggedInStack->setCurrentWidget(m_backupPage);
+		m_loggedInWidget->showDevicePage();
+		m_backupProgress = m_loggedInWidget->devicePage()->startWork(DevicePage::Backup, "Backing up",
+			"Saving to " + m_backupWhere + ". Keep the Signet plugged in.");
 	}
 	break;
 	case SignetApplication::STATE_EXPORTING: {
 		m_loggedIn = true;
-		m_backupWidget = new QWidget();
-		QBoxLayout *layout = new QBoxLayout(QBoxLayout::TopToBottom);
-		layout->setAlignment(Qt::AlignTop);
-		m_backupProgress = new QProgressBar();
-		layout->addWidget(new genericText("Exporting to CSV"));
-		layout->addWidget(m_backupProgress);
-		m_backupWidget->setLayout(layout);
 		m_deviceMenu->setDisabled(true);
 		m_fileMenu->setDisabled(true);
-		m_backupPage = centered(m_backupWidget);
-		m_loggedInStack->addWidget(m_backupPage);
-		m_loggedInStack->setCurrentWidget(m_backupPage);
+		m_loggedInWidget->showDevicePage();
+		m_backupProgress = m_loggedInWidget->devicePage()->startWork(DevicePage::Export, "Exporting",
+			"Writing " + QFileInfo(m_exportFileName).fileName() + ". Keep the Signet plugged in.");
 	}
 	break;
 	case SignetApplication::STATE_RESTORING: {
@@ -1840,9 +1875,14 @@ void MainWindow::enterDeviceState(int state)
 		m_hardwareKeyAction->setVisible(false);
 		m_passwordSlots->setVisible(false);
 
-		UnlockStatusPage *page = new UnlockStatusPage(UnlockArt::Signet, "Set up your Signet",
-							      "This Signet is new or was reset, so it holds nothing yet. "
-							      "Set it up with a master password, or fill it from a backup file.");
+		UnlockStatusPage *page = m_justWiped ?
+			new UnlockStatusPage(UnlockArt::Signet, "Your Signet is now empty",
+					     "To use it again, set it up with a new master password, or fill it "
+					     "from one of your backups.") :
+			new UnlockStatusPage(UnlockArt::Signet, "Set up your Signet",
+					     "This Signet is new or was reset, so it holds nothing yet. "
+					     "Set it up with a master password, or fill it from a backup file.");
+		m_justWiped = false;
 		ThemeButton *init_button = page->addButton("Set it up as new", true);
 		ThemeButton *restore_button = page->addButton("Restore from a backup file", false);
 		connect(init_button, SIGNAL(clicked()), this, SLOT(eraseDeviceUi()));
@@ -1955,6 +1995,32 @@ void MainWindow::enterDeviceState(int state)
 #endif
 	m_importCSVAction->setEnabled(fileActionsEnabled);
 	updateMenuBar();
+
+	if (m_confirm) {
+		switch (m_deviceState) {
+		case SignetApplication::STATE_LOGGED_IN:
+		case SignetApplication::STATE_LOGGED_OUT:
+		case SignetApplication::STATE_UNINITIALIZED:
+			// Still over everything else, even a new page.
+			if (centralWidget()) {
+				centralWidget()->setEnabled(false);
+			}
+			m_confirm->setLastBackup(lastBackup(), m_deviceState == SignetApplication::STATE_LOGGED_IN &&
+						 m_backupRestoreSupported);
+			m_confirm->raise();
+			break;
+		default:
+			// Unplugged, or busy with something else.
+			m_pendingOp = OpNone;
+			closeConfirm();
+			if (m_restoreFile && m_deviceState != SignetApplication::STATE_RESTORING) {
+				m_restoreFile->close();
+				delete m_restoreFile;
+				m_restoreFile = nullptr;
+			}
+			break;
+		}
+	}
 }
 
 void MainWindow::openSettingsUi()
@@ -1972,9 +2038,20 @@ void MainWindow::settingDialogFinished(int rc)
 		saveSettings();
 		restartAutoLockTimer();
 	}
+	refreshDevicePage();
 }
 
 void MainWindow::eraseDeviceUi()
+{
+	if (m_deviceState == SignetApplication::STATE_UNINITIALIZED) {
+		// Nothing on it to lose.
+		resetDeviceUi();
+	} else {
+		showConfirm(DeviceConfirm::Reset);
+	}
+}
+
+void MainWindow::resetDeviceUi()
 {
 	ResetDevice *rd = new ResetDevice(m_deviceState != SignetApplication::STATE_UNINITIALIZED, this);
 	connect(rd, SIGNAL(enterDeviceState(int)),
@@ -2016,75 +2093,219 @@ void MainWindow::resetTimer()
 
 ButtonWaitWidget * MainWindow::beginButtonWait(QString action, bool longPress)
 {
-	if (m_loggedIn && m_buttonWaitWidget == nullptr) {
-		m_buttonWaitWidget = m_loggedInWidget->beginButtonWait(action, longPress);
-		connect(m_buttonWaitWidget, SIGNAL(timeout()), this, SLOT(buttonWaitTimeout()));
-		connect(m_buttonWaitWidget, SIGNAL(canceled()), this, SLOT(buttonWaitCancel()));
-	} else if (m_buttonWaitWidget == nullptr) {
+	if (m_buttonWaitWidget) {
+		return m_buttonWaitWidget;
+	}
+	if (m_loggedIn && m_loggedInWidget) {
+		if (m_pendingActivity >= 0) {
+			// A backup or an export: shown in Device and backups.
+			DevicePage::Activity activity = static_cast<DevicePage::Activity>(m_pendingActivity);
+			QString text = (activity == DevicePage::Backup) ?
+				"Keep holding for about 2 seconds. The app tells you when to let go." :
+				"Keep holding for about 2 seconds to export your entries. The app tells you when to let go.";
+			m_buttonWaitWidget = m_loggedInWidget->devicePage()->beginWait(activity, action, longPress, text);
+			m_waitHost = WaitDevicePage;
+		} else {
+			m_buttonWaitWidget = m_loggedInWidget->beginButtonWait(action, longPress);
+			m_waitHost = WaitLoggedIn;
+		}
+	} else if (m_confirm) {
+		// Wiping or restoring: the press is part of the confirmation.
+		m_buttonWaitWidget = m_confirm->beginWait(action, longPress);
+		m_waitHost = WaitConfirm;
+	} else {
 		QStackedWidget *stack = static_cast<QStackedWidget *>(centralWidget());
-		m_buttonWaitInLogin = false;
 		if (m_loginWindow && m_loginWindow->isUnlocking() && stack->currentWidget() == m_loginWindow) {
 			// Unlocking: the press is one of the steps in the card.
 			m_buttonWaitWidget = m_loginWindow->beginButtonWait(action, longPress);
-			m_buttonWaitInLogin = true;
+			m_waitHost = WaitLogin;
 		} else {
 			ButtonWaitPage *page = new ButtonWaitPage(action, longPress);
 			m_buttonWaitWidget = page->wait();
 			m_buttonWaitPage = page;
 			int index = stack->addWidget(m_buttonWaitPage);
 			stack->setCurrentIndex(index);
+			m_waitHost = WaitPage;
 		}
-		connect(m_buttonWaitWidget, SIGNAL(timeout()), this, SLOT(buttonWaitTimeout()));
-		connect(m_buttonWaitWidget, SIGNAL(canceled()), this, SLOT(buttonWaitCancel()));
 	}
+	connect(m_buttonWaitWidget, SIGNAL(timeout()), this, SLOT(buttonWaitTimeout()));
+	connect(m_buttonWaitWidget, SIGNAL(canceled()), this, SLOT(buttonWaitCancel()));
 	return m_buttonWaitWidget;
 }
 
 void MainWindow::endButtonWait()
 {
-	if (m_loggedIn && m_buttonWaitWidget) {
-		m_loggedInWidget->endButtonWait();
-		m_buttonWaitWidget = nullptr;
-	} else if (m_buttonWaitWidget && m_buttonWaitInLogin) {
-		m_buttonWaitInLogin = false;
+	WaitHost host = m_waitHost;
+	m_waitHost = WaitNone;
+	if (!m_buttonWaitWidget) {
+		return;
+	}
+	switch (host) {
+	case WaitLoggedIn:
+		if (m_loggedInWidget) {
+			m_loggedInWidget->endButtonWait();
+		}
+		break;
+	case WaitDevicePage:
+		if (m_loggedInWidget) {
+			m_loggedInWidget->devicePage()->endWait();
+		}
+		break;
+	case WaitLogin:
 		if (m_loginWindow) {
 			m_loginWindow->endButtonWait();
 		}
-		m_buttonWaitWidget = nullptr;
-	} else if (m_buttonWaitWidget) {
-		QStackedWidget *stack = static_cast<QStackedWidget *>(centralWidget());
+		break;
+	case WaitConfirm:
+		if (m_confirm) {
+			m_confirm->endWait();
+		}
+		closeConfirm();
+		break;
+	case WaitPage: {
+		QStackedWidget *stack = qobject_cast<QStackedWidget *>(centralWidget());
 		if (m_buttonWaitPage) {
-			stack->removeWidget(m_buttonWaitPage);
+			if (stack) {
+				stack->removeWidget(m_buttonWaitPage);
+			}
 			m_buttonWaitPage->deleteLater();
 			m_buttonWaitPage = nullptr;
-		} else {
-			stack->removeWidget(m_buttonWaitWidget);
-			m_buttonWaitWidget->deleteLater();
 		}
-		m_buttonWaitWidget = nullptr;
 	}
+	break;
+	case WaitNone:
+		break;
+	}
+	if (m_buttonWaitWidget && host != WaitLoggedIn && host != WaitPage) {
+		m_buttonWaitWidget->deleteLater();
+	}
+	m_buttonWaitWidget = nullptr;
 }
 
 void MainWindow::wipeDeviceUi()
 {
-	m_wipeDeviceDialog = new QMessageBox(QMessageBox::Warning,
-						 "Wipe device",
-						 "This will permanently erase the contents of the device. Continue?",
-						 QMessageBox::Ok | QMessageBox::Cancel,
-						 this);
-	connect(m_wipeDeviceDialog, SIGNAL(finished(int)), this, SLOT(wipeDeviceDialogFinished(int)));
-	connect(m_wipeDeviceDialog, SIGNAL(finished(int)), m_wipeDeviceDialog, SLOT(deleteLater()));
-	m_wipeDeviceDialog->setWindowModality(Qt::WindowModal);
-	m_wipeDeviceDialog->show();
-}
-
-void MainWindow::wipeDeviceDialogFinished(int result)
-{
-	if (result != QMessageBox::Ok) {
+	if (m_deviceState == SignetApplication::STATE_UNINITIALIZED) {
+		// Already empty: wiping it again only needs the press.
+		beginButtonWait("wipe your Signet", true);
+		::signetdev_wipe(nullptr, &m_signetdevCmdToken);
 		return;
 	}
-	beginButtonWait("wipe your Signet", true);
-	::signetdev_wipe(nullptr, &m_signetdevCmdToken);
+	showConfirm(DeviceConfirm::Wipe);
+}
+
+void MainWindow::showConfirm(int kind)
+{
+	if (m_confirm) {
+		return;
+	}
+	m_pendingOp = OpNone;
+	m_confirm = new DeviceConfirm(static_cast<DeviceConfirm::Kind>(kind), this);
+	m_confirm->setEntryCount((m_loggedIn && m_loggedInWidget) ? m_loggedInWidget->entryCount() : -1);
+	m_confirm->setLastBackup(lastBackup(), m_deviceState == SignetApplication::STATE_LOGGED_IN &&
+				 m_backupRestoreSupported);
+	connect(m_confirm, SIGNAL(confirmed()), this, SLOT(confirmAccepted()));
+	connect(m_confirm, SIGNAL(closeRequested()), this, SLOT(confirmClosed()));
+	connect(m_confirm, SIGNAL(backupFirst()), this, SLOT(confirmBackupFirst()));
+	// The rest of the window waits under it.
+	if (centralWidget()) {
+		centralWidget()->setEnabled(false);
+	}
+	if (menuBar()) {
+		menuBar()->setEnabled(false);
+	}
+	m_confirm->show();
+	m_confirm->raise();
+}
+
+void MainWindow::closeConfirm()
+{
+	if (!m_confirm) {
+		return;
+	}
+	m_confirm->hide();
+	m_confirm->deleteLater();
+	m_confirm = nullptr;
+	if (centralWidget()) {
+		centralWidget()->setEnabled(true);
+	}
+	if (menuBar()) {
+		menuBar()->setEnabled(true);
+	}
+	QStackedWidget *stack = qobject_cast<QStackedWidget *>(centralWidget());
+	if (m_loginWindow && stack && stack->currentWidget() == m_loginWindow) {
+		m_loginWindow->focusField();
+	}
+}
+
+void MainWindow::confirmAccepted()
+{
+	if (!m_confirm) {
+		return;
+	}
+	switch (m_confirm->kind()) {
+	case DeviceConfirm::Wipe:
+		m_pendingOp = OpWipe;
+		break;
+	case DeviceConfirm::Reset:
+		m_pendingOp = OpReset;
+		break;
+	case DeviceConfirm::Restore:
+		m_pendingOp = OpRestore;
+		break;
+	}
+	if (m_deviceState == SignetApplication::STATE_LOGGED_IN) {
+		// The Signet only does these while it's locked, so it locks
+		// first. The logout's answer goes on with it.
+		m_confirm->showLocking();
+		logoutUi();
+	} else {
+		continuePendingOp();
+	}
+}
+
+void MainWindow::continuePendingOp()
+{
+	PendingOp op = m_pendingOp;
+	m_pendingOp = OpNone;
+	switch (op) {
+	case OpWipe:
+		beginButtonWait("wipe your Signet", true);
+		::signetdev_wipe(nullptr, &m_signetdevCmdToken);
+		break;
+	case OpRestore:
+		if (!m_restoreFile) {
+			closeConfirm();
+			break;
+		}
+		beginButtonWait("start restoring your Signet", true);
+		::signetdev_begin_device_restore(nullptr, &m_signetdevCmdToken);
+		break;
+	case OpReset:
+		// Next: the new master password, then the press.
+		closeConfirm();
+		resetDeviceUi();
+		break;
+	case OpNone:
+		break;
+	}
+}
+
+void MainWindow::confirmClosed()
+{
+	bool restore = m_confirm && m_confirm->kind() == DeviceConfirm::Restore;
+	m_pendingOp = OpNone;
+	closeConfirm();
+	if (restore && m_restoreFile) {
+		m_restoreFile->close();
+		delete m_restoreFile;
+		m_restoreFile = nullptr;
+	}
+}
+
+void MainWindow::confirmBackupFirst()
+{
+	confirmClosed();
+	backupNowUi();
 }
 
 void MainWindow::backupDevice(QString fileName)
@@ -2092,12 +2313,132 @@ void MainWindow::backupDevice(QString fileName)
 	m_backupFile = new QFile(fileName);
 	bool result = m_backupFile->open(QFile::ReadWrite);
 	if (!result) {
-		SignetApplication::messageBoxError(QMessageBox::Warning, "Backup device", "Failed to create destination file", this);
+		delete m_backupFile;
+		m_backupFile = nullptr;
+		m_backupToRemovable = false;
+		SignetApplication::messageBoxError(QMessageBox::Warning, "Back up your Signet",
+						   "Couldn\u2019t create the backup file " + QDir::toNativeSeparators(fileName) + ".", this);
 		return;
 	}
 	QFileInfo fi(m_backupFile->fileName());
-	beginButtonWait("start backing up device to " + fi.fileName(), true);
+	if (m_backupToRemovable) {
+		m_backupWhere = "the USB drive named " + m_settings.removableBackupVolume;
+	} else {
+		m_backupWhere = DevicePage::folderText(fi.absolutePath());
+	}
+	if (m_loggedIn && m_loggedInWidget) {
+		m_loggedInWidget->showDevicePage();
+		m_pendingActivity = DevicePage::Backup;
+	}
+	beginButtonWait("start backing up your Signet", true);
+	m_pendingActivity = -1;
 	::signetdev_begin_device_backup(nullptr, &m_signetdevCmdToken);
+}
+
+void MainWindow::backupNowUi()
+{
+	// Straight to the backup folder, named by the date. A second backup
+	// on the same day gets "-2" and so on.
+	QString folder = m_settings.localBackupPath;
+	QDir().mkpath(folder);
+	if (!QDir(folder).exists()) {
+		SignetApplication::messageBoxError(QMessageBox::Warning, "Back up your Signet",
+						   "Couldn\u2019t create the backup folder " + QDir::toNativeSeparators(folder) +
+						   ". Choose another one in Settings, or use \u201cBack up to another folder\u201d.", this);
+		return;
+	}
+	QString base = folder + "/" + backupFileBaseName();
+	QString fileName = base + "." + backupSuffix();
+	for (int n = 2; QFile::exists(fileName); n++) {
+		fileName = base + "-" + QString::number(n) + "." + backupSuffix();
+	}
+	m_backupToRemovable = false;
+	backupDevice(fileName);
+}
+
+QDateTime MainWindow::lastLocalBackup()
+{
+	QDir dir(m_settings.localBackupPath);
+	if (!dir.exists()) {
+		return QDateTime();
+	}
+	QFileInfoList files = dir.entryInfoList(QStringList() << backupFilter(), QDir::Files, QDir::Time);
+	QString writing = m_backupFile ? QFileInfo(*m_backupFile).absoluteFilePath() : QString();
+	qint64 size = (qint64)::signetdev_device_block_size() *
+		      (::signetdev_device_num_data_blocks() + ::signetdev_device_num_root_blocks());
+	for (const QFileInfo &f : files) {
+		// Not the one being written now, nor one cut short.
+		if (f.absoluteFilePath() == writing || (size > 0 && f.size() != size)) {
+			continue;
+		}
+		return f.lastModified();
+	}
+	return QDateTime();
+}
+
+QDateTime MainWindow::lastBackup(QString *where)
+{
+	QDateTime best = m_settings.lastBackup;
+	QString place;
+	if (best.isValid()) {
+		if (m_settings.lastBackupRemovable) {
+			place = "the USB drive named " + m_settings.removableBackupVolume;
+		} else {
+			place = DevicePage::folderText(QFileInfo(m_settings.lastBackupFile).absolutePath()) + " on this computer";
+		}
+	}
+	// Backups made before the app kept track of them.
+	QDateTime local = lastLocalBackup();
+	if (local.isValid() && (!best.isValid() || local > best.addSecs(60))) {
+		best = local;
+		place = DevicePage::folderText(m_settings.localBackupPath) + " on this computer";
+	}
+	if (m_settings.lastRemoveableBackup.isValid() &&
+	    (!best.isValid() || m_settings.lastRemoveableBackup > best.addSecs(60))) {
+		best = m_settings.lastRemoveableBackup;
+		place = "the USB drive named " + m_settings.removableBackupVolume;
+	}
+	if (where) {
+		*where = place;
+	}
+	return best;
+}
+
+bool MainWindow::passwordSlotsSupported() const
+{
+	return m_passwordSlots && m_passwordSlots->isVisible();
+}
+
+bool MainWindow::passDatabaseFound() const
+{
+#ifdef Q_OS_UNIX
+	return m_passDatabaseFound;
+#else
+	return false;
+#endif
+}
+
+void MainWindow::refreshChallengeUi()
+{
+	HardwareKeyDialog *d = new HardwareKeyDialog(this, true);
+	connect(d, SIGNAL(abort()), this, SLOT(abort()));
+	connect(d, SIGNAL(saltChanged()), this, SLOT(noteChallengeRefreshed()));
+	connect(d, SIGNAL(finished(int)), this, SLOT(refreshDevicePage()));
+	connect(d, SIGNAL(finished(int)), d, SLOT(deleteLater()));
+	d->show();
+}
+
+void MainWindow::setChallengeRefreshDays(int days)
+{
+	m_settings.challengeRefreshDays = qBound(0, days, 365);
+	saveSettings();
+}
+
+void MainWindow::refreshDevicePage()
+{
+	if (m_loggedInWidget) {
+		m_loggedInWidget->devicePage()->refresh();
+	}
 }
 
 void MainWindow::aboutUi()
@@ -2139,6 +2480,7 @@ void MainWindow::backupDeviceUi()
 	fd->deleteLater();
 	if (sl.empty())
 		return;
+	m_backupToRemovable = false;
 	backupDevice(sl.first());
 }
 
@@ -2189,7 +2531,13 @@ void MainWindow::exportCSVUi()
 		SignetApplication::messageBoxError(QMessageBox::Warning, "Export to CSV archive", "Failed to create CSV archive", this);
 		return;
 	}
-	beginButtonWait("export to CSV archive", true);
+	m_exportFileName = sl.first();
+	if (m_loggedIn && m_loggedInWidget) {
+		m_loggedInWidget->showDevicePage();
+		m_pendingActivity = DevicePage::Export;
+	}
+	beginButtonWait("export your entries to a CSV file", true);
+	m_pendingActivity = -1;
 	m_startedExport = true;
 	::signetdev_read_all_uids(nullptr, &m_signetdevCmdToken, 0);
 }
@@ -2303,6 +2651,16 @@ void MainWindow::restoreDeviceUi()
 		return;
 	}
 
-	beginButtonWait("start restoring your Signet", true);
-	::signetdev_begin_device_restore(nullptr, &m_signetdevCmdToken);
+	if (m_deviceState == SignetApplication::STATE_UNINITIALIZED) {
+		// Nothing on it to lose.
+		beginButtonWait("start restoring your Signet", true);
+		::signetdev_begin_device_restore(nullptr, &m_signetdevCmdToken);
+		return;
+	}
+	// It replaces what's on the Signet now, so ask first.
+	QFileInfo fi(sl.first());
+	showConfirm(DeviceConfirm::Restore);
+	if (m_confirm) {
+		m_confirm->setRestoreFile(fi.fileName(), fi.lastModified());
+	}
 }

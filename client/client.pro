@@ -328,7 +328,9 @@ SOURCES += desktop/main.cpp \
 	desktop/entrylist.cpp \
 	desktop/searchfield.cpp \
 	desktop/toastcard.cpp \
-	desktop/unlockpage.cpp
+	desktop/unlockpage.cpp \
+	desktop/devicepage.cpp \
+	desktop/deviceconfirm.cpp
 
 
 HEADERS +=  desktop/mainwindow.h \
@@ -358,7 +360,9 @@ HEADERS +=  desktop/mainwindow.h \
 	desktop/entrylist.h \
 	desktop/searchfield.h \
 	desktop/toastcard.h \
-	desktop/unlockpage.h
+	desktop/unlockpage.h \
+	desktop/devicepage.h \
+	desktop/deviceconfirm.h
 
 #
 # Qt single appliction
