@@ -101,7 +101,7 @@ void cleartextPasswordEditor::savePressed()
 	}
 
 	m_passNext.scancode_entries = out_len;
-	m_buttonWaitDialog = new ButtonWaitDialog("Save password slot", "save password slot", this, false);
+	m_buttonWaitDialog = new ButtonWaitDialog("Save password slot", "save the password slot", this, false);
 	connect(m_buttonWaitDialog, SIGNAL(finished(int)), this, SLOT(buttonWaitFinished(int)));
 	m_buttonWaitDialog->show();
 	::signetdev_write_cleartext_password(nullptr, &m_signetdevCmdToken, m_index, &m_passNext);

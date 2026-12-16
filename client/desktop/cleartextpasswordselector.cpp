@@ -72,7 +72,7 @@ void cleartextPasswordSelector::deletePressed()
 	for (auto b : m_slotButtons) {
 		if (b->isChecked()) {
 			m_index = i;
-			m_buttonWaitDialog = new ButtonWaitDialog("Delete password slot", "delete password slot", this, false);
+			m_buttonWaitDialog = new ButtonWaitDialog("Delete password slot", "delete the password slot", this, false);
 			connect(m_buttonWaitDialog, SIGNAL(finished(int)), this, SLOT(buttonWaitFinished(int)));
 			m_buttonWaitDialog->show();
 			struct cleartext_pass p;
@@ -169,7 +169,7 @@ void cleartextPasswordSelector::openPressed()
 	for (auto b : m_slotButtons) {
 		if (b->isChecked()) {
 			m_index = i;
-			m_buttonWaitDialog = new ButtonWaitDialog("Open password slot", "open password slot", this, false);
+			m_buttonWaitDialog = new ButtonWaitDialog("Open password slot", "open the password slot", this, false);
 			connect(m_buttonWaitDialog, SIGNAL(finished(int)), this, SLOT(buttonWaitFinished(int)));
 			m_buttonWaitDialog->show();
 			::signetdev_read_cleartext_password(NULL, &m_signetdevCmdToken, m_index);

@@ -136,7 +136,7 @@ void ChangeMasterPassword::keysReady(int status)
 	QByteArray newKey = m_rekey->takeNewKey();
 	m_newHashfn = m_rekey->newHashfn();
 	m_newSalt = m_rekey->newSalt();
-	m_buttonDialog = new ButtonWaitDialog("Change Master Password", "change master password", this, true);
+	m_buttonDialog = new ButtonWaitDialog("Change master password", "change the master password", this, true);
 	connect(m_buttonDialog, SIGNAL(finished(int)), this, SLOT(changePasswordFinished(int)));
 	m_buttonDialog->show();
 	::signetdev_change_master_password(NULL, &m_signetdevCmdToken,
