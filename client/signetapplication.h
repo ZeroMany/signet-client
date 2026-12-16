@@ -134,17 +134,20 @@ public:
 		STATE_BOOTLOADER
 	};
 
+	// The version and release date are set in version.pri.
 	static QDate getReleaseDate()
 	{
-		return QDate(2020,5,21);
+		return QDate(SIGNET_RELEASE_DATE / 10000,
+			     SIGNET_RELEASE_DATE / 100 % 100,
+			     SIGNET_RELEASE_DATE % 100);
 	}
 
 	void getClientVersion(int &major, int &minor, int &step, int &subStep)
 	{
-		major = 0;
-		minor = 9;
-		step = 17;
-		subStep = 1;
+		major = SIGNET_VERSION_MAJOR;
+		minor = SIGNET_VERSION_MINOR;
+		step = SIGNET_VERSION_PATCH;
+		subStep = 0;
 	}
 
 	void getFirmwareVersion(int &major, int &minor, int &step);

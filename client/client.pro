@@ -18,6 +18,8 @@ QT += x11extras
 
 TARGET = signet
 TEMPLATE = app
+
+include(version.pri)
 QMAKE_CFLAGS += -std=c99
 # The signet-base C code relies on "common" global variables, which newer
 # compilers (GCC 10+) reject by default.
@@ -464,7 +466,11 @@ HEADERS += ../keepassx/src/core/AutoTypeAssociations.h \
     ../keepassx/src/keys/PasswordKey.h
 
 win32 {
-RC_FILE = signet.rc
+# qmake writes the Windows resource file, with the icon and the version
+# from version.pri (shown in the file's Properties > Details).
+RC_ICONS = images/signet.ico
+QMAKE_TARGET_PRODUCT = Signet
+QMAKE_TARGET_DESCRIPTION = Signet client
 }
 
 include(hwkey/hwkey.pri)
@@ -536,8 +542,7 @@ ANDROID_MIN_SDK_VERSION = 23
 # navigation bars, which Qt 5 can't handle; 34 is still recent enough that
 # Android doesn't warn about an old app on phones up to Android 16.
 ANDROID_TARGET_SDK_VERSION = 34
-ANDROID_VERSION_NAME = 0.9.17.1
-ANDROID_VERSION_CODE = 5
+# The version name and code come from version.pri.
 
 ANDROID_PACKAGE_SOURCE_DIR = $$PWD/android/package
 

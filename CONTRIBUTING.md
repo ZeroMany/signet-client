@@ -18,6 +18,19 @@ Small, focused pull requests are welcome.
    the app on your own computer.
 3. Open a pull request into `main` and describe what it changes and why.
 
+### Version numbers
+
+Every pull request raises the app's version by one minor step (0.10.0, then
+0.11.0, then 0.12.0, and so on). The version lives in one place,
+[client/version.pri](client/version.pri), and every build (Windows, Linux,
+Mac and Android) takes it from there. In that file:
+
+- add 1 to `SIGNET_VERSION_MINOR`, and
+- set `SIGNET_RELEASE_DATE` to today's date, written YYYYMMDD.
+
+The build checks this and fails if the version wasn't raised. If another pull
+request with the same number merges first, raise yours again.
+
 Every pull request is built automatically for Windows and Linux. Please make
 sure the build passes. For larger changes, open an issue first so we can talk
 about it before you spend time on it.

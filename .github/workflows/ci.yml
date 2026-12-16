@@ -18,6 +18,21 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Every pull request must raise the version in client/version.pri
+  # (Dependabot's update PRs are left out).
+  version:
+    if: github.event_name == 'pull_request' && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the version was raised
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: sh .github/scripts/check-version-bump.sh "origin/$BASE_REF"
+
   windows:
     runs-on: windows-latest
     defaults:
@@ -118,6 +133,12 @@ jobs:
           macdeployqt signet.app
           codesign --force --deep --sign - signet.app
           ditto -c -k --keepParent signet.app signet-macos.zip
+      - name: Check the app's version
+        run: |
+          want=$(sed -nE 's/^SIGNET_VERSION_(MAJOR|MINOR|PATCH) *= *//p' client/version.pri | paste -sd. -)
+          got=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' signet.app/Contents/Info.plist)
+          echo "version.pri: $want, Info.plist: $got"
+          test "$want" = "$got"
       - name: Test YubiKey unlock
         run: |
           export PATH="$(brew --prefix qt@5)/bin:$PATH"

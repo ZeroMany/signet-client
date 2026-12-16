@@ -14,6 +14,8 @@
 #include <QDir>
 #include <QMessageBox>
 #include <QStandardPaths>
+#include <QResizeEvent>
+#include <QShowEvent>
 
 #include "entryiconprovider.h"
 #include "appdirs.h"
@@ -148,20 +150,21 @@ SettingsDialog::SettingsDialog(MainWindow *mainWindow, bool initial) :
 	m_challengeRefreshDays->setValue(m_settings->challengeRefreshDays);
 	QPushButton *refreshNowButton = new QPushButton("Refresh &now...");
 	connect(refreshNowButton, SIGNAL(pressed()), this, SLOT(refreshChallengeNow()));
+	QLabel *challengeRefreshLabel = new genericText("Refresh the YubiKey challenge every");
 	QHBoxLayout *challengeRefreshLayout = new QHBoxLayout();
-	challengeRefreshLayout->addWidget(new genericText("Refresh the YubiKey challenge every"));
+	challengeRefreshLayout->addWidget(challengeRefreshLabel);
 	challengeRefreshLayout->addWidget(m_challengeRefreshDays);
 	challengeRefreshLayout->addWidget(refreshNowButton);
 	m_lastChallengeRefresh = new noteText(QString());
 	m_lastChallengeRefresh->setWordWrap(true);
 	updateLastChallengeRefresh();
-	QWidget *challengeRefreshWidget = new QWidget();
-	QVBoxLayout *challengeRefreshBox = new QVBoxLayout();
-	challengeRefreshBox->setContentsMargins(0, 0, 0, 0);
-	challengeRefreshBox->addLayout(challengeRefreshLayout);
-	challengeRefreshBox->addWidget(m_lastChallengeRefresh);
-	challengeRefreshWidget->setLayout(challengeRefreshBox);
-	challengeRefreshWidget->setVisible(hwKeyOn);
+	// The row goes straight into the dialog's layout, not into a widget of
+	// its own: a wrapped label inside a nested widget doesn't get the
+	// height it needs, which cropped the note's last line.
+	challengeRefreshLabel->setVisible(hwKeyOn);
+	m_challengeRefreshDays->setVisible(hwKeyOn);
+	refreshNowButton->setVisible(hwKeyOn);
+	m_lastChallengeRefresh->setVisible(hwKeyOn);
 
 #ifndef Q_OS_MACOS
 	m_minimizeToTray = new QCheckBox("&Minimize window to system tray");
@@ -191,7 +194,8 @@ SettingsDialog::SettingsDialog(MainWindow *mainWindow, bool initial) :
 	topLayout->addLayout(keyboardLayoutConfigurationLayout);
 	topLayout->addLayout(iconPackLayout);
 	topLayout->addLayout(autoLockLayout);
-	topLayout->addWidget(challengeRefreshWidget);
+	topLayout->addLayout(challengeRefreshLayout);
+	topLayout->addWidget(m_lastChallengeRefresh);
 #ifndef Q_OS_MACOS
 	topLayout->addWidget(m_minimizeToTray);
 #endif
@@ -203,6 +207,33 @@ SettingsDialog::SettingsDialog(MainWindow *mainWindow, bool initial) :
 	setEnableDisable();
 	connect(m_localBackups, SIGNAL(clicked(bool)), this, SLOT(setEnableDisable()));
 	connect(m_removableBackups, SIGNAL(clicked(bool)), this, SLOT(setEnableDisable()));
+}
+
+// Qt sets a window's minimum height from its layout without counting the
+// extra lines that wrapped text needs, so a narrow dialog crops it. Make
+// the minimum height fit the wrapped text at the current width.
+void SettingsDialog::fitHeightToText()
+{
+	QLayout *l = layout();
+	if (!l || !l->hasHeightForWidth()) {
+		return;
+	}
+	int h = l->totalHeightForWidth(width());
+	if (h > 0 && h != minimumHeight()) {
+		setMinimumHeight(h);
+	}
+}
+
+void SettingsDialog::resizeEvent(QResizeEvent *event)
+{
+	QDialog::resizeEvent(event);
+	fitHeightToText();
+}
+
+void SettingsDialog::showEvent(QShowEvent *event)
+{
+	QDialog::showEvent(event);
+	fitHeightToText();
 }
 
 void SettingsDialog::updateLastChallengeRefresh()
@@ -229,6 +260,7 @@ void SettingsDialog::refreshChallengeNow()
 void SettingsDialog::challengeRefreshed()
 {
 	updateLastChallengeRefresh();
+	fitHeightToText();
 }
 
 void SettingsDialog::configureKeyboardLayout()
