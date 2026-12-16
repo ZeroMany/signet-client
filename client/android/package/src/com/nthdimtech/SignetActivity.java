@@ -129,6 +129,10 @@ public class SignetActivity extends QtActivity {
 
 	@Override
 	public void onCreate(Bundle savedInstanceState) {
+		// Block screenshots, screen recording and the recent-apps picture
+		// before anything is drawn. The C++ side lifts this if the user
+		// allows screenshots in Settings (setScreenshotsBlocked).
+		getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
 		super.onCreate(savedInstanceState);
 		mHandler = new Handler();
 		mManager = (UsbManager) getSystemService(Context.USB_SERVICE);
@@ -212,6 +216,27 @@ public class SignetActivity extends QtActivity {
 				int lightBars = 0x2000 | (Build.VERSION.SDK_INT >= 26 ? 0x10 : 0);
 				flags = light ? (flags | lightBars) : (flags & ~lightBars);
 				decor.setSystemUiVisibility(flags);
+			}
+		});
+	}
+
+	// Turns screenshot blocking on or off (Settings > Block screenshots).
+	// With it on, screenshots and screen recordings of the app come out
+	// black and the recent-apps list shows a blank card.
+	public static void setScreenshotsBlocked(final boolean blocked) {
+		final Activity activity = QtNative.activity();
+		if (activity == null) {
+			return;
+		}
+		activity.runOnUiThread(new Runnable() {
+			@Override
+			public void run() {
+				Window window = activity.getWindow();
+				if (blocked) {
+					window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+				} else {
+					window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+				}
 			}
 		});
 	}

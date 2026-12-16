@@ -4,6 +4,9 @@
 // What the phone screens need from the phone itself, as "phoneUi" in QML:
 // - the look: theme (System, Dark or Light) and accent color, kept on this
 //   phone only (the phone and the computer don't share settings);
+// - whether other apps and Android may capture the screen (screenshots,
+//   screen recording, the picture in the recent-apps list): blocked
+//   unless the user allows it in Settings;
 // - whether NFC is on, for the YubiKey, and a way to open Android's NFC
 //   settings;
 // - the app's version and the name of the plugged-in Signet.
@@ -34,6 +37,9 @@ class PhoneUi : public QObject
 	Q_PROPERTY(bool watchNfc READ watchNfc WRITE setWatchNfc NOTIFY watchNfcChanged)
 	Q_PROPERTY(QString versionText READ versionText CONSTANT)
 	Q_PROPERTY(QString deviceName READ deviceName NOTIFY deviceNameChanged)
+	// true (the default): screenshots and screen recordings of the app come
+	// out black, and the recent-apps list shows a blank card.
+	Q_PROPERTY(bool blockScreenshots READ blockScreenshots WRITE setBlockScreenshots NOTIFY blockScreenshotsChanged)
 public:
 	enum NfcState {
 		NfcReady = 0,   // NFC is on, or a YubiKey is plugged in over USB
@@ -57,6 +63,8 @@ public:
 	QString versionText() const;
 	QString deviceName() const { return m_deviceName; }
 	void setDeviceName(const QString &name);
+	bool blockScreenshots() const { return m_blockScreenshots; }
+	void setBlockScreenshots(bool block);
 
 	// For the screen tests: pretend the phone is in this state.
 	void setTestState(int nfcState, bool systemDark);
@@ -72,12 +80,14 @@ signals:
 	void nfcStateChanged();
 	void watchNfcChanged();
 	void deviceNameChanged();
+	void blockScreenshotsChanged();
 
 private slots:
 	void poll();
 
 private:
 	void applySystemBars();
+	void applyScreenshotBlock();
 
 	QString m_themeMode;
 	QString m_accent;
@@ -85,6 +95,7 @@ private:
 	int m_nfcState;
 	bool m_watchNfc;
 	bool m_testing;
+	bool m_blockScreenshots;
 	QString m_deviceName;
 	QTimer m_poll;
 };

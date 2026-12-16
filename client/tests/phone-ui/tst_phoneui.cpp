@@ -131,6 +131,8 @@ QList<Scene> scenes()
 			  "showNote('2 entries couldn’t be read and are not shown. They were left untouched on the Signet.', true)",
 			  light, 0});
 		s.append({"settings" + t, "unlocked.qml", "settingsOpen = true", light, 0});
+		s.append({"settings-screenshots-allowed" + t, "unlocked.qml",
+			  "phoneUi.blockScreenshots = false; settingsOpen = true", light, 0});
 	}
 	return s;
 }
@@ -163,6 +165,7 @@ public:
 	QQuickItem *open(const Scene &scene)
 	{
 		ui->setThemeMode(scene.light ? "light" : "dark");
+		ui->setBlockScreenshots(true);
 		ui->setTestState(scene.nfcState, true);
 		entries->setEntries(sampleEntries());
 		folders->setEntries(sampleEntries());
@@ -207,6 +210,7 @@ private slots:
 	void everyScreenLoads();
 	void lightAndDark();
 	void plainTextNames();
+	void screenshotSwitch();
 private:
 	QTemporaryDir m_config;
 };
@@ -430,6 +434,35 @@ void TestPhoneUi::plainTextNames()
 		}
 	}
 	QVERIFY(found);
+}
+
+void TestPhoneUi::screenshotSwitch()
+{
+	// Blocked unless the user allows screenshots, and kept on the phone.
+	{
+		PhoneUi fresh;
+		QVERIFY(fresh.blockScreenshots());
+	}
+	Phone phone;
+	Scene s{"settings", "unlocked.qml", "settingsOpen = true", false, 0};
+	QQuickItem *item = phone.open(s);
+	QVERIFY(item);
+	QObject *toggle = item->findChild<QObject *>("screenshotSwitch");
+	QVERIFY(toggle);
+	QVERIFY(toggle->property("on").toBool());
+	QSignalSpy spy(phone.ui, SIGNAL(blockScreenshotsChanged()));
+	QVERIFY(QMetaObject::invokeMethod(toggle, "clicked"));
+	QCOMPARE(spy.count(), 1);
+	QVERIFY(!phone.ui->blockScreenshots());
+	QVERIFY(!toggle->property("on").toBool());
+	{
+		PhoneUi again;
+		QVERIFY(!again.blockScreenshots());
+	}
+	QVERIFY(QMetaObject::invokeMethod(toggle, "clicked"));
+	QVERIFY(phone.ui->blockScreenshots());
+	PhoneUi last;
+	QVERIFY(last.blockScreenshots());
 }
 
 // --shots DIR: a picture of every scene, for reviewing the screens.

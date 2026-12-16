@@ -88,7 +88,8 @@ PhoneUi::PhoneUi(QObject *parent) :
 	m_systemDark(true),
 	m_nfcState(NfcReady),
 	m_watchNfc(false),
-	m_testing(false)
+	m_testing(false),
+	m_blockScreenshots(true)
 {
 	QScopedPointer<QSettings> settings(openSettings());
 	m_themeMode = settings->value("phone/theme", "dark").toString();
@@ -99,6 +100,7 @@ PhoneUi::PhoneUi(QObject *parent) :
 	if (!accentChoices().contains(m_accent, Qt::CaseInsensitive)) {
 		m_accent = ACCENTS[0][0];
 	}
+	m_blockScreenshots = settings->value("phone/blockScreenshots", true).toBool();
 	m_systemDark = phoneIsDark();
 
 	// Dark mode and NFC can be changed in the phone's settings while the
@@ -116,6 +118,7 @@ PhoneUi::PhoneUi(QObject *parent) :
 		}
 	});
 	applySystemBars();
+	applyScreenshotBlock();
 }
 
 void PhoneUi::setThemeMode(const QString &mode)
@@ -144,6 +147,17 @@ void PhoneUi::setAccent(const QString &accent)
 	m_accent = match;
 	QScopedPointer<QSettings>(openSettings())->setValue("phone/accent", m_accent);
 	emit lookChanged();
+}
+
+void PhoneUi::setBlockScreenshots(bool block)
+{
+	if (block == m_blockScreenshots) {
+		return;
+	}
+	m_blockScreenshots = block;
+	QScopedPointer<QSettings>(openSettings())->setValue("phone/blockScreenshots", m_blockScreenshots);
+	emit blockScreenshotsChanged();
+	applyScreenshotBlock();
 }
 
 bool PhoneUi::light() const
@@ -259,5 +273,16 @@ void PhoneUi::applySystemBars()
 #else
 	Q_UNUSED(DARK_WINDOW);
 	Q_UNUSED(LIGHT_WINDOW);
+#endif
+}
+
+// The activity blocks screenshots from the moment it starts (before the
+// first screen is drawn), so this only matters when the user allows them.
+void PhoneUi::applyScreenshotBlock()
+{
+#ifdef Q_OS_ANDROID
+	QAndroidJniObject::callStaticMethod<void>(ACTIVITY_CLASS, "setScreenshotsBlocked", "(Z)V",
+						  (jboolean)m_blockScreenshots);
+	clearException();
 #endif
 }

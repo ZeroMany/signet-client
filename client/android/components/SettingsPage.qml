@@ -4,7 +4,8 @@ import QtQuick.Layouts 1.12
 import "."
 
 // The phone's own settings: theme and accent (kept on this phone), what
-// the app does to keep passwords safe, and its version.
+// the app does to keep passwords safe (and whether screenshots are
+// blocked), and its version.
 Rectangle {
     id: page
     objectName: "settingsPage"
@@ -267,6 +268,62 @@ Rectangle {
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    Item {
+                        objectName: "screenshotRow"
+                        width: safety.width
+                        height: Math.max(shotRow.implicitHeight, shotSwitch.implicitHeight) + 28
+                        Rectangle {
+                            width: parent.width
+                            height: 1
+                            color: Theme.line
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: shotSwitch.clicked()
+                        }
+                        Row {
+                            id: shotRow
+                            x: 16
+                            y: 14
+                            width: parent.width - 32 - shotSwitch.width - 12
+                            spacing: 14
+                            Icon {
+                                name: "eye-off"
+                                color: Theme.soft
+                                size: 20
+                            }
+                            Column {
+                                width: parent.width - 34
+                                spacing: 2
+                                SgText {
+                                    width: parent.width
+                                    text: "Block screenshots"
+                                    font.weight: Font.Medium
+                                }
+                                SgText {
+                                    width: parent.width
+                                    text: shotSwitch.on ?
+                                              "Screenshots and screen recordings of Signet come out black, and the recent apps list shows a blank card." :
+                                              "Screenshots and screen recordings can show your account names and usernames."
+                                    color: Theme.soft
+                                    font.pixelSize: 13
+                                    lineHeight: 18
+                                    lineHeightMode: Text.FixedHeight
+                                }
+                            }
+                        }
+                        SgSwitch {
+                            id: shotSwitch
+                            objectName: "screenshotSwitch"
+                            anchors.right: parent.right
+                            anchors.rightMargin: 16
+                            anchors.verticalCenter: parent.verticalCenter
+                            label: "Block screenshots"
+                            on: !hasPhone || phoneUi.blockScreenshots
+                            onClicked: if (hasPhone) phoneUi.blockScreenshots = !phoneUi.blockScreenshots
                         }
                     }
                 }

@@ -25,6 +25,7 @@
         <file>components/SettingsPage.qml</file>
         <file>components/SgButton.qml</file>
         <file>components/StepMark.qml</file>
+        <file>components/SgSwitch.qml</file>
         <file>components/SgField.qml</file>
         <file>components/SgText.qml</file>
         <file>components/Sheet.qml</file>
