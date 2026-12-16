@@ -160,6 +160,11 @@ void ButtonWaitWidget::paintEvent(QPaintEvent *event)
 		   dm.elidedText(detail(), Qt::ElideRight, textWidth));
 }
 
+void ButtonWaitWidget::cancel()
+{
+	emit canceled();
+}
+
 void ButtonWaitWidget::resetTimeout()
 {
 	m_timeLeft = sTimeoutPeriod;

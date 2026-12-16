@@ -52,6 +52,7 @@ class DatabaseImportController;
 class DatabaseImporter;
 class LoggedInWidget;
 class QFileDialog;
+class UnlockStatusPage;
 struct exportType {
 	QList<QVector<QString> > m_data;
 	QMap<QString, int> m_exportFieldMap;
@@ -99,6 +100,12 @@ public:
 	// Called by the unlock window after a successful YubiKey unlock when a
 	// refresh is due. Kept in memory only until the refresh is offered.
 	void setPendingChallengeRefresh(const QString &password, const QByteArray &loginKey);
+	// The steps of the unlock that just worked (Password, YubiKey, ...),
+	// shown while the vault opens.
+	void setUnlockSteps(const QStringList &steps)
+	{
+		m_unlockSteps = steps;
+	}
 private:
 	QString m_refreshPassword;
 	QByteArray m_refreshLoginKey;
@@ -113,8 +120,18 @@ private:
 	QMenu *m_fileMenu;
 	QMenu *m_deviceMenu;
 	QStackedWidget *m_loggedInStack;
-	QLabel *m_connectingLabel;
-	ButtonWaitWidget *m_buttonWaitWidget;
+	QPointer<UnlockStatusPage> m_connectingPage;
+	// Both go away by themselves if the page holding them is replaced.
+	QPointer<ButtonWaitWidget> m_buttonWaitWidget;
+	// The unlock card, while the Signet is locked. Its button press is
+	// shown in the card.
+	QPointer<LoginWindow> m_loginWindow;
+	bool m_buttonWaitInLogin;
+	QStringList m_unlockSteps;
+	// "Your vault is open", shown a moment before the accounts.
+	QPointer<UnlockStatusPage> m_loadingPage;
+	QTimer m_openAccountsTimer;
+	QStringList unlockStepsForDevice() const;
 	bool m_loggedIn;
 	QTimer m_connectingTimer;
 	// Logs out after a while without keyboard or mouse use in the app
@@ -131,7 +148,7 @@ private:
 
 	QWidget *m_backupWidget;
 	QWidget *m_backupPage;
-	QWidget *m_buttonWaitPage;
+	QPointer<QWidget> m_buttonWaitPage;
 	QProgressBar *m_backupProgress;
 	DatabaseImportController *m_dbImportController;
 	int m_backupBlock;
@@ -222,6 +239,8 @@ public slots:
 	void buttonWaitCancel();
 private:
 	void setCentralStack(QWidget *w);
+	// A page that lays itself out (the unlock pages), filling the window.
+	void setCentralPage(QWidget *w);
 	// Puts a page of the older look in a centered column, so it doesn't
 	// sit in the corner of the bigger window.
 	static QWidget *centered(QWidget *w, int maxWidth = 560);
@@ -247,6 +266,7 @@ public slots:
 	void wipeDeviceUi();
 	void resetTimer();
 	void connectingTimer();
+	void openAccountsNow();
 	void background();
 	void openSettingsUi();
 	void importKeePassUI();

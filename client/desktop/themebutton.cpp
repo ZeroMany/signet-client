@@ -92,6 +92,10 @@ void ThemeButton::paintEvent(QPaintEvent *event)
 	}
 	if (!isEnabled()) {
 		ink = c.textFaint;
+		if (m_kind == Primary) {
+			fill = Theme::mix(accent, c.window, 0.55);
+			ink = c.onAccent;
+		}
 	}
 	if (hasFocus()) {
 		border = (m_kind == Primary) ? c.text : accent;

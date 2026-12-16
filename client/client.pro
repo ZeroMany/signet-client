@@ -327,7 +327,8 @@ SOURCES += desktop/main.cpp \
 	desktop/sidebar.cpp \
 	desktop/entrylist.cpp \
 	desktop/searchfield.cpp \
-	desktop/toastcard.cpp
+	desktop/toastcard.cpp \
+	desktop/unlockpage.cpp
 
 
 HEADERS +=  desktop/mainwindow.h \
@@ -356,7 +357,8 @@ HEADERS +=  desktop/mainwindow.h \
 	desktop/sidebar.h \
 	desktop/entrylist.h \
 	desktop/searchfield.h \
-	desktop/toastcard.h
+	desktop/toastcard.h \
+	desktop/unlockpage.h
 
 #
 # Qt single appliction

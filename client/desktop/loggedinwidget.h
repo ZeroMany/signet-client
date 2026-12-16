@@ -121,6 +121,11 @@ public:
 	void finishTask();
 	bool beginIDTask(int id, enum ID_TASK task, int intent, EsdbActionBar *bar);
 	ButtonWaitWidget *beginButtonWait(QString action, bool longPress);
+	// How many entries were read from the Signet.
+	int entryCount() const
+	{
+		return m_entries.size();
+	}
 	void endButtonWait();
 	void getSelectedAccountRect(QRect &r);
 	int getUnusedId(const QSet<int> &reserved);

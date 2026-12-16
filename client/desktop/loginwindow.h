@@ -1,14 +1,15 @@
 #ifndef LOGINWINDOW_H
 #define LOGINWINDOW_H
 
-#include <QWidget>
+#include <QPointer>
+#include <QTimer>
 #include "signetapplication.h"
+#include "unlockpage.h"
 
 class QLabel;
-class QLineEdit;
-class QPushButton;
-class QCheckBox;
+class ThemeButton;
 class MainWindow;
+class ButtonWaitWidget;
 
 namespace HwKey {
 class LoginKeyBuilder;
@@ -16,19 +17,39 @@ class LoginKeyBuilder;
 
 struct signetdevCmdRespInfo;
 
-class LoginWindow : public QWidget
+//
+// "Unlock your Signet": the master password (and the YubiKey or the
+// recovery secret, if this Signet needs one), then the YubiKey touch and
+// the button press, each shown in the same card.
+//
+class LoginWindow : public UnlockPage
 {
 	Q_OBJECT
+	enum Mode {
+		PasswordMode,
+		TouchMode,   // touch the YubiKey
+		ButtonMode   // press the Signet's button
+	};
 	MainWindow *m_parent;
-	QLineEdit *m_passwordInput;
-	QLabel *m_incorrectPassword;
-	QPushButton *m_loginButton;
+	UnlockSteps *m_steps;
+	UnlockArt *m_art;
+	QWidget *m_passwordPanel;
+	QLabel *m_intro;
+	UnlockField *m_password;
+	QLabel *m_error;
+	QWidget *m_recoveryBox;
+	UnlockField *m_recovery;
+	ThemeButton *m_loginButton;
+	QWidget *m_keyNote;
+	QLabel *m_keyNoteText;
+	LinkButton *m_recoveryLink;
+	UnlockWaitPanel *m_waitPanel;
+	QTimer m_touchTimer;
+	int m_touchLeft;
+	QPointer<ButtonWaitWidget> m_buttonWait;
 	HwKey::LoginKeyBuilder *m_keyBuilder;
-	QLabel *m_preparingLabel;
-	QLabel *m_hwKeyNote;
-	QCheckBox *m_useRecovery;
-	QLabel *m_recoveryLabel;
-	QLineEdit *m_recoveryInput;
+	Mode m_mode;
+	bool m_useRecovery;
 	bool m_loggingIn;
 	bool m_preparingLogin;
 	bool m_hwKeyRequired;
@@ -36,16 +57,31 @@ class LoginWindow : public QWidget
 	// Copy of the login key, kept only from sending it until the Signet
 	// answers, and only when a YubiKey challenge refresh is due.
 	QByteArray m_refreshKey;
-	void showEvent(QShowEvent *event);
+	int m_signetdevCmdToken;
+	void showEvent(QShowEvent *event) override;
+	void setMode(Mode mode);
+	void showError(const QString &text);
 	void updateWidgetState();
 	void updateHardwareKeyInfo();
-	int m_signetdevCmdToken;
+	void updateTexts();
+	void clearInputs();
 public:
-	explicit LoginWindow(QWidget *parent = 0);
+	explicit LoginWindow(MainWindow *parent);
 	~LoginWindow();
+	// The steps this Signet takes to unlock, like Password, YubiKey and
+	// Signet button.
+	QStringList stepLabels() const;
+	// True from Unlock until the Signet answers.
+	bool isUnlocking() const
+	{
+		return m_loggingIn;
+	}
+	// The button press for unlocking is shown in this card. The widget
+	// returned keeps the time; it stays hidden.
+	ButtonWaitWidget *beginButtonWait(const QString &action, bool longPress);
+	void endButtonWait();
 signals:
 	void abort();
-	void login(QString password);
 	void enterDeviceState(int state);
 public slots:
 	void signetdevCmdResp(signetdevCmdRespInfo info);
@@ -54,7 +90,11 @@ public slots:
 	void passwordTextEdited(QString);
 private slots:
 	void buttonWaitFinished();
-	void useRecoveryToggled(bool on);
+	void toggleRecovery();
+	void touchNeeded(int slot);
+	void touchAgain(int slot);
+	void touchTick();
+	void waitCancel();
 };
 
 #endif // LOGINWINDOW_H
