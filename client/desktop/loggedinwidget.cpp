@@ -241,6 +241,8 @@ LoggedInWidget::LoggedInWidget(QProgressBar *loading_progress, MainWindow *mw, Q
 	connect(m_list, SIGNAL(menuRequested(esdbEntry*)), this, SLOT(listMenuRequested(esdbEntry*)));
 	connect(m_list, SIGNAL(selectionChanged(esdbEntry*)), this, SLOT(listSelectionChanged(esdbEntry*)));
 	connect(m_list, SIGNAL(emptyButtonClicked()), this, SLOT(newEntryUI()));
+	connect(m_list, SIGNAL(typedForSearch(QKeyEvent*)), this, SLOT(listTypedForSearch(QKeyEvent*)));
+	connect(m_list, SIGNAL(backToSearch()), this, SLOT(listBackToSearch()));
 	main->addWidget(m_list, 1);
 
 	m_bottomLayout = new QVBoxLayout();
@@ -954,7 +956,8 @@ void LoggedInWidget::newEntryUI()
 void LoggedInWidget::finishTask()
 {
 	m_idTask = ID_TASK_NONE;
-	if (isVisible() && !QApplication::activeModalWidget()) {
+	// Someone using the list from the keyboard stays on their row.
+	if (isVisible() && !QApplication::activeModalWidget() && !m_list->hasFocus()) {
 		m_search->lineEdit()->setFocus();
 	}
 }
@@ -1245,6 +1248,10 @@ void LoggedInWidget::updateHeader()
 		m_newButton->setText("New entry");
 	}
 	m_sortButton->setText(m_zToA ? "Z to A" : "A to Z");
+	// What a screen reader says for the list: "Accounts, 12 accounts on
+	// your Signet".
+	m_list->setAccessibleName(m_titleLabel->text());
+	m_list->setAccessibleDescription(m_countLabel->text());
 }
 
 void LoggedInWidget::updateShortcutBar()
@@ -1414,6 +1421,23 @@ void LoggedInWidget::listSelectionChanged(esdbEntry *entry)
 			bar->selectEntry(entry);
 		}
 	}
+}
+
+// A letter typed in the list goes to the end of the search text, as if
+// the search box had the focus.
+void LoggedInWidget::listTypedForSearch(QKeyEvent *event)
+{
+	QLineEdit *edit = m_search->lineEdit();
+	edit->setFocus(Qt::OtherFocusReason);
+	edit->deselect();
+	edit->end(false);
+	QKeyEvent copy(event->type(), event->key(), event->modifiers(), event->text(), event->isAutoRepeat(), event->count());
+	QCoreApplication::sendEvent(edit, &copy);
+}
+
+void LoggedInWidget::listBackToSearch()
+{
+	m_search->lineEdit()->setFocus(Qt::OtherFocusReason);
 }
 
 void LoggedInWidget::listActionClicked(esdbEntry *entry, int action)

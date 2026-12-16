@@ -2,20 +2,33 @@
 #define ENTRYLIST_H
 
 #include <QAbstractScrollArea>
+#include <QAccessible>
 #include <QColor>
+#include <QHash>
 #include <QList>
+#include <QPair>
 #include <QString>
 
 struct esdbEntry;
+class QKeyEvent;
 
 //
 // The list of accounts (or bookmarks, or other entries) in the main
 // area. Each row has its own buttons: Copy username, Copy password, Type
 // login and ... for accounts.
 //
+// Tab moves into the list from the search box. There, the arrow keys,
+// Page Up, Page Down, Home and End choose a row, Left and Right move
+// between its buttons, and Enter or Space presses the button (or opens
+// the ... menu on the row itself). Typing goes back to the search box.
+// Screen readers see each row as a list item, with its buttons inside.
+//
 class EntryList : public QAbstractScrollArea
 {
 	Q_OBJECT
+	friend class EntryListAccessible;
+	friend class EntryRowAccessible;
+	friend class EntryButtonAccessible;
 public:
 	enum Action {
 		NoAction,
@@ -41,6 +54,7 @@ public:
 	};
 
 	explicit EntryList(QWidget *parent = nullptr);
+	~EntryList() override;
 
 	void setRows(const QList<Row> &rows);
 	// Show each entry's folder next to its name.
@@ -99,6 +113,10 @@ signals:
 	// Double-click or right-click: the ... menu.
 	void menuRequested(esdbEntry *entry);
 	void emptyButtonClicked();
+	// A key for the search box, typed while the list had the focus.
+	void typedForSearch(QKeyEvent *event);
+	// Escape: back to the search box.
+	void backToSearch();
 
 protected:
 	void paintEvent(QPaintEvent *event) override;
@@ -109,6 +127,9 @@ protected:
 	void mouseDoubleClickEvent(QMouseEvent *event) override;
 	void contextMenuEvent(QContextMenuEvent *event) override;
 	void leaveEvent(QEvent *event) override;
+	void keyPressEvent(QKeyEvent *event) override;
+	void focusInEvent(QFocusEvent *event) override;
+	void focusOutEvent(QFocusEvent *event) override;
 	bool viewportEvent(QEvent *event) override;
 	void scrollContentsBy(int dx, int dy) override;
 
@@ -137,9 +158,32 @@ private:
 	esdbEntry *m_revealEntry;
 	QString m_revealText;
 	esdbEntry *m_menuEntry;
+	// The row button that has the keyboard focus, in the selected row.
+	// NoAction is the row itself.
+	Action m_focusAction;
 
 	Hit m_hover;
 	Hit m_pressed;
+
+	// Stand-ins for the rows and their buttons, for screen readers. They
+	// are made when a screen reader asks for them, and dropped when their
+	// row leaves the list.
+	mutable QHash<esdbEntry *, QAccessible::Id> m_accessibleRows;
+	mutable QHash<QPair<esdbEntry *, int>, QAccessible::Id> m_accessibleButtons;
+	mutable QAccessible::Id m_accessibleEmptyButton;
+	QAccessibleInterface *accessibleRow(esdbEntry *entry) const;
+	QAccessibleInterface *accessibleButton(esdbEntry *entry, Action action) const;
+	QAccessibleInterface *accessibleFocus() const;
+	void dropAccessible(bool keepShown);
+	void notifyAccessibleFocus();
+	void notifyAccessibleName(esdbEntry *entry, Action action);
+	QString accessibleRowText(int row) const;
+	QString accessibleButtonName(esdbEntry *entry, Action action) const;
+
+	bool actionEnabled(esdbEntry *entry, Action action) const;
+	void pressAction(esdbEntry *entry, Action action);
+	void setFocusAction(Action action);
+	void moveFocusAction(int step);
 
 	void relayout();
 	// Sizes that depend on the list spacing, in design pixels.

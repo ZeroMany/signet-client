@@ -214,6 +214,8 @@ private slots:
 	void listActionClicked(esdbEntry *entry, int action);
 	void listMenuRequested(esdbEntry *entry);
 	void listSelectionChanged(esdbEntry *entry);
+	void listTypedForSearch(QKeyEvent *event);
+	void listBackToSearch();
 	void toggleSort();
 	void tick();
 	void clearRowState();
