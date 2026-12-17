@@ -286,15 +286,15 @@ LoggedInWidget::LoggedInWidget(QProgressBar *loading_progress, MainWindow *mw, Q
 	// Keyboard shortcuts. Lock (Ctrl L) and Lock and exit (Ctrl Q) belong
 	// to the main window.
 	//
-	struct { int keys; const char *slot; } shortcuts[] = {
-		{ int(Qt::CTRL | Qt::SHIFT | Qt::Key_C), SLOT(shortcutCopyUsername()) },
-		{ int(Qt::CTRL | Qt::Key_C), SLOT(shortcutCopyPassword()) },
-		{ int(Qt::CTRL | Qt::Key_T), SLOT(shortcutTypeLogin()) },
-		{ int(Qt::CTRL | Qt::Key_O), SLOT(shortcutOpenWebsite()) },
-		{ int(Qt::CTRL | Qt::Key_F), SLOT(shortcutSearch()) }
+	struct { QKeySequence keys; const char *slot; } shortcuts[] = {
+		{ QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_C), SLOT(shortcutCopyUsername()) },
+		{ QKeySequence(Qt::CTRL | Qt::Key_C), SLOT(shortcutCopyPassword()) },
+		{ QKeySequence(Qt::CTRL | Qt::Key_T), SLOT(shortcutTypeLogin()) },
+		{ QKeySequence(Qt::CTRL | Qt::Key_O), SLOT(shortcutOpenWebsite()) },
+		{ QKeySequence(Qt::CTRL | Qt::Key_F), SLOT(shortcutSearch()) }
 	};
 	for (auto &s : shortcuts) {
-		QShortcut *sc = new QShortcut(QKeySequence(s.keys), this);
+		QShortcut *sc = new QShortcut(s.keys, this);
 		sc->setContext(Qt::WindowShortcut);
 		connect(sc, SIGNAL(activated()), this, s.slot);
 	}
@@ -1260,7 +1260,7 @@ void LoggedInWidget::updateHeader()
 void LoggedInWidget::updateShortcutBar()
 {
 	QList<QPair<QString, QString> > items;
-	auto key = [](int k) {
+	auto key = [](QKeyCombination k) {
 		return Theme::keyText(QKeySequence(k));
 	};
 	if (isAccountsPage()) {
@@ -1491,7 +1491,7 @@ void LoggedInWidget::showEntryMenu(esdbEntry *entry, const QRect &anchor)
 		}
 		return a;
 	};
-	auto key = [](int k) {
+	auto key = [](QKeyCombination k) {
 		return Theme::keyText(QKeySequence(k));
 	};
 	bool pinned = m_pins.contains(entry->id);

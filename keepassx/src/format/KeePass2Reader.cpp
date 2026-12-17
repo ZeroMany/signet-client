@@ -17,6 +17,8 @@
 
 #include "KeePass2Reader.h"
 
+#include <memory>
+
 #include <QBuffer>
 #include <QFile>
 #include <QIODevice>
@@ -45,8 +47,8 @@ KeePass2Reader::KeePass2Reader()
 
 Database* KeePass2Reader::readDatabase(QIODevice* device, const CompositeKey& key, bool keepDatabase)
 {
-    QScopedPointer<Database> db(new Database());
-    m_db = db.data();
+    std::unique_ptr<Database> db(new Database());
+    m_db = db.get();
     m_device = device;
     m_error = false;
     m_errorStr.clear();
@@ -179,7 +181,7 @@ Database* KeePass2Reader::readDatabase(QIODevice* device, const CompositeKey& ke
     if (xmlReader.hasError()) {
         raiseError(xmlReader.errorString());
         if (keepDatabase) {
-            return db.take();
+            return db.release();
         }
         else {
             return nullptr;
@@ -196,7 +198,7 @@ Database* KeePass2Reader::readDatabase(QIODevice* device, const CompositeKey& ke
         }
     }
 
-    return db.take();
+    return db.release();
 }
 
 Database* KeePass2Reader::readDatabase(const QString& filename, const CompositeKey& key)
@@ -207,14 +209,14 @@ Database* KeePass2Reader::readDatabase(const QString& filename, const CompositeK
         return nullptr;
     }
 
-    QScopedPointer<Database> db(readDatabase(&file, key));
+    std::unique_ptr<Database> db(readDatabase(&file, key));
 
     if (file.error() != QFile::NoError) {
         raiseError(file.errorString());
         return nullptr;
     }
 
-    return db.take();
+    return db.release();
 }
 
 bool KeePass2Reader::hasError()
