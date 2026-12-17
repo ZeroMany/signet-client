@@ -43,6 +43,8 @@ jobs:
         with:
           submodules: true
           persist-credentials: false
+      # The libraries after qt6-static are the ones it was built with. Its
+      # package doesn't install them, but a static app has to link them.
       - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
         with:
           msystem: UCRT64
@@ -51,6 +53,15 @@ jobs:
             mingw-w64-ucrt-x86_64-make
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-qt6-static
+            mingw-w64-ucrt-x86_64-harfbuzz
+            mingw-w64-ucrt-x86_64-libtiff
+            mingw-w64-ucrt-x86_64-libwebp
+            mingw-w64-ucrt-x86_64-libpng
+            mingw-w64-ucrt-x86_64-libjpeg-turbo
+            mingw-w64-ucrt-x86_64-pcre2
+            mingw-w64-ucrt-x86_64-brotli
+            mingw-w64-ucrt-x86_64-bzip2
+            mingw-w64-ucrt-x86_64-libb2
             mingw-w64-ucrt-x86_64-zlib
             mingw-w64-ucrt-x86_64-libgcrypt
             mingw-w64-ucrt-x86_64-openssl
