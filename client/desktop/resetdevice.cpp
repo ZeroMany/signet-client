@@ -1,22 +1,20 @@
 #include "resetdevice.h"
 
 #include <QBoxLayout>
-#include <QPushButton>
 #include <QMessageBox>
 #include <QLabel>
 #include <QDialog>
 #include <QCoreApplication>
 #include <QProgressBar>
-#include <QStackedWidget>
 #include <QByteArray>
-#include <QSpinBox>
 #include <algorithm>
 #include <random>
-#include <QTextBlock>
 
 #include "buttonwaitdialog.h"
-
+#include "entryform.h"
 #include "mainwindow.h"
+#include "pagewidgets.h"
+#include "theme.h"
 
 #include "signetapplication.h"
 #include "keygeneratorthread.h"
@@ -25,22 +23,21 @@ extern "C" {
 #include "signetdev/host/signetdev.h"
 }
 
-#include "style.h"
-
 ResetDevice::ResetDevice(bool destructive, QWidget *parent) :
-	QDialog(parent),
+	PanelDialog(destructive ? "Reset the Signet" : "Set up your Signet", "device",
+		    destructive ? "Erase everything on it and start over with a new master password." :
+		    "Choose the master password that unlocks it.", parent),
 	m_buttonPrompt(nullptr),
 	m_warningMessage(nullptr),
 	m_passwordEdit_1(nullptr),
 	m_passwordEdit_2(nullptr),
-	m_passwordEdit_1Label(nullptr),
-    m_passwordEdit_2Label(nullptr),
 	m_passwordWarningMessage(nullptr),
 	m_writeProgressLabel(nullptr),
 	m_writeProgressBar(nullptr),
 	m_randomDataProgressLabel(nullptr),
 	m_randomDataProgressBar(nullptr),
 	m_resetButton(nullptr),
+	m_finished(false),
 	m_signetdevCmdToken(-1),
 	m_destructive(destructive)
 {
@@ -49,8 +46,6 @@ ResetDevice::ResetDevice(bool destructive, QWidget *parent) :
 
 	setWindowModality(Qt::WindowModal);
 
-	setWindowTitle("Initialize device");
-
 	SignetApplication *app = SignetApplication::get();
 	connect(app, SIGNAL(signetdevCmdResp(signetdevCmdRespInfo)),
 		this, SLOT(signetdevCmdResp(signetdevCmdRespInfo)));
@@ -58,89 +53,97 @@ ResetDevice::ResetDevice(bool destructive, QWidget *parent) :
 	connect(app, SIGNAL(signetdevGetProgressResp(signetdevCmdRespInfo, signetdev_get_progress_resp_data)),
 		this, SLOT(signetdevGetProgressResp(signetdevCmdRespInfo, signetdev_get_progress_resp_data)));
 
+	m_form = beginSection(QString());
+	m_form->layout()->setContentsMargins(0, 0, 0, 0);
+	m_passwordEdit_1 = addInput("New master password", true);
+	addSpacing(9);
+	m_passwordEdit_2 = addInput("New master password again", true);
+	m_passwordWarningMessage = addError();
+	addSpacing(9);
+	m_authSecurityLevel = addUnlockTime(&m_securityLevelComment);
+	addSpacing(12);
+	m_generatingKeyLabel = addText("Making the keys\u2026");
+	m_generatingKeyLabel->hide();
+	endSection();
 
-	QBoxLayout *layout = new QBoxLayout(QBoxLayout::TopToBottom);
-	layout->setAlignment(Qt::AlignTop);
-	m_passwordEdit_1Label = new genericText("Master password");
-	m_passwordEdit_2Label = new genericText("Master password (repeat)");
-	m_generatingKeyLabel =  new processingText("Generating login key...");
-	m_passwordEdit_1 = new QLineEdit();
-	m_passwordEdit_2 = new QLineEdit();
-	m_passwordEdit_1->setEchoMode(QLineEdit::Password);
-	m_passwordEdit_2->setEchoMode(QLineEdit::Password);
+	// While the Signet erases itself and gathers random data.
+	m_progress = beginSection(QString());
+	m_progress->layout()->setContentsMargins(0, 0, 0, 0);
+	m_writeProgressLabel = addLabel(destructive ? "Erasing the Signet" : "Clearing the Signet");
+	m_writeProgressBar = new QProgressBar();
+	m_writeProgressBar->setRange(0, 100);
+	m_writeProgressBar->setTextVisible(false);
+	m_writeProgressBar->setFixedHeight(Theme::px(8));
+	m_writeProgressBar->setAccessibleName(m_writeProgressLabel->text());
+	m_progress->layout()->addWidget(m_writeProgressBar);
+	addSpacing(12);
+	m_randomDataProgressLabel = addLabel("Gathering random data");
+	m_randomDataProgressBar = new QProgressBar();
+	m_randomDataProgressBar->setRange(0, 100);
+	m_randomDataProgressBar->setTextVisible(false);
+	m_randomDataProgressBar->setFixedHeight(Theme::px(8));
+	m_randomDataProgressBar->setAccessibleName(m_randomDataProgressLabel->text());
+	m_progress->layout()->addWidget(m_randomDataProgressBar);
+	addSpacing(12);
+	addText("Keep the Signet plugged in. This takes a minute or two.");
+	endSection();
+	m_progress->hide();
+
+	m_doneText = addText(QString());
+	m_doneText->hide();
+
+	setPrimary(destructive ? "Reset" : "Set up", destructive ? ThemeButton::DangerPrimary : ThemeButton::Primary);
+	m_resetButton = primaryButton();
+	setFooterNote("You\u2019ll hold the Signet\u2019s button to confirm.");
+	finish(560, 600, 440);
+	styleBars();
 
 	connect(m_passwordEdit_1, SIGNAL(textEdited(QString)), this, SLOT(passwordTextChanged(QString)));
 	connect(m_passwordEdit_2, SIGNAL(textEdited(QString)), this, SLOT(passwordTextChanged(QString)));
+	connect(m_resetButton, SIGNAL(clicked()), this, SLOT(reset()));
+	connect(Theme::Notifier::get(), &Theme::Notifier::changed, this, [this]() { styleBars(); });
+	updateButton();
+	m_passwordEdit_1->setFocus();
+}
 
-	m_resetButton = new QPushButton(destructive ? "Reset" : "Initialize");
-	QPushButton *cancel = new QPushButton("Cancel");
-	QObject::connect(m_resetButton, SIGNAL(pressed()), this, SLOT(reset()));
-	QObject::connect(cancel, SIGNAL(pressed()), this, SLOT(close()));
+void ResetDevice::styleBars()
+{
+	const Theme::Palette &c = Theme::colors();
+	QString css = QString("QProgressBar { background: %1; border: none; border-radius: %2px; } "
+			      "QProgressBar::chunk { background: %3; border-radius: %2px; }")
+		      .arg(c.midlight.name()).arg(Theme::px(4)).arg(Theme::accent().name());
+	m_writeProgressBar->setStyleSheet(css);
+	m_randomDataProgressBar->setStyleSheet(css);
+}
 
-	m_writeProgressLabel = new processingText("Clearing device...");
-	m_writeProgressLabel->hide();
-	m_writeProgressBar = new QProgressBar();
-	m_writeProgressBar->setRange(0, 100);
-	m_writeProgressBar->setTextVisible(true);
-	m_writeProgressBar->hide();
-
-	m_randomDataProgressLabel = new processingText("Collecting random data...");
-	m_randomDataProgressLabel->hide();
-	m_randomDataProgressBar = new QProgressBar();
-	m_randomDataProgressBar->setRange(0, 100);
-	m_randomDataProgressBar->setTextVisible(true);
-	m_randomDataProgressBar->hide();
-
-	if (destructive) {
-		m_warningMessage = new errorText("Warning: this permanently erases everything on your Signet.");
-	} else {
-		m_warningMessage = nullptr;
+void ResetDevice::updateButton()
+{
+	if (m_finished) {
+		return;
 	}
-	m_passwordWarningMessage = new errorText("");
-	m_passwordWarningMessage->hide();
-	m_generatingKeyLabel->hide();
-	if (m_destructive) {
-		layout->addWidget(m_warningMessage);
-	}
+	m_resetButton->setEnabled(m_passwordEdit_1->isEnabled() && !m_passwordEdit_1->text().isEmpty() &&
+				  !m_passwordEdit_2->text().isEmpty());
+}
 
-	m_authSecurityLevel = new QSpinBox();
-	m_authSecurityLevel->setRange(1, 8);
-	m_authSecurityLevel->setValue(4);
-
-	m_securityLevelComment = new noteText("Note: The security level controls how long it takes to unlock your device. A value of (4) will secure your data against for most threats and allow you to unlock your device in 1-2 seconds. A value of (8) could increase login times to over a minute.");
-
-	auto securityLevelEdit = new QHBoxLayout();
-	securityLevelEdit->addWidget(new genericText("Security level (1-8)"));
-	securityLevelEdit->addWidget(m_authSecurityLevel);
-
-	layout->addWidget(m_passwordEdit_1Label);
-	layout->addWidget(m_passwordEdit_1);
-	layout->addWidget(m_passwordEdit_2Label);
-	layout->addWidget(m_passwordEdit_2);
-	layout->addWidget(m_passwordWarningMessage);
-	layout->addLayout(securityLevelEdit);
-	layout->addWidget(m_securityLevelComment);
-	layout->addWidget(m_writeProgressLabel);
-	layout->addWidget(m_writeProgressBar);
-	layout->addWidget(m_randomDataProgressLabel);
-	layout->addWidget(m_randomDataProgressBar);
-	layout->addWidget(m_generatingKeyLabel);
-	layout->addWidget(m_resetButton);
-	layout->addWidget(cancel);
-
-	setLayout(layout);
+void ResetDevice::setInputsEnabled(bool enabled)
+{
+	m_passwordEdit_1->setEnabled(enabled);
+	m_passwordEdit_2->setEnabled(enabled);
+	m_authSecurityLevel->setEnabled(enabled);
+	updateButton();
 }
 
 void ResetDevice::passwordTextChanged(QString)
 {
 	m_passwordWarningMessage->hide();
+	updateButton();
 }
 
 void ResetDevice::keyGenerated()
 {
 	std::random_device rd;
 	m_generatingKeyLabel->hide();
-	m_buttonPrompt = new ButtonWaitDialog(m_destructive ? "Reset device" : "Initialize device", m_destructive ? "reset your Signet" : "set up your Signet", this, true);
+	m_buttonPrompt = new ButtonWaitDialog(m_destructive ? "Reset the Signet" : "Set up your Signet", m_destructive ? "reset your Signet" : "set up your Signet", this, true);
 	connect(m_buttonPrompt, SIGNAL(finished(int)), this, SLOT(resetButtonPromptFinished(int)));
 	m_buttonPrompt->show();
 
@@ -161,16 +164,15 @@ void ResetDevice::keyGenerated()
 void ResetDevice::reset()
 {
 	if (m_passwordEdit_1->text() != m_passwordEdit_2->text()) {
-		m_passwordWarningMessage->setText("Passwords don't match, try again");
-		m_passwordWarningMessage->show();
+		setError(m_passwordWarningMessage, "The passwords don\u2019t match. Type them again.");
 		m_passwordEdit_1->setText("");
 		m_passwordEdit_2->setText("");
+		m_passwordEdit_1->setFocus();
+		updateButton();
 		return;
 	}
 	m_passwd = m_passwordEdit_1->text();
-	m_passwordEdit_1->setDisabled(true);
-	m_passwordEdit_2->setDisabled(true);
-	m_resetButton->setDisabled(true);
+	setInputsEnabled(false);
 	m_generatingKeyLabel->show();
 	std::random_device rd;
 
@@ -179,7 +181,7 @@ void ResetDevice::reset()
 
 	hashfn.resize(HASH_FN_SZ);
 	hashfn.data()[0] = 1;
-	hashfn.data()[1] = 11 + m_authSecurityLevel->value();
+	hashfn.data()[1] = 11 + m_authSecurityLevel->currentData().toInt();
 	hashfn.data()[2] = 8;
 	hashfn.data()[3] = 0;
 	hashfn.data()[4] = 1;
@@ -188,7 +190,6 @@ void ResetDevice::reset()
 	for (int i = 0; i < (SALT_SZ_V2/4); i++) {
 		*((uint32_t *)(salt.data() + (i*4))) = rd();
 	}
-	m_securityLevelComment->hide();
 	m_keyGenerator->setParams(m_passwd, hashfn, salt, AES_256_KEY_SIZE);
 	m_keyGenerator->start();
 }
@@ -207,20 +208,17 @@ void ResetDevice::signetdevCmdResp(signetdevCmdRespInfo info)
 
 	switch (code) {
 	case OKAY:
-		m_writeProgressLabel->show();
-		m_writeProgressBar->show();
-		m_randomDataProgressLabel->show();
-		m_randomDataProgressBar->show();
-		if (m_warningMessage) {
-			m_warningMessage->hide();
-		}
+		m_form->hide();
+		m_progress->show();
+		cancelButton()->hide();
+		m_resetButton->hide();
+		setFooterNote(QString());
+		setSubtitle(m_destructive ? "Erasing everything and starting over." : "Getting it ready.");
 		::signetdev_get_progress(NULL, &m_signetdevCmdToken, 0, DS_INITIALIZING);
 		break;
 	case BUTTON_PRESS_TIMEOUT:
 	case BUTTON_PRESS_CANCELED:
-		m_passwordEdit_1->setDisabled(false);
-		m_passwordEdit_2->setDisabled(false);
-		m_resetButton->setDisabled(false);
+		setInputsEnabled(true);
 		break;
 	case SIGNET_ERROR_DISCONNECT:
 	case SIGNET_ERROR_QUIT:
@@ -260,13 +258,20 @@ void ResetDevice::signetdevGetProgressResp(signetdevCmdRespInfo info, signetdev_
 		SignetApplication *app = SignetApplication::get();
 		app->setSalt(m_keyGenerator->getSalt());
 		app->setHashfn(m_keyGenerator->getHashfn());
-		QMessageBox * box = new QMessageBox(QMessageBox::Information,
-						    m_destructive ? "Reset device" : "Initialize device", m_destructive ? "Device reset successfully" : "Device initialized successfully",
-						    QMessageBox::Ok,
-						    this);
-		connect(box, SIGNAL(finished(int)), box, SLOT(deleteLater()));
-		connect(box, SIGNAL(finished(int)), this, SLOT(resetDeviceFinalize()));
-		box->show();
+		// Done: say so here, and Continue goes on to unlocking.
+		m_finished = true;
+		m_progress->hide();
+		setSubtitle(QString());
+		m_doneText->setText(m_destructive ?
+			"Your Signet is reset and empty. Unlock it with your new master password." :
+			"Your Signet is ready. Unlock it with your new master password.");
+		m_doneText->show();
+		setTitle(m_destructive ? "The Signet is reset" : "Your Signet is set up");
+		setPrimary("Continue");
+		m_resetButton->setEnabled(true);
+		disconnect(m_resetButton, SIGNAL(clicked()), this, SLOT(reset()));
+		connect(m_resetButton, SIGNAL(clicked()), this, SLOT(resetDeviceFinalize()));
+		m_resetButton->setFocus();
 	}
 	break;
 	case SIGNET_ERROR_DISCONNECT:
@@ -282,10 +287,8 @@ void ResetDevice::signetdevGetProgressResp(signetdevCmdRespInfo info, signetdev_
 void ResetDevice::resetButtonPromptFinished(int code)
 {
 	if (code != QMessageBox::Ok) {
-		m_securityLevelComment->show();
-		m_passwordEdit_1->setDisabled(false);
-		m_passwordEdit_2->setDisabled(false);
-		m_resetButton->setDisabled(false);
+		m_generatingKeyLabel->hide();
+		setInputsEnabled(true);
 		::signetdev_cancel_button_wait();
 	}
 	m_buttonPrompt->deleteLater();

@@ -6,16 +6,24 @@
 #include <QDialog>
 #include <QProgressBar>
 #include <QMessageBox>
+#include "paneldialog.h"
 #include "signetapplication.h"
 
 class QLabel;
 class CommThread;
 class KeyGeneratorThread;
-class QSpinBox;
+namespace EntryForm {
+class ChoiceBox;
+}
 
 struct signetdevCmdRespInfo;
 
-class ResetDevice : public QDialog
+//
+// Reset (erase everything and start over) and first-time set up: a new
+// master password and unlock time, then the Signet erases itself and
+// gathers random data, with a bar for each.
+//
+class ResetDevice : public PanelDialog
 {
 	Q_OBJECT
 public:
@@ -25,8 +33,9 @@ private:
 	QLabel *m_warningMessage;
 	QLineEdit *m_passwordEdit_1;
 	QLineEdit *m_passwordEdit_2;
-	QLabel *m_passwordEdit_1Label;
-	QLabel *m_passwordEdit_2Label;
+	QWidget *m_form;
+	QWidget *m_progress;
+	QLabel *m_doneText;
 	QLabel *m_generatingKeyLabel;
 	QLabel *m_passwordWarningMessage;
 	QLabel *m_writeProgressLabel;
@@ -34,10 +43,13 @@ private:
 	QLabel *m_randomDataProgressLabel;
 	QProgressBar *m_randomDataProgressBar;
 	QString m_passwd;
-	QPushButton *m_resetButton;
+	ThemeButton *m_resetButton;
 	KeyGeneratorThread *m_keyGenerator;
 	QLabel *m_securityLevelComment;
-	QSpinBox *m_authSecurityLevel;
+	EntryForm::ChoiceBox *m_authSecurityLevel;
+	bool m_finished;
+	void setInputsEnabled(bool enabled);
+	void styleBars();
 
 	int m_signetdevCmdToken;
 	bool m_destructive;
@@ -51,6 +63,7 @@ public slots:
 	void keyGenerated();
 	void resetButtonPromptFinished(int);
 	void passwordTextChanged(QString);
+	void updateButton();
 	void reset();
 };
 

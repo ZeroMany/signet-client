@@ -4,6 +4,7 @@
 #include <QDialog>
 #include <QString>
 
+#include "paneldialog.h"
 #include "signetapplication.h"
 
 class CommThread;
@@ -12,12 +13,19 @@ class QLineEdit;
 class ButtonWaitDialog;
 class QPushButton;
 struct signetdevCmdRespInfo;
-class QSpinBox;
+namespace EntryForm {
+class ChoiceBox;
+}
 namespace HwKey {
 class Rekey;
 }
 
-class ChangeMasterPassword : public QDialog
+//
+// Change master password: the current password, the new one twice and
+// how hard the new keys are to work out. The Signet keeps the vault;
+// only the password that opens it changes.
+//
+class ChangeMasterPassword : public PanelDialog
 {
 	Q_OBJECT
 	QLabel *m_newPasswordWarningMessage;
@@ -27,13 +35,14 @@ class ChangeMasterPassword : public QDialog
 	QLineEdit *m_newPasswordEdit;
 	QLineEdit *m_newPasswordRepeatEdit;
 	ButtonWaitDialog *m_buttonDialog;
-	QPushButton *m_changePasswordBtn;
+	ThemeButton *m_changePasswordBtn;
 	HwKey::Rekey *m_rekey;
 	QByteArray m_newHashfn;
 	QByteArray m_newSalt;
 	int m_signetdevCmdToken;
 	QLabel *m_securityLevelComment;
-	QSpinBox *m_authSecurityLevel;
+	EntryForm::ChoiceBox *m_authSecurityLevel;
+	bool m_busy;
 	void setInputsEnabled(bool enabled);
 public:
 	ChangeMasterPassword(QWidget *parent = 0);
@@ -41,6 +50,7 @@ public:
 signals:
 	void abort();
 	void saltChanged(); // the Signet now has a new salt (and challenge)
+	void passwordChanged();
 public slots:
 	void signetdevCmdResp(signetdevCmdRespInfo info);
 	void keysReady(int status);
@@ -48,6 +58,8 @@ public slots:
 	void changePasswordUi();
 	void newPasswordTextEdited(QString);
 	void oldPasswordTextEdited(QString);
+private slots:
+	void updateButton();
 };
 
 #endif // CHANGEMASTERPASSWORD_H

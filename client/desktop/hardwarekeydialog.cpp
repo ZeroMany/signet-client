@@ -5,17 +5,14 @@ extern "C" {
 };
 
 #include <QBoxLayout>
-#include <QCheckBox>
-#include <QComboBox>
-#include <QGroupBox>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
-#include <QPushButton>
-#include <QRadioButton>
 
 #include "buttonwaitdialog.h"
-#include "style.h"
+#include "entryform.h"
+#include "pagewidgets.h"
+#include "theme.h"
 #include "touchprompt.h"
 #include "hwkey/loginkey.h"
 #include "hwkey/rekey.h"
@@ -23,17 +20,11 @@ extern "C" {
 namespace {
 const char TITLE[] = "YubiKey";
 
-QLineEdit *secretEdit()
-{
-	QLineEdit *e = new QLineEdit();
-	e->setEchoMode(QLineEdit::Password);
-	e->setPlaceholderText("40 characters, 0-9 and a-f");
-	return e;
-}
+enum { DO_REFRESH, DO_REPLACE, DO_DISABLE };
 }
 
 HardwareKeyDialog::HardwareKeyDialog(QWidget *parent, bool refresh) :
-	QDialog(parent),
+	PanelDialog(TITLE, "lock", QString(), parent),
 	m_enabledNow(false),
 	m_slotNow(0),
 	m_padModeNow(HwKey::PAD_UNKNOWN),
@@ -42,7 +33,6 @@ HardwareKeyDialog::HardwareKeyDialog(QWidget *parent, bool refresh) :
 	m_pendingAction(ACTION_ENABLE)
 {
 	setWindowModality(Qt::WindowModal);
-	setWindowTitle(TITLE);
 
 	HwKey::ScryptParams scrypt;
 	HwKey::Config cfg;
@@ -60,111 +50,121 @@ HardwareKeyDialog::HardwareKeyDialog(QWidget *parent, bool refresh) :
 	connect(SignetApplication::get(), SIGNAL(signetdevCmdResp(signetdevCmdRespInfo)),
 		this, SLOT(signetdevCmdResp(signetdevCmdRespInfo)));
 
-	QBoxLayout *layout = new QBoxLayout(QBoxLayout::TopToBottom);
+	setSubtitle(m_enabledNow ?
+		QString("On for this Signet (slot %1). Unlocking needs your master password and a touch "
+			"of the key.").arg(m_slotNow) :
+		QString("Off. Unlocking needs only your master password."));
 
-	m_status = new genericText(m_enabledNow ?
-		QString("A YubiKey is ON for this Signet (slot %1). Unlocking needs your master password "
-			"and a touch of the key.").arg(m_slotNow) :
-		QString("A YubiKey is OFF. Unlocking needs only your master password."));
-	m_status->setWordWrap(true);
-	layout->addWidget(m_status);
-
-	QLabel *about = new noteText(
-		"With a YubiKey switched on, your Signet can only be unlocked with your master password "
-		"AND a touch of your YubiKey. Everything happens on this computer, with no internet. "
-		"Works with YubiKey 5 series and YubiKey NEO (not the blue 'Security Key' or YubiKey Bio).");
-	about->setWordWrap(true);
-	layout->addWidget(about);
-
-	QBoxLayout *pw = new QBoxLayout(QBoxLayout::LeftToRight);
-	m_password = new QLineEdit();
-	m_password->setEchoMode(QLineEdit::Password);
-	pw->addWidget(new genericText("Master password"));
-	pw->addWidget(m_password);
-	layout->addLayout(pw);
+	addText("With a YubiKey switched on, your Signet only unlocks with your master password "
+		"and a touch of your YubiKey. Everything happens on this computer, with no internet. "
+		"It works with the YubiKey 5 series and the YubiKey NEO (not the blue Security Key or "
+		"the YubiKey Bio).");
+	addSpacing(12);
+	m_password = addInput("Master password", true);
+	m_passwordError = addError();
 
 	// Proving the current YubiKey, when one is on.
-	m_currentBox = new QGroupBox("Your current YubiKey");
-	QBoxLayout *cur = new QBoxLayout(QBoxLayout::TopToBottom);
-	cur->addWidget(new noteText("You'll be asked to touch it."));
-	m_useRecovery = new QCheckBox("I don't have it: use its recovery secret instead");
-	m_currentRecovery = secretEdit();
-	cur->addWidget(m_useRecovery);
-	cur->addWidget(m_currentRecovery);
-	m_currentBox->setLayout(cur);
-	layout->addWidget(m_currentBox);
+	m_currentBox = beginSection("Your current YubiKey");
+	addText("You\u2019ll be asked to touch it.");
+	m_useRecovery = addToggle("I don\u2019t have it: use its recovery secret instead");
+	m_currentRecoveryBox = new QWidget();
+	{
+		QVBoxLayout *l = new QVBoxLayout(m_currentRecoveryBox);
+		l->setContentsMargins(0, 0, 0, 0);
+		l->setSpacing(Theme::px(7));
+		m_currentRecovery = EntryForm::makeInput("Recovery secret");
+		m_currentRecovery->setEchoMode(QLineEdit::Password);
+		m_currentRecovery->setPlaceholderText("40 characters, 0-9 and a-f");
+		EntryForm::addShowToggle(m_currentRecovery, "recovery secret");
+		l->addWidget(EntryForm::fieldLabel("Recovery secret", m_currentRecovery));
+		l->addWidget(m_currentRecovery);
+	}
+	m_currentBox->layout()->addWidget(m_currentRecoveryBox);
+	endSection();
 
-	m_actionBox = new QGroupBox("What do you want to do?");
-	QBoxLayout *act = new QBoxLayout(QBoxLayout::TopToBottom);
-	m_refresh = new QRadioButton("Refresh the challenge (keep this YubiKey and password)");
-	m_refreshCheckBackup = new QCheckBox("Also check that a backup YubiKey still matches");
-	QLabel *refreshNote = new noteText(
-		"Gives your Signet a new random challenge, so an answer your YubiKey gave before can no "
-		"longer unlock it. Your password, your YubiKeys and the recovery secret keep working.");
-	refreshNote->setWordWrap(true);
-	m_replace = new QRadioButton("Switch to a different YubiKey or slot");
-	m_disable = new QRadioButton("Turn the YubiKey off (password only)");
-	(refresh ? m_refresh : m_replace)->setChecked(true);
-	act->addWidget(m_refresh);
-	act->addWidget(refreshNote);
-	act->addWidget(m_refreshCheckBackup);
-	act->addWidget(m_replace);
-	act->addWidget(m_disable);
-	m_actionBox->setLayout(act);
-	layout->addWidget(m_actionBox);
+	m_actionBox = beginSection("What to do");
+	m_action = new PageUi::Segmented(QStringList() << "Refresh the challenge" << "Switch key or slot" << "Turn off",
+				 "What to do");
+	m_action->setCurrent(refresh ? DO_REFRESH : DO_REPLACE);
+	m_actionBox->layout()->addWidget(m_action);
+	m_actionNote = addText(QString());
+	m_refreshCheckRow = new QWidget();
+	{
+		QVBoxLayout *l = new QVBoxLayout(m_refreshCheckRow);
+		l->setContentsMargins(0, 0, 0, 0);
+		QHBoxLayout *row = new QHBoxLayout();
+		row->setSpacing(Theme::px(10));
+		m_refreshCheckBackup = new PageUi::ToggleSwitch("Also check a backup YubiKey");
+		row->addWidget(m_refreshCheckBackup, 0, Qt::AlignTop);
+		row->addWidget(PageUi::makeLabel("Also check that a backup YubiKey still matches", 13, 400,
+						 Theme::colors().buttonText), 1);
+		l->addLayout(row);
+	}
+	m_actionBox->layout()->addWidget(m_refreshCheckRow);
+	endSection();
 
 	// Setting up a (new) YubiKey.
-	m_newBox = new QGroupBox(m_enabledNow ? "The YubiKey to use from now on" : "Set up your YubiKey");
-	QBoxLayout *nb = new QBoxLayout(QBoxLayout::TopToBottom);
-	QLabel *howto = new noteText(
-		"First, set up a challenge-response slot with Yubico's free YubiKey Manager: Applications, "
-		"OTP, pick a slot, Configure, Challenge-response. Click Generate, WRITE DOWN the secret key "
-		"shown, and tick 'Require touch'. (Command line: ykman otp chalresp --touch --generate 2.) "
-		"A slot already used for KeePassXC works too.");
-	howto->setWordWrap(true);
-	nb->addWidget(howto);
-	QBoxLayout *slotRow = new QBoxLayout(QBoxLayout::LeftToRight);
-	m_slot = new QComboBox();
-	m_slot->addItem("Slot 2 (long touch)", 2);
-	m_slot->addItem("Slot 1 (short touch)", 1);
-	slotRow->addWidget(new genericText("Slot"));
-	slotRow->addWidget(m_slot);
-	nb->addLayout(slotRow);
-	QLabel *recoveryNote = new noteText(
-		"If this YubiKey is lost or breaks, you will need its secret or a backup YubiKey to get "
-		"into your vault. Show the app you have one before it switches on:");
-	recoveryNote->setWordWrap(true);
-	nb->addWidget(recoveryNote);
-	m_proofSecret = new QRadioButton("I wrote down the slot's secret. Here it is:");
-	m_proofSecretEdit = secretEdit();
-	m_proofBackup = new QRadioButton("I have a backup YubiKey programmed with the same secret");
-	m_proofSecret->setChecked(true);
-	nb->addWidget(m_proofSecret);
-	nb->addWidget(m_proofSecretEdit);
-	nb->addWidget(m_proofBackup);
-	m_newBox->setLayout(nb);
-	layout->addWidget(m_newBox);
+	m_newBox = beginSection(m_enabledNow ? "The YubiKey to use from now on" : "Set up your YubiKey");
+	addText("First, set up a challenge-response slot with Yubico\u2019s free YubiKey Manager: "
+		"Applications, OTP, pick a slot, Configure, Challenge-response. Click Generate, write down "
+		"the secret key it shows, and tick Require touch. (On the command line: ykman otp chalresp "
+		"--touch --generate 2.) A slot already used for KeePassXC works too.");
+	addSpacing(6);
+	m_slot = new EntryForm::ChoiceBox("YubiKey slot");
+	m_slot->addChoice("Slot 2 (long touch)", "2");
+	m_slot->addChoice("Slot 1 (short touch)", "1");
+	QLabel *slotLabel = addLabel("Slot");
+	slotLabel->setBuddy(m_slot);
+	m_newBox->layout()->addWidget(m_slot);
+	addSpacing(9);
+	m_proof = new EntryForm::ChoiceBox("If the YubiKey is lost");
+	m_proof->addChoice("I wrote down the slot\u2019s secret", "secret");
+	m_proof->addChoice("I have a backup YubiKey with the same secret", "backup");
+	QLabel *proofLabel = addLabel("If this YubiKey is lost or breaks");
+	proofLabel->setBuddy(m_proof);
+	m_newBox->layout()->addWidget(m_proof);
+	addText("You\u2019ll need the slot\u2019s secret or a backup YubiKey to get into your vault. "
+		"Show the app you have one before it switches on.");
+	m_proofSecretBox = new QWidget();
+	{
+		QVBoxLayout *l = new QVBoxLayout(m_proofSecretBox);
+		l->setContentsMargins(0, Theme::px(4), 0, 0);
+		l->setSpacing(Theme::px(7));
+		m_proofSecretEdit = EntryForm::makeInput("The slot's secret");
+		m_proofSecretEdit->setEchoMode(QLineEdit::Password);
+		m_proofSecretEdit->setPlaceholderText("40 characters, 0-9 and a-f");
+		EntryForm::addShowToggle(m_proofSecretEdit, "secret");
+		l->addWidget(EntryForm::fieldLabel("The slot\u2019s secret", m_proofSecretEdit));
+		l->addWidget(m_proofSecretEdit);
+	}
+	m_newBox->layout()->addWidget(m_proofSecretBox);
+	endSection();
 
-	m_working = new processingText("Working...");
+	addSpacing(12);
+	m_working = addText("Working\u2026");
 	m_working->hide();
-	layout->addWidget(m_working);
 
-	QBoxLayout *buttons = new QBoxLayout(QBoxLayout::LeftToRight);
-	m_applyButton = new QPushButton(m_enabledNow ? "Apply" : "Turn on");
-	QPushButton *close = new QPushButton("Close");
-	buttons->addWidget(m_applyButton);
-	buttons->addWidget(close);
-	layout->addLayout(buttons);
-	setLayout(layout);
+	setPrimary(m_enabledNow ? "Apply" : "Turn on");
+	m_applyButton = primaryButton();
+	cancelButton()->setText("Close");
+	setFooterNote("You\u2019ll press the Signet\u2019s button once to confirm.");
+	finish(620, 760, 460);
+	styleRecoveryInputs();
 
 	connect(m_applyButton, SIGNAL(clicked()), this, SLOT(apply()));
-	connect(close, SIGNAL(clicked()), this, SLOT(close()));
 	connect(m_useRecovery, SIGNAL(toggled(bool)), this, SLOT(updateVisibility()));
-	connect(m_refresh, SIGNAL(toggled(bool)), this, SLOT(updateVisibility()));
-	connect(m_replace, SIGNAL(toggled(bool)), this, SLOT(updateVisibility()));
-	connect(m_disable, SIGNAL(toggled(bool)), this, SLOT(updateVisibility()));
-	connect(m_proofSecret, SIGNAL(toggled(bool)), this, SLOT(updateVisibility()));
+	connect(m_action, SIGNAL(currentChanged(int)), this, SLOT(updateVisibility()));
+	connect(m_proof, SIGNAL(choiceChanged()), this, SLOT(updateVisibility()));
+	connect(m_password, &QLineEdit::textEdited, this, [this]() { setError(m_passwordError, QString()); });
+	connect(Theme::Notifier::get(), &Theme::Notifier::changed, this, [this]() { styleRecoveryInputs(); });
 	updateVisibility();
+	m_password->setFocus();
+}
+
+void HardwareKeyDialog::styleRecoveryInputs()
+{
+	EntryForm::styleInput(m_currentRecovery);
+	EntryForm::styleInput(m_proofSecretEdit);
 }
 
 HardwareKeyDialog::~HardwareKeyDialog()
@@ -177,26 +177,37 @@ HardwareKeyDialog::Action HardwareKeyDialog::currentAction() const
 	if (!m_enabledNow) {
 		return ACTION_ENABLE;
 	}
-	if (m_refresh->isChecked()) {
+	switch (m_action->current()) {
+	case DO_REFRESH:
 		return ACTION_REFRESH;
+	case DO_DISABLE:
+		return ACTION_DISABLE;
+	default:
+		return ACTION_REPLACE;
 	}
-	return m_disable->isChecked() ? ACTION_DISABLE : ACTION_REPLACE;
 }
 
 void HardwareKeyDialog::updateVisibility()
 {
 	m_currentBox->setVisible(m_enabledNow);
-	m_currentRecovery->setVisible(m_useRecovery->isChecked());
+	m_currentRecoveryBox->setVisible(m_useRecovery->isChecked());
 	m_actionBox->setVisible(m_enabledNow);
 	Action action = currentAction();
 	m_newBox->setVisible(action == ACTION_ENABLE || action == ACTION_REPLACE);
-	m_refreshCheckBackup->setVisible(action == ACTION_REFRESH);
-	m_proofSecretEdit->setEnabled(m_proofSecret->isChecked());
+	m_refreshCheckRow->setVisible(action == ACTION_REFRESH);
+	m_proofSecretBox->setVisible(m_proof->currentData() == "secret");
+	m_actionNote->setText(action == ACTION_REFRESH ?
+		QString("Gives your Signet a new random challenge, so an answer your YubiKey gave before can "
+			"no longer unlock it. Your password, your YubiKeys and the recovery secret keep working.") :
+		action == ACTION_DISABLE ?
+		QString("After this, anyone with your master password and your Signet can unlock it, "
+			"without the YubiKey.") :
+		QString("Moves the Signet to another YubiKey, or another slot on this one."));
 	if (m_enabledNow) {
 		m_applyButton->setText(action == ACTION_DISABLE ? "Turn off" :
 				       action == ACTION_REFRESH ? "Refresh" : "Switch key");
+		m_applyButton->setKind(action == ACTION_DISABLE ? ThemeButton::DangerPrimary : ThemeButton::Primary);
 	}
-	adjustSize();
 }
 
 void HardwareKeyDialog::setBusy(bool busy)
@@ -204,6 +215,7 @@ void HardwareKeyDialog::setBusy(bool busy)
 	m_working->setVisible(busy);
 	m_applyButton->setEnabled(!busy);
 	m_password->setEnabled(!busy);
+	m_action->setEnabled(!busy);
 	m_currentBox->setEnabled(!busy);
 	m_actionBox->setEnabled(!busy);
 	m_newBox->setEnabled(!busy);
@@ -243,7 +255,8 @@ void HardwareKeyDialog::apply()
 	}
 
 	if (m_password->text().isEmpty()) {
-		SignetApplication::messageBoxError(QMessageBox::Warning, TITLE, "Enter your master password.", this);
+		setError(m_passwordError, "Type your master password first.");
+		m_password->setFocus();
 		return;
 	}
 
@@ -289,7 +302,7 @@ void HardwareKeyDialog::apply()
 		req.newRequired = true;
 		req.newSlot = m_slot->currentData().toInt();
 		req.knownPadMode = HwKey::PAD_UNKNOWN; // learn it from the key
-		if (m_proofSecret->isChecked()) {
+		if (m_proof->currentData() == "secret") {
 			QString text = m_proofSecretEdit->text();
 			bool ok = HwKey::parseSecret(text, req.proofSecret);
 			HwKey::wipe(text);
@@ -316,7 +329,7 @@ void HardwareKeyDialog::apply()
 void HardwareKeyDialog::backupKeyNeeded()
 {
 	QMessageBox::StandardButton b = QMessageBox::information(this, TITLE,
-		"Your main YubiKey worked.\n\nNow unplug it, plug in your BACKUP YubiKey, and press OK. "
+		"Your main YubiKey worked.\n\nNow unplug it, plug in your backup YubiKey, and press OK. "
 		"You'll be asked to touch the backup key.",
 		QMessageBox::Ok | QMessageBox::Cancel, QMessageBox::Ok);
 	if (b == QMessageBox::Ok) {
@@ -385,7 +398,7 @@ void HardwareKeyDialog::signetdevCmdResp(signetdevCmdRespInfo info)
 				"YubiKeys are unchanged.\n\nBackup files and backup Signets made before now still "
 				"use the old challenge until you make a new backup (or refresh them too).") :
 			QString("Done. From now on your Signet needs your master password and a touch of your "
-				"YubiKey to unlock.\n\nImportant: make a new backup now (Device, Backup to file). "
+				"YubiKey to unlock.\n\nImportant: make a new backup now (Device and backups, Back up now). "
 				"Backups made before today can still be opened with the password alone, so store "
 				"or delete them with that in mind.\n\nKeep the slot's secret or your backup "
 				"YubiKey somewhere safe and separate from your Signet.");
@@ -399,7 +412,7 @@ void HardwareKeyDialog::signetdevCmdResp(signetdevCmdRespInfo info)
 	case BUTTON_PRESS_TIMEOUT:
 	case BUTTON_PRESS_CANCELED:
 		SignetApplication::messageBoxError(QMessageBox::Information, TITLE,
-			"The Signet's button wasn't pressed, so nothing was changed.", this);
+			"The Signet\u2019s button wasn\u2019t pressed, so nothing was changed.", this);
 		break;
 	case SIGNET_ERROR_DISCONNECT:
 	case SIGNET_ERROR_QUIT:

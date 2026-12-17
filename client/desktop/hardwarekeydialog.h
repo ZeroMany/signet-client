@@ -4,16 +4,19 @@
 #include <QDialog>
 #include <QByteArray>
 
+#include "paneldialog.h"
 #include "signetapplication.h"
 
 class QLabel;
 class QLineEdit;
-class QCheckBox;
-class QComboBox;
-class QRadioButton;
-class QPushButton;
-class QGroupBox;
+namespace PageUi {
+class Segmented;
+class ToggleSwitch;
+}
 class ButtonWaitDialog;
+namespace EntryForm {
+class ChoiceBox;
+}
 struct signetdevCmdRespInfo;
 
 namespace HwKey {
@@ -24,7 +27,7 @@ class Rekey;
 // key, or turn it off again. Every change needs the master password and
 // the current YubiKey (or its recovery secret), and is confirmed by
 // pressing the Signet's button.
-class HardwareKeyDialog : public QDialog
+class HardwareKeyDialog : public PanelDialog
 {
 	Q_OBJECT
 public:
@@ -46,28 +49,30 @@ private:
 	Action currentAction() const;
 	void setBusy(bool busy);
 	void showError(int status);
+	void styleRecoveryInputs();
 
 	bool m_enabledNow;
 	int m_slotNow;
 	int m_padModeNow;
 
-	QLabel *m_status;
 	QLineEdit *m_password;
-	QGroupBox *m_currentBox;
-	QCheckBox *m_useRecovery;
+	QLabel *m_passwordError;
+	QWidget *m_currentBox;
+	PageUi::ToggleSwitch *m_useRecovery;
+	QWidget *m_currentRecoveryBox;
 	QLineEdit *m_currentRecovery;
-	QGroupBox *m_actionBox;
-	QRadioButton *m_refresh;
-	QCheckBox *m_refreshCheckBackup;
-	QRadioButton *m_replace;
-	QRadioButton *m_disable;
-	QGroupBox *m_newBox;
-	QComboBox *m_slot;
-	QRadioButton *m_proofSecret;
+	QWidget *m_actionBox;
+	PageUi::Segmented *m_action;  // Refresh, Switch key, Turn off
+	QLabel *m_actionNote;
+	QWidget *m_refreshCheckRow;
+	PageUi::ToggleSwitch *m_refreshCheckBackup;
+	QWidget *m_newBox;
+	EntryForm::ChoiceBox *m_slot;
+	EntryForm::ChoiceBox *m_proof;
+	QWidget *m_proofSecretBox;
 	QLineEdit *m_proofSecretEdit;
-	QRadioButton *m_proofBackup;
 	QLabel *m_working;
-	QPushButton *m_applyButton;
+	ThemeButton *m_applyButton;
 
 	HwKey::Rekey *m_rekey;
 	ButtonWaitDialog *m_buttonDialog;

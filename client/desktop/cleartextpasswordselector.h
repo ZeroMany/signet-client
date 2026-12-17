@@ -7,11 +7,11 @@
 #include <QStringList>
 #include <QList>
 
-class QRadioButton;
-class QPushButton;
+class QLabel;
 struct cleartext_pass;
 struct signetdevCmdRespInfo;
 
+#include "paneldialog.h"
 #include "signetapplication.h"
 
 extern "C" {
@@ -22,22 +22,31 @@ extern "C" {
 
 class ButtonWaitDialog;
 
-class cleartextPasswordSelector : public QDialog
+//
+// Password slots: the Signet's four slots, each with its name and Edit
+// (or Set up for an empty one) and Clear.
+//
+class cleartextPasswordSelector : public PanelDialog
 {
 	Q_OBJECT
-	QList<QRadioButton *> m_slotButtons;
-	QPushButton *m_openButton;
-	QPushButton *m_deleteButton;
+	struct SlotRow {
+		QLabel *name;
+		ThemeButton *open;
+		ThemeButton *clear;
+	};
+	QList<SlotRow> m_rows;
 	QVector<int> m_formats;
+	QStringList m_names;
 	int m_signetdevCmdToken;
 	int m_index;
 	ButtonWaitDialog *m_buttonWaitDialog;
+	void updateRow(int index);
+	void setBusy(bool busy);
 public:
 	cleartextPasswordSelector(QVector<int> formats, QStringList names, QWidget *parent = NULL);
 private slots:
-	void openPressed();
-	void deletePressed();
-	void selectionPressed();
+	void openPressed(int index);
+	void deletePressed(int index);
 	void signetdevReadCleartextPassword(struct signetdevCmdRespInfo, cleartext_pass);
 	void signetdevCmdResp(signetdevCmdRespInfo);
 	void buttonWaitFinished(int);

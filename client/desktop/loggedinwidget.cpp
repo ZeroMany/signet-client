@@ -248,6 +248,7 @@ LoggedInWidget::LoggedInWidget(QProgressBar *loading_progress, MainWindow *mw, Q
 	m_bottomLayout = new QVBoxLayout();
 	m_bottomLayout->setContentsMargins(Theme::px(8), Theme::px(10), Theme::px(8), Theme::px(14));
 	m_bottomLayout->setSpacing(Theme::px(10));
+	m_pageToast = nullptr;
 	m_toast = new ToastCard();
 	connect(m_toast, SIGNAL(clearNow()), this, SLOT(clearClipboardNow()));
 	m_bottomLayout->addWidget(m_toast);
@@ -1704,6 +1705,26 @@ void LoggedInWidget::clearRowState()
 	m_rowStateAction = EntryList::NoAction;
 	m_rowState = EntryList::Idle;
 	m_list->setActionState(nullptr, EntryList::NoAction, EntryList::Idle);
+}
+
+void LoggedInWidget::notifyDone(const QString &title, const QString &text)
+{
+	if (m_pages->currentWidget() == m_main) {
+		showToast(ToastCard::Check, title, text);
+		return;
+	}
+	// The Device and Settings pages have no note area of their own:
+	// float one over the bottom of the page.
+	if (!m_pageToast) {
+		m_pageToast = new ToastCard(m_pages);
+	}
+	m_pageToast->showNote(ToastCard::Check, title, text, false, 4200);
+	int margin = Theme::px(16);
+	int w = qMin(m_pages->width() - 2 * margin, m_pageToast->sizeHint().width());
+	int h = m_pageToast->sizeHint().height();
+	m_pageToast->setGeometry((m_pages->width() - w) / 2, m_pages->height() - h - margin, w, h);
+	m_pageToast->raise();
+	m_pageToast->show();
 }
 
 void LoggedInWidget::showToast(int icon, const QString &title, const QString &text, bool canClear)

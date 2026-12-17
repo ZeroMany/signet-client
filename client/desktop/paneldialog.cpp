@@ -1,0 +1,272 @@
+#include "paneldialog.h"
+
+#include "entryform.h"
+#include "pagewidgets.h"
+#include "theme.h"
+
+#include <QAction>
+#include <QBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPainter>
+
+using namespace PageUi;
+
+PanelDialog::PanelDialog(const QString &title, const QString &icon, const QString &subtitle, QWidget *parent) :
+	QDialog(parent)
+{
+	const Theme::Palette &c = Theme::colors();
+	setWindowTitle(title);
+	setAttribute(Qt::WA_StyledBackground, false);
+
+	QVBoxLayout *outer = new QVBoxLayout(this);
+	outer->setContentsMargins(0, 0, 0, 0);
+	outer->setSpacing(0);
+
+	m_tile = new EntryForm::IconTile(icon);
+	m_title = makeLabel(title, 20, 700, c.text, false);
+	m_title->setTextFormat(Qt::PlainText);
+	QWidget *head = new QWidget();
+	QHBoxLayout *hl = new QHBoxLayout(head);
+	hl->setContentsMargins(Theme::px(24), Theme::px(24), Theme::px(24), Theme::px(4));
+	hl->setSpacing(Theme::px(16));
+	hl->addWidget(m_tile, 0, Qt::AlignVCenter);
+	QVBoxLayout *words = new QVBoxLayout();
+	words->setSpacing(Theme::px(3));
+	words->addWidget(m_title);
+	m_subtitle = makeLabel(subtitle, 13, 400, c.textSoft);
+	m_subtitle->setVisible(!subtitle.isEmpty());
+	words->addWidget(m_subtitle);
+	hl->addLayout(words, 1);
+	outer->addWidget(head);
+
+	EntryForm::FormArea *scroll = new EntryForm::FormArea();
+	QWidget *form = new QWidget();
+	form->setAutoFillBackground(false);
+	m_body = new QVBoxLayout(form);
+	m_body->setContentsMargins(Theme::px(24), Theme::px(20), Theme::px(24), Theme::px(22));
+	m_body->setSpacing(Theme::px(7));
+	m_body->setAlignment(Qt::AlignTop);
+	m_target = m_body;
+	scroll->setWidget(form);
+	outer->addWidget(scroll, 1);
+
+	QWidget *foot = new SettingRow(true, true);
+	QHBoxLayout *buttons = new QHBoxLayout(foot);
+	buttons->setContentsMargins(Theme::px(24), Theme::px(16), Theme::px(24), Theme::px(16));
+	buttons->setSpacing(Theme::px(12));
+	m_footerIcon = iconLabel("device", c.textSoft, 18);
+	m_footerIcon->hide();
+	buttons->addWidget(m_footerIcon, 0, Qt::AlignVCenter);
+	m_footerNote = makeLabel(QString(), 13, 400, c.textSoft);
+	m_footerNote->hide();
+	buttons->addWidget(m_footerNote, 1);
+	buttons->addStretch(0);
+	m_cancel = new ThemeButton("Cancel", ThemeButton::Outline);
+	m_cancel->setMetrics(40, 10, 14, 16);
+	buttons->addWidget(m_cancel);
+	m_primary = new ThemeButton(QString(), ThemeButton::Primary);
+	m_primary->setMetrics(40, 10, 14, 20);
+	m_primary->hide();
+	buttons->addWidget(m_primary);
+	outer->addWidget(foot);
+
+	connect(m_cancel, SIGNAL(clicked()), this, SLOT(reject()));
+	connect(Theme::Notifier::get(), SIGNAL(changed()), this, SLOT(restyle()));
+}
+
+void PanelDialog::setPrimary(const QString &text, ThemeButton::Kind kind)
+{
+	m_primary->setText(text);
+	m_primary->setKind(kind);
+	m_primary->setVisible(!text.isEmpty());
+	m_primary->updateGeometry();
+}
+
+void PanelDialog::setFooterNote(const QString &text, const QString &icon)
+{
+	m_footerNote->setText(text);
+	m_footerNote->setVisible(!text.isEmpty());
+	m_footerIcon->setVisible(!text.isEmpty() && !icon.isEmpty());
+	if (!icon.isEmpty()) {
+		m_footerIcon->setPixmap(Theme::pixmap(icon, Theme::colors().textSoft, 18));
+	}
+}
+
+void PanelDialog::setTitle(const QString &title)
+{
+	setWindowTitle(title);
+	m_title->setText(title);
+}
+
+void PanelDialog::setSubtitle(const QString &subtitle)
+{
+	m_subtitle->setText(subtitle);
+	m_subtitle->setVisible(!subtitle.isEmpty());
+}
+
+void PanelDialog::finish(int width, int height, int minHeight)
+{
+	m_body->addStretch(1);
+	styleInputs();
+	EntryForm::sizeDialog(this, width, height, minHeight);
+}
+
+QLabel *PanelDialog::addLabel(const QString &text)
+{
+	QLabel *l = makeLabel(text, 13, 600, Theme::colors().buttonText, false);
+	m_target->addWidget(l);
+	return l;
+}
+
+QLabel *PanelDialog::addText(const QString &text)
+{
+	QLabel *l = makeLabel(text, 13, 400, Theme::colors().textSoft);
+	m_target->addWidget(l);
+	return l;
+}
+
+QLabel *PanelDialog::addError()
+{
+	QLabel *l = makeLabel(QString(), 13, 600, Theme::colors().danger);
+	l->hide();
+	m_target->addWidget(l);
+	return l;
+}
+
+void PanelDialog::setError(QLabel *error, const QString &text)
+{
+	error->setText(text);
+	error->setVisible(!text.isEmpty());
+}
+
+QLineEdit *PanelDialog::addInput(const QString &label, bool secret)
+{
+	QLineEdit *e = EntryForm::makeInput(label);
+	m_target->addWidget(EntryForm::fieldLabel(label, e));
+	m_target->addWidget(e);
+	if (secret) {
+		e->setEchoMode(QLineEdit::Password);
+		EntryForm::addShowToggle(e, label.toLower());
+	}
+	m_inputs.append(e);
+	// Return goes on to the main button, or to the next box while the
+	// main button can't be used yet.
+	connect(e, &QLineEdit::returnPressed, this, [this]() {
+		if (m_primary->isVisible() && m_primary->isEnabled()) {
+			m_primary->click();
+		} else {
+			focusNextChild();
+		}
+	});
+	return e;
+}
+
+void PanelDialog::addSpacing(int px)
+{
+	m_target->addSpacing(Theme::px(px));
+}
+
+ToggleSwitch *PanelDialog::addToggle(const QString &text)
+{
+	QHBoxLayout *row = new QHBoxLayout();
+	row->setContentsMargins(0, Theme::px(2), 0, Theme::px(2));
+	row->setSpacing(Theme::px(10));
+	ToggleSwitch *toggle = new ToggleSwitch(text);
+	row->addWidget(toggle, 0, Qt::AlignTop);
+	QLabel *label = makeLabel(text, 13, 400, Theme::colors().buttonText);
+	label->setBuddy(toggle);
+	row->addWidget(label, 1);
+	m_target->addLayout(row);
+	return toggle;
+}
+
+EntryForm::ChoiceBox *PanelDialog::addUnlockTime(QLabel **help)
+{
+	EntryForm::ChoiceBox *box = new EntryForm::ChoiceBox("Unlock time");
+	const char *levels[] = {
+		"1: quickest, weakest",
+		"2",
+		"3",
+		"4: a second or two (recommended)",
+		"5",
+		"6",
+		"7",
+		"8: a minute or more, strongest",
+	};
+	for (int i = 0; i < 8; i++) {
+		box->addChoice(levels[i], QString::number(i + 1));
+	}
+	box->setCurrentData("4");
+	QLabel *label = addLabel("Unlock time");
+	label->setBuddy(box);
+	m_target->addWidget(box);
+	QLabel *text = addText("How long the Signet takes to open the vault. Longer is harder to "
+			       "break into: 4 protects against most threats.");
+	if (help) {
+		*help = text;
+	}
+	return box;
+}
+
+QWidget *PanelDialog::beginSection(const QString &title)
+{
+	QWidget *section = new QWidget();
+	QVBoxLayout *l = new QVBoxLayout(section);
+	l->setContentsMargins(0, Theme::px(16), 0, 0);
+	l->setSpacing(Theme::px(7));
+	if (!title.isEmpty()) {
+		l->addWidget(makeLabel(title, 15, 700, Theme::colors().text, false));
+		l->addSpacing(Theme::px(2));
+	}
+	m_body->addWidget(section);
+	m_target = l;
+	return section;
+}
+
+void PanelDialog::endSection()
+{
+	m_target = m_body;
+}
+
+void PanelDialog::styleInputs()
+{
+	for (QLineEdit *e : m_inputs) {
+		EntryForm::styleInput(e);
+	}
+}
+
+void PanelDialog::restyle()
+{
+	styleInputs();
+	update();
+}
+
+void PanelDialog::paintEvent(QPaintEvent *event)
+{
+	Q_UNUSED(event);
+	QPainter p(this);
+	p.fillRect(rect(), Theme::colors().panel);
+}
+
+namespace EntryForm {
+
+void addShowToggle(QLineEdit *edit, const QString &what)
+{
+	QAction *show = edit->addAction(QIcon(), QLineEdit::TrailingPosition);
+	auto update = [edit, show, what]() {
+		bool shown = edit->echoMode() == QLineEdit::Normal;
+		show->setIcon(QIcon(Theme::pixmap(shown ? "eyeOff" : "eye", Theme::colors().textSoft, 18)));
+		QString text = (shown ? "Hide " : "Show ") + what;
+		show->setText(text);
+		show->setToolTip(text);
+	};
+	QObject::connect(show, &QAction::triggered, edit, [edit, update]() {
+		edit->setEchoMode(edit->echoMode() == QLineEdit::Normal ? QLineEdit::Password : QLineEdit::Normal);
+		update();
+	});
+	QObject::connect(Theme::Notifier::get(), &Theme::Notifier::changed, edit, update);
+	update();
+}
+
+}
