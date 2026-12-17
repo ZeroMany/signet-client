@@ -5,11 +5,14 @@
 
 #include <QString>
 #include <QObject>
+#include <QVector>
+
+class QAction;
+class QBoxLayout;
 
 class QWidget;
-class QPushButton;
 class ButtonWaitDialog;
-class QCheckBox;
+class ThemeButton;
 
 class genericFieldEdit : public QObject
 {
@@ -17,18 +20,27 @@ class genericFieldEdit : public QObject
 	QString m_name;
 	QWidget *m_parent;
 	QWidget *m_widget;
-	QPushButton *m_copyButton;
-	QPushButton *m_typeButton;
-	QPushButton *m_deleteButton;
+	ThemeButton *m_copyButton;
+	ThemeButton *m_typeButton;
+	ThemeButton *m_deleteButton;
 	QWidget *m_editWidget;
 	ButtonWaitDialog *m_buttonWait;
 	QVector<u16> m_keysToType;
-	QCheckBox *m_secretCheckbox;
+	QAction *m_showAction;
 	bool m_secretField;
+	bool m_shown;
+	void addButtons(QBoxLayout *layout, bool canRemove, bool outputEnable, Qt::Alignment align);
+	void setShown(bool shown);
 protected:
 	bool m_enableHideCheckbox;
+	// The field: its name above its box, and Copy, Type and Remove
+	// beside it. A secret field has Show in its box. Without output (an entry type's field), the
+	// name and the box share one line.
 	void createWidget(bool canRemove, QWidget *editWidget, bool outputEnable = true);
+	// The same for a box a few lines tall.
 	void createTallWidget(int rows, bool canRemove, QWidget *editWidget);
+	// Restyles the box for the theme.
+	virtual void restyle();
 	virtual void showContent()
 	{
 
@@ -90,7 +102,7 @@ public slots:
 	void copyPressed();
 	void typeFieldFinished(int);
 	void signetdevCmdResp(signetdevCmdRespInfo info);
-	void secretCheckStateChanged(int state);
+	void toggleShown();
 signals:
 	void edited();
 	void editingFinished();

@@ -7,6 +7,8 @@ textBlockFieldEdit::textBlockFieldEdit(const QString &name, bool canRemove, bool
     genericFieldEdit(name, secretField, parent)
 {
 	m_textEdit = new QTextEdit();
+	m_textEdit->setAcceptRichText(false);
+	m_textEdit->setTabChangesFocus(true);
 	connect(m_textEdit, SIGNAL(textChanged()),
 		this, SIGNAL(edited()));
 	createTallWidget(3, canRemove, m_textEdit);

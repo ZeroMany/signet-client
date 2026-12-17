@@ -2,22 +2,21 @@
 #include <QBoxLayout>
 #include <QLineEdit>
 #include <QLabel>
-#include <QPushButton>
-#include <QMessageBox>
+#include <QPainter>
 #include <QString>
-#include <QCheckBox>
-#include <QDesktopServices>
-#include <QCloseEvent>
 
-#include "databasefield.h"
-#include "account.h"
-#include "buttonwaitdialog.h"
 #include "signetapplication.h"
 #include "generic.h"
-#include "generictext.h"
 #include "generictypedesc.h"
 #include "genericfieldseditor.h"
-#include "groupdatabasefield.h"
+#include "entryform.h"
+#include "entryiconprovider.h"
+#include "pagewidgets.h"
+#include "theme.h"
+#include "themebutton.h"
+
+using namespace EntryForm;
+using namespace PageUi;
 
 extern "C" {
 #include "signetdev/host/signetdev.h"
@@ -50,6 +49,7 @@ EditGeneric::EditGeneric(generic *generic, genericTypeDesc *typeDesc, QStringLis
 	m_settingFields = true;
 	setValues();
 	m_settingFields = false;
+	updateTile();
 }
 
 
@@ -74,7 +74,7 @@ void EditGeneric::applyChanges(esdbEntry *e)
 	g->name = entryName();
 	g->fields = m_fields;
 	g->typeId = m_typeDesc->typeId;
-	g->path = m_groupField->text();
+	g->path = m_groupField->folder();
 	m_genericFieldsEditor->saveFields(g->fields);
 }
 
@@ -96,51 +96,128 @@ void EditGeneric::setValues()
 {
 	m_genericNameEdit->setText(m_generic->name);
 	m_genericFieldsEditor->loadFields(m_fields);
-	m_groupField->setText(m_generic->path);
+	m_groupField->setFolder(m_generic->path);
 }
 
 void EditGeneric::setup(QString name)
 {
-	m_genericNameEdit = new QLineEdit(name);
+	const Theme::Palette &c = Theme::colors();
+	setAttribute(Qt::WA_StyledBackground, false);
+	QString typeName = m_typeDesc->name;
 
-	m_groupField = new GroupDatabaseField(120, m_groupList, nullptr);
+	QVBoxLayout *outer = new QVBoxLayout(this);
+	outer->setContentsMargins(0, 0, 0, 0);
+	outer->setSpacing(0);
 
-	QBoxLayout *nameLayout = new QBoxLayout(QBoxLayout::LeftToRight);
-	nameLayout->addWidget(new genericText("Name"));
-	nameLayout->addWidget(m_genericNameEdit);
+	m_tile = new IconTile("note");
+	QLabel *title = makeLabel(windowTitle(), 20, 700, c.text, false);
+	title->setTextFormat(Qt::PlainText);
+	QString subtitle = isNew() ?
+		QString("A new entry of the type \u201C%1\u201D.").arg(typeName) :
+		QString("An entry of the type \u201C%1\u201D.").arg(typeName);
+	QWidget *header = makeHeader(m_tile, title, subtitle);
+	outer->addWidget(header);
 
-	connect(m_genericNameEdit, SIGNAL(textEdited(QString)), this, SLOT(edited()));
-	connect(m_genericNameEdit, SIGNAL(textEdited(QString)), this, SLOT(entryNameEdited()));
-	connect(m_groupField, SIGNAL(textEdited(QString)), this, SLOT(edited()));
+	FormArea *scroll = new FormArea();
+	QWidget *form = new QWidget();
+	form->setAutoFillBackground(false);
+	QGridLayout *g = new QGridLayout(form);
+	g->setContentsMargins(Theme::px(24), Theme::px(20), Theme::px(24), Theme::px(22));
+	g->setHorizontalSpacing(Theme::px(16));
+	g->setVerticalSpacing(Theme::px(16));
+	g->setColumnStretch(0, 1);
+	g->setColumnStretch(1, 1);
+
+	auto column = [](QLabel *label, QWidget *field) {
+		QWidget *w = new QWidget();
+		QVBoxLayout *l = new QVBoxLayout(w);
+		l->setContentsMargins(0, 0, 0, 0);
+		l->setSpacing(Theme::px(7));
+		l->addWidget(label);
+		l->addWidget(field);
+		return w;
+	};
+
+	m_genericNameEdit = makeInput("Name");
+	m_genericNameEdit->setText(name);
+	g->addWidget(column(fieldLabel("Name", m_genericNameEdit), m_genericNameEdit), 0, 0);
+	m_groupField = new FolderPicker(m_groupList);
+	g->addWidget(column(makeLabel("Folder", 13, 600, c.buttonText, false), m_groupField), 0, 1);
 
 	QList<fieldSpec> requiredGenericFields = m_typeDesc->fields;
 
-	if (!m_generic) {
-		bool hasNotes = false;
-		for (auto f : m_typeDesc->fields) {
-			if (!f.name.compare(QString("Notes"), Qt::CaseInsensitive)) {
-				hasNotes = true;
-				break;
-			}
-		}
-		if (!hasNotes) {
-			requiredGenericFields.push_back(fieldSpec(QString("Notes"), QString("text block")));
+	// Every entry has notes, after its type's fields.
+	bool hasNotes = false;
+	for (auto f : m_typeDesc->fields) {
+		if (!f.name.compare(QString("Notes"), Qt::CaseInsensitive)) {
+			hasNotes = true;
+			break;
 		}
 	}
+	if (!hasNotes) {
+		requiredGenericFields.push_back(fieldSpec(QString("Notes"), QString("text block")));
+	}
 
-	m_genericFieldsEditor = new GenericFieldsEditor(requiredGenericFields);
-	connect(m_genericFieldsEditor, SIGNAL(edited()), this, SLOT(edited()));
+	m_genericFieldsEditor = new GenericFieldsEditor(requiredGenericFields, this);
+	g->addWidget(m_genericFieldsEditor, 1, 0, 1, 2);
+	g->setRowStretch(2, 1);
+	scroll->setWidget(form);
+	outer->addWidget(scroll, 1);
 
 	m_settingFields = true;
 	m_genericFieldsEditor->loadFields(m_fields);
 	m_settingFields = false;
 
-	QBoxLayout *mainLayout = new QBoxLayout(QBoxLayout::TopToBottom);
-	mainLayout->setAlignment(Qt::AlignTop);
-	mainLayout->addLayout(nameLayout);
-	mainLayout->addWidget(m_groupField);
-	mainLayout->addWidget(m_genericFieldsEditor);
-	EditEntryDialog::setup(mainLayout);
+	Footer foot = makeFooter(this, "This entry is too big for the Signet. Shorten or remove something to save it.");
+	m_oversized = foot.oversized;
+	m_saveButton = foot.save;
+	outer->addWidget(foot.widget);
+	EditEntryDialog::setupCustom(m_saveButton, m_oversized);
+
+	connect(m_genericNameEdit, SIGNAL(textEdited(QString)), this, SLOT(changed()));
+	connect(m_genericNameEdit, SIGNAL(textEdited(QString)), this, SLOT(entryNameEdited()));
+	connect(m_groupField, SIGNAL(folderChanged()), this, SLOT(changed()));
+	connect(m_genericFieldsEditor, SIGNAL(edited()), this, SLOT(changed()));
+	connect(Theme::Notifier::get(), SIGNAL(changed()), this, SLOT(restyle()));
+
+	QWidget::setTabOrder(m_genericNameEdit, m_groupField);
+	m_genericFieldsEditor->fixTabOrder(m_groupField);
+	restyle();
+	updateTile();
+	sizeDialog(this, 640, 720, 460);
+	m_genericNameEdit->setFocus();
+}
+
+void EditGeneric::paintEvent(QPaintEvent *event)
+{
+	Q_UNUSED(event);
+	QPainter p(this);
+	p.fillRect(rect(), Theme::colors().panel);
+}
+
+void EditGeneric::restyle()
+{
+	styleInput(m_genericNameEdit);
+	update();
+}
+
+void EditGeneric::updateTile()
+{
+	QString name = m_genericNameEdit->text();
+	m_tile->set(name, icons().iconFor(name, QString()));
+}
+
+void EditGeneric::changed()
+{
+	if (m_settingFields) {
+		return;
+	}
+	edited();
+	updateTile();
+	// An entry needs a name.
+	if (m_genericNameEdit->text().trimmed().isEmpty()) {
+		m_saveButton->setEnabled(false);
+	}
 }
 
 EditGeneric::~EditGeneric()

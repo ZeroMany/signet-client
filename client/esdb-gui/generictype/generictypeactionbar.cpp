@@ -37,7 +37,7 @@ void GenericTypeActionBar::editFinished()
 }
 
 GenericTypeActionBar::GenericTypeActionBar(LoggedInWidget *parent, esdbTypeModule *module, bool writeEnabled, bool typeEnabled) :
-	EsdbActionBar(parent, "Data type", writeEnabled, typeEnabled),
+	EsdbActionBar(parent, "Entry type", writeEnabled, typeEnabled),
 	m_module(static_cast<esdbGenericModule *>(module))
 {
 	QPushButton *button;
@@ -61,8 +61,8 @@ void GenericTypeActionBar::deletePressed()
 	int numEntriesOfType = entryMap->size();
 	if (numEntriesOfType > 0) {
 		QMessageBox *box = new QMessageBox(QMessageBox::Warning,
-                           "Delete datatype",
-                           "There are still entries with this data type. If you delete this data type these entries will move to the 'Misc' group.\n\n Delete this data type?",
+                           "Delete entry type",
+                           "Some entries still have this type. If you delete it, they move to the Misc folder.\n\nDelete this entry type?",
                            QMessageBox::Yes | QMessageBox::No,
                            this);
 		box->setWindowModality(Qt::WindowModal);

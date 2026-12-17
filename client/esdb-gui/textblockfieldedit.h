@@ -14,7 +14,8 @@ public:
 	void fromString(const QString &s);
 	QString type()
 	{
-		return QString("Text block");
+		// A secret field keeps its dot, so it stays hidden next time.
+		return QString(isSecretField() ? ".Text block" : "Text block");
 	}
 };
 
