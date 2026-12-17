@@ -1,67 +1,51 @@
 #include "entryrenamedialog.h"
 
-#include <QLineEdit>
-#include <QHBoxLayout>
-#include <QVBoxLayout>
 #include <QLabel>
-#include <QPushButton>
+#include <QLineEdit>
 #include <QString>
-#include <QDialog>
-
-#include "style.h"
 
 EntryRenameDialog::EntryRenameDialog(QString initialName, QWidget *parent) :
-	QDialog(parent),
+	PanelDialog("Import under another name", "edit",
+		    QString("Give the imported \u201c%1\u201d a name of its own, so both are kept.").arg(initialName),
+		    parent),
 	m_okayPressed(false)
 {
 	setWindowModality(Qt::WindowModal);
-	QHBoxLayout *main = new QHBoxLayout();
-	QVBoxLayout *top = new QVBoxLayout();
+	m_newNameEdit = addInput("New name");
+	m_warningLabel = addError();
+	setPrimary("Import");
+	finish(500, 320, 300);
 
-	m_warningLabel = new errorText("New name must not be empty");
-	m_warningLabel->hide();
-
-	top->addLayout(main);
-	top->addWidget(m_warningLabel);
-	setLayout(top);
-
-	setLayout(new QVBoxLayout());
-	QPushButton *okay = new QPushButton("Ok");
-	QPushButton *cancel = new QPushButton("Cancel");
-	m_newNameEdit = new QLineEdit();
-	connect(okay, SIGNAL(pressed()), this, SLOT(okayPressed()));
-	connect(cancel, SIGNAL(pressed()), this, SLOT(cancelPressed()));
+	connect(primaryButton(), SIGNAL(clicked()), this, SLOT(okayPressed()));
 	connect(m_newNameEdit, SIGNAL(textEdited(QString)), this, SLOT(textEdited(QString)));
-	main->addWidget(new QLabel("New entry name:"));
-	main->addWidget(m_newNameEdit);
-	main->addWidget(okay);
-	main->addWidget(cancel);
 	m_newNameEdit->setText(initialName);
+	m_newNameEdit->selectAll();
+	m_newNameEdit->setFocus();
 }
 
 QString EntryRenameDialog::newName()
 {
-	return m_newNameEdit->text();
+	return m_newNameEdit->text().trimmed();
 }
 
 void EntryRenameDialog::okayPressed()
 {
-	if (!m_newNameEdit->text().size()) {
-		m_warningLabel->show();
+	if (newName().isEmpty()) {
+		setError(m_warningLabel, "Type a name for the entry.");
 		return;
 	} else {
 		m_okayPressed = true;
-		close();
+		accept();
 	}
 }
 
 void EntryRenameDialog::cancelPressed()
 {
-	close();
+	reject();
 }
 
 void EntryRenameDialog::textEdited(QString s)
 {
 	if (s.size())
-		m_warningLabel->hide();
+		setError(m_warningLabel, QString());
 }

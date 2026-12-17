@@ -87,7 +87,7 @@ void KeePassImporter::start()
 	}
 
 	KeePassUnlockDialog *unlockDialog = new KeePassUnlockDialog(keePassFile, m_parent);
-	unlockDialog->setWindowTitle(databaseTypeName()+ " Import");
+	unlockDialog->setWindowTitle("Import from KeePass");
 	unlockDialog->setWindowModality(Qt::WindowModal);
 	unlockDialog->exec();
 	m_keePassDatabase = unlockDialog->database();

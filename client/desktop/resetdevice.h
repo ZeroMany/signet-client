@@ -49,7 +49,6 @@ private:
 	EntryForm::ChoiceBox *m_authSecurityLevel;
 	bool m_finished;
 	void setInputsEnabled(bool enabled);
-	void styleBars();
 
 	int m_signetdevCmdToken;
 	bool m_destructive;

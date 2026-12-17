@@ -11,6 +11,8 @@ class LoggedInWidget;
 class ButtonWaitWidget;
 class esdbGenericModule;
 class QDialog;
+class QLabel;
+class PanelDialog;
 class QProgressBar;
 class QStackedWidget;
 
@@ -28,17 +30,19 @@ class DatabaseImportController : public QObject
 	bool m_skipAll;
 	void advanceDbTypeIter();
 	bool nextEntry();
-	QString progressString();
+	QString sourceName();
+	void importPageShown(int page);
 	int m_signetdevCmdToken;
 	bool m_updatePending;
 	bool iteratorsAtEnd();
 	bool m_useUpdateUids;
 
-	QDialog *m_importProgressDialog;
+	PanelDialog *m_importProgressDialog;
 	QStackedWidget *m_importProgressStack;
 	QProgressBar *m_importProgressBar;
 	QLabel *m_importProgressLabel;
 	QLabel *m_importConflictLabel;
+	QLabel *m_importDoneText;
 
 	enum conflictResponse {
 		CONFLICT_RESPONSE_NONE,

@@ -71,7 +71,7 @@ void PassImporter::start()
 	}
 
 	PassImportUnlockDialog *unlockDialog = new PassImportUnlockDialog(this, m_parent);
-	unlockDialog->setWindowTitle(databaseTypeName()+ " Import");
+	unlockDialog->setWindowTitle("Import from pass");
 	unlockDialog->setWindowModality(Qt::WindowModal);
 	if (unlockDialog->exec()) {
 		unlockDialog->deleteLater();

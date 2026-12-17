@@ -9,6 +9,10 @@
 #include "generictypedesc.h"
 #include "generic.h"
 #include "generictext.h"
+#include "pagewidgets.h"
+#include "paneldialog.h"
+#include "theme.h"
+#include "themebutton.h"
 
 #include <QPushButton>
 #include <QDialog>
@@ -78,11 +82,64 @@ void DatabaseImportController::advanceDbTypeIter()
 	}
 }
 
-QString DatabaseImportController::progressString()
+// The name people know the source by.
+QString DatabaseImportController::sourceName()
 {
-	return "(" + QString::number(m_dbTypeIter - m_dbIter.value()->begin() + 1) +
-	       "/" +
-	       QString::number(m_dbIter.value()->size()) + ")";
+	QString name = m_importer->databaseTypeName();
+	if (name.startsWith("KeePass")) {
+		return QString("KeePass");
+	} else if (name.startsWith("Pass")) {
+		return QString("pass");
+	}
+	return name;
+}
+
+void DatabaseImportController::importPageShown(int page)
+{
+	QString source = sourceName();
+	// Only the page shown counts for the size, so a short page doesn't scroll.
+	for (int i = 0; i < m_importProgressStack->count(); i++) {
+		QSizePolicy::Policy p = i == page ? QSizePolicy::Preferred : QSizePolicy::Ignored;
+		m_importProgressStack->widget(i)->setSizePolicy(p, p);
+	}
+	m_importProgressStack->adjustSize();
+	ThemeButton *cancel = m_importProgressDialog->cancelButton();
+	ThemeButton *primary = m_importProgressDialog->primaryButton();
+	cancel->setVisible(page == 0 || page == 1);
+	cancel->setText(page == 1 ? "Stop importing" : "Cancel");
+	primary->setVisible(page == 3);
+	switch (page) {
+	case 1:
+		m_importProgressDialog->setTitle("Already on your Signet");
+		m_importProgressDialog->setSubtitle("Choose what to do with it. The \u201call\u201d choices "
+						    "answer for the rest of this import too.");
+		break;
+	case 3: {
+		m_importProgressDialog->setTitle("Import finished");
+		// Entry types made for the entries don't count as entries.
+		int count = 0;
+		for (esdbEntry *e : m_importEntries) {
+			if (e->type != ESDB_TYPE_GENERIC_TYPE_DESC) {
+				count++;
+			}
+		}
+		if (!count) {
+			m_importProgressDialog->setSubtitle(QString("Nothing new came from %1.").arg(source));
+			m_importDoneText->setText("Every entry was skipped, so your Signet is as it was.");
+		} else {
+			m_importProgressDialog->setSubtitle(count == 1 ?
+							    QString("Imported 1 entry from %1.").arg(source) :
+							    QString("Imported %1 entries from %2.").arg(count).arg(source));
+			m_importDoneText->setText("They\u2019re on your Signet now, in the list with the rest.");
+		}
+		primary->setFocus();
+		break;
+	}
+	default:
+		m_importProgressDialog->setTitle("Importing from " + source);
+		m_importProgressDialog->setSubtitle("Entries go to your Signet one at a time.");
+		break;
+	}
 }
 
 bool DatabaseImportController::iteratorsAtEnd()
@@ -150,7 +207,7 @@ bool DatabaseImportController::nextEntry()
 
 		m_importProgressBar->setMinimum(0);
 		m_importProgressBar->setMaximum(m_importEntries.size());
-		m_importProgressLabel->setText("Imported " + QString::number(m_importIndex) + " of " + QString::number(m_importEntries.size()) + " entries");
+		m_importProgressLabel->setText(QString("Imported %1 of %2 entries").arg(m_importIndex).arg(m_importEntries.size()));
 		m_importProgressBar->setValue(m_importIndex);
 
 		block blk;
@@ -210,12 +267,9 @@ bool DatabaseImportController::nextEntry()
 				fullTitle.remove(0, 1);
 			}
 			if (m_conflictResponse == CONFLICT_RESPONSE_NONE) {
-				QString conflictText =
-						"Import \"" +
-						m_dbIter.key() + "\" " + "entry \"" + fullTitle +
-						"\" " +
-						progressString() +
-						" already exists";
+				int number = m_dbTypeIter - m_dbIter.value()->begin() + 1;
+				QString conflictText = QString("\u201c%1\u201d is already on your Signet (%2, entry %3 of %4).")
+							.arg(fullTitle, m_dbIter.key()).arg(number).arg(m_dbIter.value()->size());
 				m_importConflictLabel->setText(conflictText);
 				m_importProgressStack->setCurrentIndex(1);
 				return true;
@@ -234,7 +288,7 @@ bool DatabaseImportController::nextEntry()
 					overwrite = true;
 				} else if (m_conflictResponse == CONFLICT_RESPONSE_RENAME) {
 					EntryRenameDialog *d = new EntryRenameDialog(importEntry->getTitle(), m_loggedInWidget);
-					d->setWindowTitle(m_importer->databaseTypeName() + " Import");
+					d->setWindowTitle("Import from " + sourceName());
 					d->exec();
 					if (d->isOkayPressed()) {
 						importEntry->setTitle(d->newName());
@@ -343,88 +397,119 @@ void DatabaseImportController::importDone(bool success)
 			m_dbIter = m_db->begin();
 		}
 
-		m_importProgressDialog = new QDialog(m_loggedInWidget);
-		m_importProgressDialog->setWindowTitle(m_importer->databaseTypeName() + " import");
+		QString source = sourceName();
+		m_importProgressDialog = new PanelDialog("Importing from " + source, "folder",
+							 "Entries go to your Signet one at a time.",
+							 m_loggedInWidget);
+		m_importProgressDialog->setWindowTitle("Import from " + source);
 		m_importProgressDialog->setWindowModality(Qt::WindowModal);
-		m_importProgressDialog->setLayout(new QVBoxLayout());
 		m_importProgressStack = new QStackedWidget();
-		m_importProgressDialog->layout()->addWidget(m_importProgressStack);
-		m_importProgressBar = new QProgressBar();
-		m_importConflictLabel = new genericText("");
-
-		QPushButton *progressWidgetCancel = new QPushButton("Cancel");
-		connect(progressWidgetCancel, SIGNAL(pressed()), this, SLOT(importCancel()));
+		m_importProgressDialog->body()->addWidget(m_importProgressStack);
 		connect(m_importProgressDialog, SIGNAL(finished(int)), this, SLOT(importFinished(int)));
 
+		// 0: how far it got.
 		QWidget *progressWidget = new QWidget();
-		QVBoxLayout *vbox = new QVBoxLayout();
+		QVBoxLayout *vbox = new QVBoxLayout(progressWidget);
+		vbox->setContentsMargins(0, 0, 0, 0);
+		vbox->setSpacing(Theme::px(7));
 		vbox->setAlignment(Qt::AlignTop);
-		m_importProgressLabel = new genericText("Importing entries...");
-		m_importProgressLabel->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
-		vbox->addWidget(m_importProgressLabel);
-		vbox->addWidget(m_importProgressBar);
-		vbox->addWidget(progressWidgetCancel);
-		progressWidget->setLayout(vbox);
+		m_importProgressDialog->beginParts(vbox);
+		m_importProgressBar = m_importProgressDialog->addProgress("Importing entries\u2026", &m_importProgressLabel);
+		m_importProgressDialog->addSpacing(12);
+		m_importProgressDialog->addText("Keep the Signet plugged in.");
+		m_importProgressDialog->endSection();
 		m_importProgressStack->addWidget(progressWidget);
 
+		// 1: an entry with the same name is already there.
 		QWidget *conflictWidget = new QWidget();
-		vbox = new QVBoxLayout();
+		vbox = new QVBoxLayout(conflictWidget);
+		vbox->setContentsMargins(0, 0, 0, 0);
+		vbox->setSpacing(Theme::px(7));
 		vbox->setAlignment(Qt::AlignTop);
-		conflictWidget->setLayout(vbox);
-		m_importConflictLabel->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
-		vbox->addWidget(m_importConflictLabel);
-		QHBoxLayout *hbox = new QHBoxLayout();
-		hbox->setAlignment(Qt::AlignLeft);
-		QPushButton *cancelButton = new QPushButton("Cancel");
-		QPushButton *overwriteAllButton = new QPushButton("Overwrite All");
-		QPushButton *overwriteButton = new QPushButton("Overwrite");
-		QPushButton *skipAllButton = new QPushButton("Skip All");
-		QPushButton *skipButton = new QPushButton("Skip");
-		QPushButton *renameButton = new QPushButton("Rename");
-
-		cancelButton->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-		hbox->addWidget(cancelButton);
-		connect(cancelButton, SIGNAL(pressed()), this, SLOT(cancelConflictResponse()));
-
-		overwriteAllButton->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-		hbox->addWidget(overwriteAllButton);
-		connect(overwriteAllButton, SIGNAL(pressed()), this, SLOT(overwriteAllConflictResponse()));
-
-		overwriteButton->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-		hbox->addWidget(overwriteButton);
-		connect(overwriteButton, SIGNAL(pressed()), this, SLOT(overwriteConflictResponse()));
-
-		skipAllButton->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-		hbox->addWidget(skipAllButton);
-		connect(skipAllButton, SIGNAL(pressed()), this, SLOT(skipAllConflictResponse()));
-
-		skipButton->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-		hbox->addWidget(skipButton);
-		connect(skipButton, SIGNAL(pressed()), this, SLOT(skipConflictResponse()));
-
-		renameButton->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-		hbox->addWidget(renameButton);
-		connect(renameButton, SIGNAL(pressed()), this, SLOT(renameConflictResponse()));
-
-		vbox->addLayout(hbox, Qt::AlignBottom);
+		m_importProgressDialog->beginParts(vbox);
+		m_importConflictLabel = m_importProgressDialog->addText(QString());
+		Theme::styleLabel(m_importConflictLabel, 14, 500, Theme::colors().text);
+		m_importProgressDialog->addSpacing(8);
+		m_importProgressDialog->endSection();
+		struct Choice {
+			const char *title;
+			const char *text;
+			const char *one;
+			const char *one_slot;
+			const char *all;
+			const char *all_slot;
+		};
+		const Choice choices[] = {
+			{"Keep the one on the Signet", "Leave this entry out of the import.",
+			 "Skip", SLOT(skipConflictResponse()), "Skip all", SLOT(skipAllConflictResponse())},
+			{"Replace it", "Write the imported entry over the one on the Signet.",
+			 "Replace", SLOT(overwriteConflictResponse()), "Replace all", SLOT(overwriteAllConflictResponse())},
+			{"Keep both", "Import this entry under another name.",
+			 "Rename\u2026", SLOT(renameConflictResponse()), nullptr, nullptr},
+		};
+		for (int i = 0; i < 3; i++) {
+			const Choice &ch = choices[i];
+			PageUi::SettingRow *row = new PageUi::SettingRow(i < 2);
+			QHBoxLayout *hl = new QHBoxLayout(row);
+			hl->setContentsMargins(0, Theme::px(12), 0, Theme::px(12));
+			hl->setSpacing(Theme::px(10));
+			QVBoxLayout *words = new QVBoxLayout();
+			words->setSpacing(Theme::px(2));
+			words->addWidget(PageUi::makeLabel(ch.title, 14, 600, Theme::colors().text));
+			words->addWidget(PageUi::makeLabel(ch.text, 13, 400, Theme::colors().textSoft));
+			hl->addLayout(words, 1);
+			if (ch.all) {
+				ThemeButton *all = PageUi::rowButton(ch.all, ThemeButton::Plain);
+				hl->addWidget(all, 0, Qt::AlignVCenter);
+				connect(all, SIGNAL(clicked()), this, ch.all_slot);
+			}
+			ThemeButton *one = PageUi::rowButton(ch.one);
+			hl->addWidget(one, 0, Qt::AlignVCenter);
+			connect(one, SIGNAL(clicked()), this, ch.one_slot);
+			vbox->addWidget(row);
+		}
 		m_importProgressStack->addWidget(conflictWidget);
 
-		m_buttonWaitWidget = new ButtonWaitWidget("begin importing " + m_importer->databaseTypeName(), true);
-		m_importProgressStack->addWidget(m_buttonWaitWidget);
+		// 2: waiting for the button before the first write.
+		QWidget *waitPage = new QWidget();
+		vbox = new QVBoxLayout(waitPage);
+		vbox->setContentsMargins(0, 0, 0, 0);
+		m_buttonWaitWidget = new ButtonWaitWidget("start importing from " + source, true);
+		vbox->addWidget(m_buttonWaitWidget);
+		vbox->addStretch(1);
+		m_importProgressStack->addWidget(waitPage);
 		connect(m_buttonWaitWidget, SIGNAL(timeout()), this, SLOT(buttonTimeout()));
 		connect(m_buttonWaitWidget, SIGNAL(canceled()), this, SLOT(buttonCanceled()));
 
+		// 3: done.
 		QWidget *importCompleteWidget = new QWidget();
-		vbox = new QVBoxLayout();
+		vbox = new QVBoxLayout(importCompleteWidget);
+		vbox->setContentsMargins(0, 0, 0, 0);
 		vbox->setAlignment(Qt::AlignTop);
-		vbox->addWidget(new genericText(m_importer->databaseTypeName() + " import complete"));
-		QPushButton *ok = new QPushButton("Ok");
-		connect(ok, SIGNAL(pressed()), m_importProgressDialog, SLOT(accept()));
-		vbox->addWidget(ok);
-		importCompleteWidget->setLayout(vbox);
+		m_importProgressDialog->beginParts(vbox);
+		m_importDoneText = m_importProgressDialog->addText(QString());
+		m_importProgressDialog->endSection();
 		m_importProgressStack->addWidget(importCompleteWidget);
 
+		// The buttons at the bottom change with the page.
+		ThemeButton *cancel = m_importProgressDialog->cancelButton();
+		disconnect(cancel, SIGNAL(clicked()), m_importProgressDialog, SLOT(reject()));
+		connect(cancel, &ThemeButton::clicked, this, [this]() {
+			if (m_importProgressStack->currentIndex() == 1) {
+				cancelConflictResponse();
+			} else {
+				importCancel();
+			}
+		});
+		m_importProgressDialog->setPrimary("Done");
+		connect(m_importProgressDialog->primaryButton(), SIGNAL(clicked()), m_importProgressDialog, SLOT(accept()));
+		connect(m_importProgressStack, &QStackedWidget::currentChanged, this, [this](int page) {
+			importPageShown(page);
+		});
+		m_importProgressDialog->finish(600, 480, 320);
+
 		m_importProgressStack->setCurrentIndex(0);
+		importPageShown(0);
 
 		m_importProgressDialog->show();
 
@@ -490,3 +575,4 @@ void DatabaseImportController::signetdevCmdResp(signetdevCmdRespInfo info)
 	break;
 	}
 }
+

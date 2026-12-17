@@ -3,48 +3,24 @@
 #ifdef Q_OS_UNIX
 #include "passimporter.h"
 
-#include <QHBoxLayout>
-#include <QVBoxLayout>
-#include <QPushButton>
 #include <QLabel>
 #include <QLineEdit>
-#include <QProcess>
-
-#include "style.h"
 
 PassImportUnlockDialog::PassImportUnlockDialog(PassImporter *importer, QWidget *parent) :
-	QDialog(parent),
+	PanelDialog("Unlock your pass store", "lock",
+		    "Your pass entries are encrypted with GPG. Type its passphrase to read them.", parent),
 	m_importer(importer)
 {
-	QVBoxLayout *top = new QVBoxLayout();
-	top->setAlignment(this, Qt::AlignTop);
-	QPushButton *okay = new QPushButton("Ok");
-	QPushButton *cancel = new QPushButton("Cancel");
-	QHBoxLayout *passphrase = new QHBoxLayout();
-	QHBoxLayout *buttons = new QHBoxLayout();
-	m_passphraseEdit = new QLineEdit();
-	m_passphraseEdit->setEchoMode(QLineEdit::Password);
-	m_warnLabel = new errorText("GPG passphrase incorrect");
+	m_passphraseEdit = addInput("Passphrase", true);
+	m_warnLabel = addError();
+	setPrimary("Import");
+	finish(500, 320, 300);
 
-	m_warnLabel->hide();
-
-	m_passphraseEdit->setMinimumWidth(200);
-	passphrase->addWidget(new QLabel("Passphrase"));
-	passphrase->addWidget(m_passphraseEdit);
-	buttons->addWidget(okay);
-	buttons->addWidget(cancel);
-
-	top->addLayout(passphrase);
-	top->addWidget(m_warnLabel);
-	top->addLayout(buttons);
-	setLayout(top);
-
-	connect(okay, SIGNAL(pressed()),
+	connect(primaryButton(), SIGNAL(clicked()),
 		this, SLOT(okayPressed()));
-	connect(cancel, SIGNAL(pressed()),
-		this, SLOT(cancelPressed()));
 	connect(m_passphraseEdit, SIGNAL(textEdited(QString)),
 		this, SLOT(passphraseTextEdited()));
+	m_passphraseEdit->setFocus();
 }
 
 QString PassImportUnlockDialog::passphrase()
@@ -57,7 +33,9 @@ void PassImportUnlockDialog::okayPressed()
 	if (m_importer->passphraseCheck(m_passphraseEdit->text())) {
 		done(0);
 	} else {
-		m_warnLabel->show();
+		setError(m_warnLabel, "That passphrase didn\u2019t work. Check it and try again.");
+		m_passphraseEdit->selectAll();
+		m_passphraseEdit->setFocus();
 	}
 }
 
@@ -66,8 +44,14 @@ void PassImportUnlockDialog::cancelPressed()
 	done(1);
 }
 
+// Cancel, Escape and the window's close button all cancel.
+void PassImportUnlockDialog::reject()
+{
+	done(1);
+}
+
 void PassImportUnlockDialog::passphraseTextEdited()
 {
-	m_warnLabel->hide();
+	setError(m_warnLabel, QString());
 }
 #endif

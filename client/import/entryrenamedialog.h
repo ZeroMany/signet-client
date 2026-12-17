@@ -1,14 +1,16 @@
 #ifndef ENTRYNAMEDIALOG_H
 #define ENTRYNAMEDIALOG_H
 
-#include <QObject>
-#include <QWidget>
-#include <QDialog>
+#include "paneldialog.h"
 
 class QLabel;
 class QLineEdit;
 
-class EntryRenameDialog : public QDialog
+//
+// Asks for another name for an imported entry when one with its name is
+// already on the Signet.
+//
+class EntryRenameDialog : public PanelDialog
 {
 	Q_OBJECT
 
