@@ -226,7 +226,7 @@ MainWindow::MainWindow(QWidget *parent) :
 	connect(m_exportCSVAction, SIGNAL(triggered(bool)), this,
 		SLOT(exportCSVUi()));
 
-	m_deviceMenu = bar->addMenu("&Signet");
+	m_deviceMenu = bar->addMenu("&Device");
 
 	// Some of these don't get keyboard accelerators by design to avoid accidental activation
 
@@ -2599,7 +2599,7 @@ void MainWindow::backupDeviceUi()
 		}
 	}
 
-	QFileDialog * fd = new QFileDialog(this, "Backup device to file");
+	QFileDialog * fd = new QFileDialog(this, "Back up to another folder");
 	QStringList filters;
 	filters.append(backupFilter());
 	filters.append("*");
@@ -2624,17 +2624,17 @@ void MainWindow::backupDeviceUi()
 
 void MainWindow::exportCSVUi()
 {
-	QMessageBox warning(QMessageBox::Warning, "Export to CSV archive",
-		"The export file will contain all your passwords in plain, unencrypted text. "
-		"Anyone who can open the file can read them.\n\n"
-		"Save it somewhere private (not a folder synced to OneDrive, iCloud or similar) "
-		"and delete it as soon as you no longer need it.",
+	QMessageBox warning(QMessageBox::Warning, "Export to CSV", "Export your passwords to a file anyone can read?",
 		QMessageBox::Ok | QMessageBox::Cancel, this);
+	warning.setInformativeText("The file holds all your passwords as plain, unencrypted text. Save it "
+				   "somewhere private (not a folder synced to OneDrive, iCloud or similar) and "
+				   "delete it as soon as you\u2019re done with it.");
+	warning.button(QMessageBox::Ok)->setText("Choose where to save");
 	warning.setDefaultButton(QMessageBox::Cancel);
 	if (warning.exec() != QMessageBox::Ok) {
 		return;
 	}
-	QFileDialog *fd = new QFileDialog(this, "Export device to CSV archive");
+	QFileDialog *fd = new QFileDialog(this, "Export to CSV");
 	QStringList filters;
 	filters.append("*.zip");
 	filters.append("*");
@@ -2754,7 +2754,7 @@ void MainWindow::importCSVUI()
 
 void MainWindow::restoreDeviceUi()
 {
-	QFileDialog *fd = new QFileDialog(this, "Restore device from file");
+	QFileDialog *fd = new QFileDialog(this, "Choose a backup to restore");
 	QStringList filters;
 	filters.append(backupFilter());
 	filters.append("*");

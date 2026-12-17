@@ -57,7 +57,7 @@ void KeePassImporter::failedToOpenDatabaseDialogFinished(int rc)
 }
 void KeePassImporter::start()
 {
-	QFileDialog *fd = new QFileDialog(m_parent, databaseTypeName() + " Import");
+	QFileDialog *fd = new QFileDialog(m_parent, "Import from KeePass");
 	QStringList filters;
 	filters.append("*.kdbx");
 	filters.append("*");
