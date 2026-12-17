@@ -89,6 +89,23 @@ jobs:
           grep -o 'android:versionName="[^"]*"' build/android-build/AndroidManifest.xml
           grep -qF "android:versionName=\"$want\"" build/android-build/AndroidManifest.xml
 
+      # Newer phones (some with Android 15 and later) use 16 KB memory
+      # pages, and only load an app's code if it's laid out for them.
+      - name: Check the app runs on phones with 16 KB memory pages
+        run: |
+          "$ANDROID_SDK_ROOT/build-tools/$BUILD_TOOLS/zipalign" -c -P 16 4 signet-android.apk
+          READELF=$(ls "$ANDROID_NDK_ROOT"/toolchains/llvm/prebuilt/*/bin/llvm-readelf)
+          mkdir apk-libs && unzip -q -o signet-android.apk 'lib/*' -d apk-libs
+          bad=0
+          for so in apk-libs/lib/*/*.so; do
+            align=$("$READELF" -lW "$so" | awk '$1 == "LOAD" { print $NF }' | sort -u)
+            for a in $align; do
+              if [ $((a)) -lt 16384 ]; then echo "$so: $a"; bad=1; fi
+            done
+          done
+          echo "Checked $(ls apk-libs/lib/*/*.so | wc -l) libraries"
+          exit $bad
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: signet-android
