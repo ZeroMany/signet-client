@@ -1,36 +1,32 @@
 #include "typedescedit.h"
 
-#include <QComboBox>
+#include "entryform.h"
 
 typeDescEdit::typeDescEdit(const QString &name, bool canRemove, bool secretField, QWidget *parent) :
     genericFieldEdit(name, secretField, parent)
 {
 	m_enableHideCheckbox = false;
-	m_typeEditCombo = new QComboBox();
-	m_typeEditCombo->addItem("Text", "Text");
-	m_typeEditCombo->addItem("Text (Secret)", ".Text");
-	m_typeEditCombo->addItem("Text block", "Text block");
-	m_typeEditCombo->addItem("Integer", "Integer");
-	connect(m_typeEditCombo, SIGNAL(currentIndexChanged(int)),
+	m_typeEditCombo = new EntryForm::ChoiceBox(displayName() + ", kind of field");
+	addFieldTypes(m_typeEditCombo);
+	connect(m_typeEditCombo, SIGNAL(choiceChanged()),
         this, SIGNAL(edited()));
 	createWidget(canRemove, m_typeEditCombo, false);
 }
 
+void typeDescEdit::addFieldTypes(EntryForm::ChoiceBox *box)
+{
+	box->addChoice("Text", "Text");
+	box->addChoice("Secret text", ".Text");
+	box->addChoice("Text block", "Text block");
+	box->addChoice("Number", "Integer");
+}
+
 QString typeDescEdit::toString() const
 {
-	return m_typeEditCombo->currentData().toString();
+	return m_typeEditCombo->currentData();
 }
 
 void typeDescEdit::fromString(const QString &s)
 {
-	int i;
-	for (i = 0; i < m_typeEditCombo->count(); i++) {
-		if (!m_typeEditCombo->itemData(i).toString().compare(s, Qt::CaseInsensitive)) {
-			m_typeEditCombo->setCurrentIndex(i);
-			break;
-		}
-	}
-	if (i == m_typeEditCombo->count()) {
-		m_typeEditCombo->setCurrentIndex(0);
-	}
+	m_typeEditCombo->setCurrentData(s);
 }

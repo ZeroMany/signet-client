@@ -1,17 +1,22 @@
 #include "genericfieldedit.h"
-#include "generictext.h"
 #include "buttonwaitdialog.h"
 #include "signetapplication.h"
 
+#include "entryform.h"
+#include "pagewidgets.h"
+#include "theme.h"
+#include "themebutton.h"
+
 #include <QWidget>
 #include <QPushButton>
-#include <QHBoxLayout>
+#include <QBoxLayout>
 #include <QLabel>
+#include <QLineEdit>
+#include <QAction>
 #include <QClipboard>
 #include "safeactions.h"
 #include <QApplication>
-#include <QGridLayout>
-#include <QCheckBox>
+#include <QMessageBox>
 
 extern "C" {
 #include "signetdev/host/signetdev.h"
@@ -21,13 +26,23 @@ genericFieldEdit::genericFieldEdit(const QString &name, bool secretField, QWidge
 	m_name(name),
 	m_parent(parent),
 	m_widget(nullptr),
-	m_signetdevCmdToken(-1),
+	m_copyButton(nullptr),
+	m_typeButton(nullptr),
+	m_deleteButton(nullptr),
+	m_editWidget(nullptr),
+	m_buttonWait(nullptr),
+	m_showAction(nullptr),
+	m_secretField(secretField),
+	m_shown(true),
 	m_enableHideCheckbox(true),
-	m_secretField(secretField)
+	m_signetdevCmdToken(-1)
 {
 	SignetApplication *app = SignetApplication::get();
 	QObject::connect(app, SIGNAL(signetdevCmdResp(signetdevCmdRespInfo)),
 			 this, SLOT(signetdevCmdResp(signetdevCmdRespInfo)));
+	QObject::connect(Theme::Notifier::get(), &Theme::Notifier::changed, this, [this]() {
+		restyle();
+	});
 }
 
 bool genericFieldEdit::isSecretField() const
@@ -35,81 +50,118 @@ bool genericFieldEdit::isSecretField() const
 	return m_secretField;
 }
 
-void genericFieldEdit::createWidget(bool canRemove, QWidget *editWidget, bool outputEnable)
+void genericFieldEdit::restyle()
 {
-	m_editWidget = editWidget;
-	m_widget = new QWidget();
-	m_widget->setLayout(new QHBoxLayout());
-	if (outputEnable) {
-		m_copyButton = new QPushButton(QIcon(":/images/clipboard.png"),"");
-		m_typeButton = new QPushButton(QIcon(":/images/keyboard.png"),"");
+	if (m_showAction) {
+		setShown(m_shown);
 	}
-	if (canRemove) {
-		m_deleteButton = new QPushButton(QIcon(":/images/delete.png"),"");
+	if (m_editWidget && !qobject_cast<EntryForm::MenuBox *>(m_editWidget)) {
+		EntryForm::styleInput(m_editWidget);
 	}
-	m_editWidget->setSizePolicy(QSizePolicy(QSizePolicy::MinimumExpanding, QSizePolicy::Ignored));
-	m_widget->layout()->setContentsMargins(0,0,0,0);
-	auto *displayLabel = new genericText(displayName());
-	m_widget->layout()->addWidget(displayLabel);
-	m_widget->layout()->addWidget(m_editWidget);
+}
 
-	if (isSecretField() && m_enableHideCheckbox) {
-		m_secretCheckbox = new QCheckBox("Hide");
-		m_secretCheckbox->setCheckState(Qt::Checked);
-		hideContent();
-		m_widget->layout()->addWidget(m_secretCheckbox);
-		connect(m_secretCheckbox, SIGNAL(stateChanged(int)), SLOT(secretCheckStateChanged(int)));
+void genericFieldEdit::addButtons(QBoxLayout *layout, bool canRemove, bool outputEnable, Qt::Alignment align)
+{
+	QString name = displayName();
+	QLineEdit *line = qobject_cast<QLineEdit *>(m_editWidget);
+	if (isSecretField() && m_enableHideCheckbox && line) {
+		m_showAction = line->addAction(QIcon(), QLineEdit::TrailingPosition);
+		connect(m_showAction, SIGNAL(triggered()), this, SLOT(toggleShown()));
+		setShown(false);
 	}
 	if (outputEnable) {
-		m_widget->layout()->addWidget(m_copyButton);
-		m_widget->layout()->addWidget(m_typeButton);
-	}
-	if (canRemove) {
-		m_widget->layout()->addWidget(m_deleteButton);
-	}
-	if (outputEnable) {
+		m_copyButton = EntryForm::iconButton("copy", "Copy " + name);
+		m_typeButton = EntryForm::iconButton("keyboard", "Type " + name + " with the Signet");
+		layout->addWidget(m_copyButton, 0, align);
+		layout->addWidget(m_typeButton, 0, align);
 		connect(m_copyButton, SIGNAL(clicked(bool)), this, SLOT(copyPressed()));
 		connect(m_typeButton, SIGNAL(clicked(bool)), this, SLOT(typePressed()));
 	}
 	if (canRemove) {
+		m_deleteButton = EntryForm::iconButton("trash", "Remove " + name);
+		layout->addWidget(m_deleteButton, 0, align);
 		connect(m_deleteButton, SIGNAL(clicked(bool)), this, SLOT(deletePressed()));
 	}
+}
+
+void genericFieldEdit::createWidget(bool canRemove, QWidget *editWidget, bool outputEnable)
+{
+	const Theme::Palette &c = Theme::colors();
+	m_editWidget = editWidget;
+	if (!qobject_cast<EntryForm::MenuBox *>(m_editWidget)) {
+		m_editWidget->setAccessibleName(displayName());
+	}
+	m_widget = new QWidget();
+	if (!outputEnable) {
+		// An entry type's field: its name, then its type.
+		QHBoxLayout *row = new QHBoxLayout(m_widget);
+		row->setContentsMargins(0, 0, 0, 0);
+		row->setSpacing(Theme::px(8));
+		QLabel *label = PageUi::makeLabel(displayName(), 14, 600, c.text, false);
+		label->setTextFormat(Qt::PlainText);
+		label->setBuddy(m_editWidget);
+		row->addWidget(label, 1);
+		m_editWidget->setFixedWidth(Theme::px(160));
+		row->addWidget(m_editWidget);
+		addButtons(row, canRemove, false, Qt::Alignment());
+		restyle();
+		return;
+	}
+	QVBoxLayout *v = new QVBoxLayout(m_widget);
+	v->setContentsMargins(0, 0, 0, 0);
+	v->setSpacing(Theme::px(7));
+	v->addWidget(EntryForm::fieldLabel(displayName(), m_editWidget));
+	QHBoxLayout *row = new QHBoxLayout();
+	row->setContentsMargins(0, 0, 0, 0);
+	row->setSpacing(Theme::px(4));
+	m_editWidget->setFixedHeight(Theme::px(44));
+	row->addWidget(m_editWidget, 1);
+	row->addSpacing(Theme::px(4));
+	addButtons(row, canRemove, outputEnable, Qt::Alignment());
+	v->addLayout(row);
+	restyle();
 }
 
 void genericFieldEdit::createTallWidget(int rows, bool canRemove, QWidget *editWidget)
 {
 	m_editWidget = editWidget;
+	m_editWidget->setAccessibleName(displayName());
 	m_widget = new QWidget();
-	QGridLayout *grid = new QGridLayout();
-	m_widget->setLayout(grid);
-	m_copyButton = new QPushButton(QIcon(":/images/clipboard.png"),"");
-	m_typeButton = new QPushButton(QIcon(":/images/keyboard.png"),"");
-	if (canRemove) {
-		m_deleteButton = new QPushButton(QIcon(":/images/delete.png"),"");
+	QVBoxLayout *v = new QVBoxLayout(m_widget);
+	v->setContentsMargins(0, 0, 0, 0);
+	v->setSpacing(Theme::px(7));
+	v->addWidget(EntryForm::fieldLabel(displayName(), m_editWidget));
+	QHBoxLayout *row = new QHBoxLayout();
+	row->setContentsMargins(0, 0, 0, 0);
+	row->setSpacing(Theme::px(4));
+	// About rows + 1 lines; longer text scrolls.
+	m_editWidget->setFixedHeight(Theme::px(21 * (rows + 1) + 22));
+	row->addWidget(m_editWidget, 1);
+	row->addSpacing(Theme::px(4));
+	addButtons(row, canRemove, true, Qt::AlignTop);
+	v->addLayout(row);
+	restyle();
+}
+
+void genericFieldEdit::setShown(bool shown)
+{
+	m_shown = shown;
+	if (shown) {
+		showContent();
+	} else {
+		hideContent();
 	}
-	m_copyButton->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-	m_typeButton->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-	if (canRemove) {
-		m_deleteButton->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+	if (m_showAction) {
+		QString text = (shown ? "Hide " : "Show ") + displayName();
+		m_showAction->setIcon(QIcon(Theme::pixmap(shown ? "eyeOff" : "eye", Theme::colors().textSoft, 18)));
+		m_showAction->setToolTip(text);
+		m_showAction->setText(text);
 	}
-	m_editWidget->setSizePolicy(QSizePolicy(QSizePolicy::MinimumExpanding, QSizePolicy::QSizePolicy::Ignored));
-	m_editWidget->setContentsMargins(0,0,0,0);
-	grid->setContentsMargins(0,0,0,0);
-	grid->setColumnStretch(1,1);
-	QLabel *label = new genericText(m_name);
-	label->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Maximum);
-	grid->addWidget(label, 0, 0, 1, 1, Qt::AlignTop);
-	grid->addWidget(m_editWidget, 0, 1, rows, 1, Qt::AlignCenter);
-	grid->addWidget(m_copyButton, 0, 2, 1, 1, Qt::AlignLeft);
-	grid->addWidget(m_typeButton, 1, 2, 1, 1, Qt::AlignLeft);
-	if (canRemove) {
-		grid->addWidget(m_deleteButton, 2, 2, 1, 1, Qt::AlignLeft);
-	}
-	connect(m_copyButton, SIGNAL(clicked(bool)), this, SLOT(copyPressed()));
-	connect(m_typeButton, SIGNAL(clicked(bool)), this, SLOT(typePressed()));
-	if (canRemove) {
-		connect(m_deleteButton, SIGNAL(clicked(bool)), this, SLOT(deletePressed()));
-	}
+}
+
+void genericFieldEdit::toggleShown()
+{
+	setShown(!m_shown);
 }
 
 void genericFieldEdit::typePressed()
@@ -204,15 +256,6 @@ void genericFieldEdit::retryTypeData()
 		m_buttonWait->resetTimeout();
 	}
 	::signetdev_button_wait(NULL, &m_signetdevCmdToken);
-}
-
-void genericFieldEdit::secretCheckStateChanged(int state)
-{
-	if (state == Qt::Checked) {
-		hideContent();
-	} else {
-		showContent();
-	}
 }
 
 void genericFieldEdit::copyPressed()

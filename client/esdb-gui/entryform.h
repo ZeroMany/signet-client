@@ -1,13 +1,20 @@
 #ifndef ENTRYFORM_H
 #define ENTRYFORM_H
 
+#include <QAbstractButton>
 #include <QIcon>
+#include <QList>
+#include <QPair>
 #include <QScrollArea>
 #include <QString>
+#include <QStringList>
 #include <QWidget>
 
 class EntryIconProvider;
+class QAction;
 class QDialog;
+class QKeyEvent;
+class QMenu;
 class QLabel;
 class QLineEdit;
 class ThemeButton;
@@ -41,6 +48,79 @@ private:
 	QString m_name;
 	QIcon m_icon;
 };
+
+// A box that looks like a text box and opens a menu to choose from.
+class MenuBox : public QAbstractButton
+{
+	Q_OBJECT
+public:
+	explicit MenuBox(QWidget *parent = nullptr);
+	QSize sizeHint() const override;
+protected:
+	// What the box shows, and whether it's the "nothing chosen" text.
+	virtual QString shownText() const = 0;
+	virtual bool showsPlaceholder() const
+	{
+		return false;
+	}
+	virtual void openMenu() = 0;
+	void paintEvent(QPaintEvent *event) override;
+	void keyPressEvent(QKeyEvent *event) override;
+	void enterEvent(QEvent *event) override;
+	void leaveEvent(QEvent *event) override;
+	// Shows the menu under the box, with current highlighted.
+	QAction *execMenu(QMenu &menu, QAction *current);
+private:
+	bool m_hover;
+};
+
+// The folder: the folders there are, "No folder" and "New folder...".
+class FolderPicker : public MenuBox
+{
+	Q_OBJECT
+public:
+	explicit FolderPicker(const QStringList &folders, QWidget *parent = nullptr);
+	QString folder() const
+	{
+		return m_folder;
+	}
+	void setFolder(const QString &folder);
+signals:
+	void folderChanged();
+protected:
+	QString shownText() const override;
+	bool showsPlaceholder() const override;
+	void openMenu() override;
+private:
+	QStringList m_folders;
+	QString m_folder;
+	void pick(const QString &folder);
+};
+
+// One of a few choices, like a field's type.
+class ChoiceBox : public MenuBox
+{
+	Q_OBJECT
+public:
+	explicit ChoiceBox(const QString &accessibleName, QWidget *parent = nullptr);
+	void addChoice(const QString &text, const QString &data);
+	QString currentData() const;
+	// Picks the choice with this data (case ignored), or the first.
+	void setCurrentData(const QString &data);
+signals:
+	void choiceChanged();
+protected:
+	QString shownText() const override;
+	void openMenu() override;
+private:
+	QString m_name;
+	QList<QPair<QString, QString> > m_choices;
+	int m_current;
+	void updateName();
+};
+
+// A small square button with a line icon, like Copy or Remove.
+ThemeButton *iconButton(const QString &icon, const QString &tip);
 
 // The form scrolls under the fixed title and buttons.
 class FormArea : public QScrollArea

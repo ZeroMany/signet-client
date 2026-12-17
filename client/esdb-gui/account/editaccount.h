@@ -22,9 +22,9 @@ class ToggleSwitch;
 }
 namespace EntryForm {
 class IconTile;
+class FolderPicker;
 }
 namespace EditAccountUi {
-class FolderPicker;
 class PasswordBox;
 class StrengthMeter;
 class ExtraFieldRow;
@@ -70,7 +70,7 @@ private:
 	EntryForm::IconTile *m_tile;
 	QLabel *m_title;
 	QLineEdit *m_accountNameEdit;
-	EditAccountUi::FolderPicker *m_folder;
+	EntryForm::FolderPicker *m_folder;
 	QLineEdit *m_usernameEdit;
 	QLineEdit *m_emailEdit;
 	EditAccountUi::PasswordBox *m_password;
