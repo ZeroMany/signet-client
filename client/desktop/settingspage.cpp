@@ -94,7 +94,15 @@ protected:
 	{
 		// Arrows move along the row (and pick the color).
 		QWidget *row = parentWidget();
-		QList<Swatch *> all = row ? row->findChildren<Swatch *>(QString(), Qt::FindDirectChildrenOnly) : QList<Swatch *>();
+		// Swatch has no Q_OBJECT, which newer Qt 6 needs for findChildren.
+		QList<Swatch *> all;
+		if (row) {
+			for (QObject *o : row->children()) {
+				if (Swatch *s = dynamic_cast<Swatch *>(o)) {
+					all.append(s);
+				}
+			}
+		}
 		int i = all.indexOf(this);
 		int step = 0;
 		if (event->key() == Qt::Key_Left || event->key() == Qt::Key_Up) {
