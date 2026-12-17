@@ -1,5 +1,5 @@
 import QtQuick 2.12
-import QtQuick.Controls 2.12
+import QtQuick.Controls.Basic
 import QtQuick.Layouts 1.12
 import "components"
 
@@ -147,7 +147,7 @@ Item {
         }
     }
 
-    Keys.onBackPressed: {
+    Keys.onBackPressed: (event) => {
         event.accepted = true
         if (pressPrompt.open)
             pressPrompt.cancel()

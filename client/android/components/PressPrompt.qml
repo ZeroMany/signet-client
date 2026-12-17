@@ -1,5 +1,5 @@
 import QtQuick 2.12
-import QtQuick.Controls 2.12
+import QtQuick.Controls.Basic
 import "."
 
 // "Press the button on your Signet", with the seconds left (the Signet

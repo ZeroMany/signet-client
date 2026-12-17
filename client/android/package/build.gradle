@@ -1,8 +1,6 @@
-// Based on Qt 5.15's Android build template. Qt's build tool
-// (androiddeployqt) fills in the values in gradle.properties.
-// Uses the Android Gradle plugin 7.4 (with Gradle 7.6, see
-// gradle/wrapper) instead of Qt 5.15's old 3.6, so the app can target a
-// current Android version.
+// Based on Qt 6.12's Android build template. Qt's build tool
+// (androiddeployqt) fills in the values in gradle.properties, and brings
+// the Gradle version that goes with this Android Gradle plugin.
 buildscript {
     repositories {
         google()
@@ -10,7 +8,8 @@ buildscript {
     }
 
     dependencies {
-        classpath 'com.android.tools.build:gradle:7.4.2'
+        //noinspection AndroidGradlePluginVersion
+        classpath 'com.android.tools.build:gradle:9.2.1'
     }
 }
 
@@ -19,24 +18,27 @@ repositories {
     mavenCentral()
 }
 
-apply plugin: 'com.android.application'
+apply plugin: qtGradlePluginType
 
 dependencies {
     implementation fileTree(dir: 'libs', include: ['*.jar', '*.aar'])
+    // Qt's own Java code uses it.
+    //noinspection GradleDependency
+    implementation 'androidx.core:core:1.17.0'
 }
 
 android {
-    namespace 'com.nthdimtech.SignetClient'
-    compileSdkVersion androidCompileSdkVersion.toInteger()
-
+    namespace = 'com.nthdimtech.SignetClient'
+    compileSdkVersion androidCompileSdkVersion
     buildToolsVersion androidBuildToolsVersion
+    ndkVersion = androidNdkVersion
 
     sourceSets {
         main {
             manifest.srcFile 'AndroidManifest.xml'
-            java.srcDirs = [qt5AndroidDir + '/src', 'src', 'java']
-            aidl.srcDirs = [qt5AndroidDir + '/src', 'src', 'aidl']
-            res.srcDirs = [qt5AndroidDir + '/res', 'res']
+            java.srcDirs = [qtAndroidDir + '/src', 'src', 'java']
+            aidl.srcDirs = [qtAndroidDir + '/src', 'src', 'aidl']
+            res.srcDirs = [qtAndroidDir + '/res', 'res']
             resources.srcDirs = ['resources']
             renderscript.srcDirs = ['src']
             assets.srcDirs = ['assets']
@@ -62,35 +64,31 @@ android {
         }
     }
 
-    tasks.withType(JavaCompile) {
-        options.incremental = true
-    }
-
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_1_8
-        targetCompatibility JavaVersion.VERSION_1_8
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
     }
 
-    lintOptions {
-        abortOnError false
+    lint {
+        abortOnError = false
     }
 
-    // Do not compress Qt binary resources file
     aaptOptions {
+        // Do not compress Qt binary resources file
         noCompress 'rcc'
     }
 
-    // Qt 5 loads its libraries from files on disk, so keep them unpacked
-    // at install time (same as android:extractNativeLibs="true").
+    // Qt 6 loads its libraries straight from the app's package, so they
+    // don't need unpacking at install time (androiddeployqt decides).
     packagingOptions {
         jniLibs {
-            useLegacyPackaging true
+            useLegacyPackaging = legacyPackaging.toBoolean()
         }
     }
 
     defaultConfig {
-        resConfig "en"
-        minSdkVersion = qtMinSdkVersion
-        targetSdkVersion = qtTargetSdkVersion
+        minSdkVersion qtMinSdkVersion
+        targetSdkVersion qtTargetSdkVersion
+        ndk.abiFilters = qtTargetAbiList.split(",")
     }
 }

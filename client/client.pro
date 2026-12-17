@@ -8,14 +8,15 @@
 # of the app (QtSingleApplication). This app never connects to the internet.
 QT       += core gui widgets network concurrent svg
 
+# Android talks to Java (USB, NFC, the clipboard) with QJniObject, which
+# is part of Qt 6's core.
 android {
-QT += quick androidextras
+QT += quick
 }
 
-# The Windows, Linux and Mac apps are built with Qt 6. The Android app
-# still builds with Qt 5.15, the newest Qt 5 with free Android downloads.
-!android:lessThan(QT_MAJOR_VERSION, 6) {
-error("The Windows, Linux and Mac apps need Qt 6. See HOW-TO-BUILD.md.")
+# Every app (Windows, Linux, Mac and Android) is built with Qt 6.
+lessThan(QT_MAJOR_VERSION, 6) {
+error("Signet needs Qt 6. See HOW-TO-BUILD.md.")
 }
 
 TARGET = signet
@@ -27,12 +28,8 @@ QMAKE_CFLAGS += -std=c99
 # compilers (GCC 10+) reject by default.
 QMAKE_CFLAGS += -fcommon
 QMAKE_CXXFLAGS += -DQTCSV_STATIC_LIB
-# Qt 6 needs C++17. The Android app still builds with Qt 5.15.
-greaterThan(QT_MAJOR_VERSION, 5) {
-	CONFIG += c++17
-} else {
-	QMAKE_CXXFLAGS += -std=c++11
-}
+# Qt 6 needs C++17.
+CONFIG += c++17
 DISTFILES += client.astylerc
 
 # The faster SSE code only exists on Intel/AMD processors, not on
@@ -576,11 +573,12 @@ include(hwkey/hwkey.pri)
 
 # 64-bit ARM, which covers phones from roughly 2017 on.
 ANDROID_ABIS = arm64-v8a
-ANDROID_MIN_SDK_VERSION = 23
-# Android 14. Newer targets (35+) make the app draw under the status and
-# navigation bars, which Qt 5 can't handle; 34 is still recent enough that
-# Android doesn't warn about an old app on phones up to Android 16.
-ANDROID_TARGET_SDK_VERSION = 34
+# Android 9 and later: the oldest Android that Qt 6.12 runs on.
+ANDROID_MIN_SDK_VERSION = 28
+# Android 17, the newest Android, which Qt 6.12 is made for. From Android
+# 15 the app's window reaches under the status and navigation bars; Qt
+# keeps the screens clear of them and SignetActivity colors them.
+ANDROID_TARGET_SDK_VERSION = 37
 # The version name and code come from version.pri.
 
 ANDROID_PACKAGE_SOURCE_DIR = $$PWD/android/package
@@ -588,7 +586,6 @@ ANDROID_PACKAGE_SOURCE_DIR = $$PWD/android/package
 DISTFILES += \
     android/package/AndroidManifest.xml \
     android/package/build.gradle \
-    android/package/res/values/libs.xml \
     android/package/res/xml/device_filter.xml \
     android/package/src/com/nthdimtech/SignetActivity.java \
     android/package/src/com/nthdimtech/SignetClipboard.java \

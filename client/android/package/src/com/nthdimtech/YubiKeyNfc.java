@@ -9,7 +9,6 @@ import android.util.Log;
 
 import java.io.IOException;
 
-import org.qtproject.qt5.android.QtNative;
 
 /*
  * Reaches a YubiKey held against the phone (NFC), so the Signet can stay
@@ -134,7 +133,7 @@ public class YubiKeyNfc {
 	// starting to look for a key. The unlock screen shows a card for the
 	// last two.
 	public static int state() {
-		final Activity activity = QtNative.activity();
+		final Activity activity = SignetActivity.current();
 		if (activity == null) {
 			return START_OK;
 		}
@@ -146,7 +145,7 @@ public class YubiKeyNfc {
 	}
 
 	public static int start() {
-		final Activity activity = QtNative.activity();
+		final Activity activity = SignetActivity.current();
 		if (activity == null) {
 			return START_NO_NFC;
 		}
@@ -206,7 +205,7 @@ public class YubiKeyNfc {
 			sActive = false;
 			closeTagLocked();
 		}
-		final Activity activity = QtNative.activity();
+		final Activity activity = SignetActivity.current();
 		if (activity == null) {
 			return;
 		}

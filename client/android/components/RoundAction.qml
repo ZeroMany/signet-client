@@ -1,5 +1,5 @@
 import QtQuick 2.12
-import QtQuick.Controls 2.12
+import QtQuick.Controls.Basic
 import "."
 
 // A round button on an account's row: copy the username (person icon) or

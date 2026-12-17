@@ -12,7 +12,7 @@ int main(int argc, char *argv[])
 	// If the app crashes, don't let the system save a copy of its memory,
 	// which can hold passwords from the device.
 	PhoneSecurity::disableCrashDumps();
-	QCoreApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
+	// (Qt 6 always scales the screens to the phone's pixel density.)
 
 	SignetApplication app(argc, argv);
 

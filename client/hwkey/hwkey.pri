@@ -21,7 +21,6 @@ android {
 # (they give the same bytes; see loginkey.cpp).
 SOURCES += $$PWD/yubikey_android.cpp
 DEFINES += HWKEY_QT_CRYPTO
-QT += androidextras
 } else {
 # PC/SC, the smart-card service the app uses to reach the YubiKey. It is
 # part of Windows and macOS. On Linux it is pcsc-lite (package

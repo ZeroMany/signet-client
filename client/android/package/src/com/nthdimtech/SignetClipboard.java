@@ -9,7 +9,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.PersistableBundle;
 
-import org.qtproject.qt5.android.QtNative;
 
 /*
  * The clipboard, for the C++ side (client/android/phonesecurity.cpp).
@@ -34,7 +33,7 @@ public class SignetClipboard {
 	private static boolean sSecretOnClipboard = false;
 
 	private static ClipboardManager manager() {
-		Activity activity = QtNative.activity();
+		Activity activity = SignetActivity.current();
 		if (activity == null) {
 			return null;
 		}
@@ -77,7 +76,7 @@ public class SignetClipboard {
 				final int copy = ++sSecretCopy;
 				sSecretOnClipboard = secret;
 				if (secret && clearAfterMs > 0) {
-					Activity activity = QtNative.activity();
+					Activity activity = SignetActivity.current();
 					if (activity != null) {
 						ClipboardClearService.start(activity, clearAfterMs);
 					}
