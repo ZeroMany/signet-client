@@ -69,21 +69,10 @@ ResetDevice::ResetDevice(bool destructive, QWidget *parent) :
 	// While the Signet erases itself and gathers random data.
 	m_progress = beginSection(QString());
 	m_progress->layout()->setContentsMargins(0, 0, 0, 0);
-	m_writeProgressLabel = addLabel(destructive ? "Erasing the Signet" : "Clearing the Signet");
-	m_writeProgressBar = new QProgressBar();
-	m_writeProgressBar->setRange(0, 100);
-	m_writeProgressBar->setTextVisible(false);
-	m_writeProgressBar->setFixedHeight(Theme::px(8));
-	m_writeProgressBar->setAccessibleName(m_writeProgressLabel->text());
-	m_progress->layout()->addWidget(m_writeProgressBar);
+	m_writeProgressBar = addProgress(destructive ? "Erasing the Signet" : "Clearing the Signet",
+					 &m_writeProgressLabel);
 	addSpacing(12);
-	m_randomDataProgressLabel = addLabel("Gathering random data");
-	m_randomDataProgressBar = new QProgressBar();
-	m_randomDataProgressBar->setRange(0, 100);
-	m_randomDataProgressBar->setTextVisible(false);
-	m_randomDataProgressBar->setFixedHeight(Theme::px(8));
-	m_randomDataProgressBar->setAccessibleName(m_randomDataProgressLabel->text());
-	m_progress->layout()->addWidget(m_randomDataProgressBar);
+	m_randomDataProgressBar = addProgress("Gathering random data", &m_randomDataProgressLabel);
 	addSpacing(12);
 	addText("Keep the Signet plugged in. This takes a minute or two.");
 	endSection();
@@ -96,24 +85,12 @@ ResetDevice::ResetDevice(bool destructive, QWidget *parent) :
 	m_resetButton = primaryButton();
 	setFooterNote("You\u2019ll hold the Signet\u2019s button to confirm.");
 	finish(560, 600, 440);
-	styleBars();
 
 	connect(m_passwordEdit_1, SIGNAL(textEdited(QString)), this, SLOT(passwordTextChanged(QString)));
 	connect(m_passwordEdit_2, SIGNAL(textEdited(QString)), this, SLOT(passwordTextChanged(QString)));
 	connect(m_resetButton, SIGNAL(clicked()), this, SLOT(reset()));
-	connect(Theme::Notifier::get(), &Theme::Notifier::changed, this, [this]() { styleBars(); });
 	updateButton();
 	m_passwordEdit_1->setFocus();
-}
-
-void ResetDevice::styleBars()
-{
-	const Theme::Palette &c = Theme::colors();
-	QString css = QString("QProgressBar { background: %1; border: none; border-radius: %2px; } "
-			      "QProgressBar::chunk { background: %3; border-radius: %2px; }")
-		      .arg(c.midlight.name()).arg(Theme::px(4)).arg(Theme::accent().name());
-	m_writeProgressBar->setStyleSheet(css);
-	m_randomDataProgressBar->setStyleSheet(css);
 }
 
 void ResetDevice::updateButton()

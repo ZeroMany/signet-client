@@ -193,7 +193,7 @@ void CSVImporter::start()
 		esdbTypeModule *module = nullptr;
 		CSVImportConfigure *config = new CSVImportConfigure(this, usedTypeNames, csvData->basename, csvData->filename, m_parent);
 		config->setWindowModality(Qt::WindowModal);
-		config->setWindowTitle("CSV Import");
+		config->setWindowTitle("Import from CSV");
 		int rc = config->exec();
 		if (rc == QDialog::Rejected) {
 			config->deleteLater();

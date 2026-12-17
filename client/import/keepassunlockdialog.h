@@ -3,23 +3,24 @@
 
 #include <QDialog>
 
+#include "paneldialog.h"
+
 class Database;
 class QLineEdit;
-class QPushButton;
 class QLabel;
 class QFile;
-class QCheckBox;
 
-class KeePassUnlockDialog : public QDialog
+//
+// Opening a KeePass file to import it: its password, its key file, or
+// both.
+//
+class KeePassUnlockDialog : public PanelDialog
 {
 	Q_OBJECT
 	Database *m_keePassDatabase;
-	QCheckBox *m_passwordCheckBox;
 	QLineEdit *m_passwordEdit;
-
-	QCheckBox *m_keyFileCheckBox;
 	QLineEdit *m_keyPathEdit;
-	QPushButton *m_keyPathBrowse;
+	ThemeButton *m_keyPathBrowse;
 	QLabel *m_warnLabel;
 	QFile *m_databaseFile;
 public:
@@ -34,8 +35,6 @@ public slots:
 	void keyPathBrowse();
 	void passwordTextEdited();
 	void keyFileTextEdited();
-	void passwordCheckBoxToggled(bool);
-	void keyFileCheckBoxToggled(bool);
 };
 
 #endif // KEEPASSUNLOCKDIALOG_H

@@ -1,87 +1,75 @@
 #include "about.h"
 
-#include <QVBoxLayout>
-#include <QPushButton>
-#include <QLabel>
+#include <QDate>
 #include <QDebug>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QVBoxLayout>
 
+#include "pagewidgets.h"
 #include "signetapplication.h"
-
-#include "style.h"
+#include "theme.h"
 
 //Remove this to display git revision in about window
 #undef GITVERSION
 
-About::About(bool connectedDevice, QWidget *parent):
-	QDialog(parent)
+using namespace PageUi;
+
+static QString versionOf(int major, int minor, int step)
+{
+	return QString("%1.%2.%3").arg(major).arg(minor).arg(step);
+}
+
+About::About(bool connectedDevice, QWidget *parent) :
+	PanelDialog("About Signet", "info", "The Signet app for this computer.", parent)
 {
 	setWindowModality(Qt::WindowModal);
 	setWindowTitle("About Signet");
-	QHBoxLayout *top = new QHBoxLayout();
-	QLabel *graphic = new QLabel();
-	graphic->setMargin(5);
-	graphic->setPixmap(QPixmap(":/images/signet.png"));
-	graphic->setScaledContents(true);
-	graphic->setFixedSize(128, 128);
-	graphic->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-	graphic->setAlignment(Qt::AlignLeft);
-	top->addWidget(graphic);
-
-	QVBoxLayout *right = new QVBoxLayout();
-	top->addLayout(right);
-	top->setAlignment(Qt::AlignTop);
-	setLayout(top);
 
 	SignetApplication *app = SignetApplication::get();
-
 	QDate date = app->getReleaseDate();
 	int firmwareMajVer, firmwareMinVer, firmwareStepVer;
 	int deviceFirwmareMajVer, deviceFirwmareMinVer, deviceFirwmareStepVer;
-	app->getFirmwareVersion(firmwareMajVer, firmwareMinVer,firmwareStepVer);
+	app->getFirmwareVersion(firmwareMajVer, firmwareMinVer, firmwareStepVer);
 	app->getConnectedFirmwareVersion(deviceFirwmareMajVer, deviceFirwmareMinVer, deviceFirwmareStepVer);
 
-	QString versionString = QString("Signet client ") + SignetApplication::versionText();
-
+	QString versionString = SignetApplication::versionText();
 #ifdef GITVERSION
 	versionString += " g:" + QString(GITVERSION);
 	qDebug() << "VERSION: " << versionString;
 #endif
 
-	QLabel *title = new emphasisText(versionString);
-
-	QLabel *releaseDate = new genericText(QString("Released ") +
-					 date.toString());
-	QLabel *versionNumbers = nullptr;
-	if (SignetApplication::versionText() != SignetApplication::versionNumbers()) {
-		versionNumbers = new genericText(QString("Version number ") +
-						 SignetApplication::versionNumbers());
+	QVBoxLayout *rows = new QVBoxLayout();
+	rows->setSpacing(0);
+	bool showNumbers = SignetApplication::versionText() != SignetApplication::versionNumbers();
+	addRow(rows, "Version", versionString, true);
+	if (showNumbers) {
+		addRow(rows, "Version number", SignetApplication::versionNumbers(), true);
 	}
-
-	QLabel *targetFirmware = new genericText(QString("Target firmware version ") +
-					    QString::number(firmwareMajVer) + "." +
-					    QString::number(firmwareMinVer) + "." +
-					    QString::number(firmwareStepVer));
-
-	right->addWidget(title);
-	if (versionNumbers) {
-		right->addWidget(versionNumbers);
-	}
-	right->addWidget(releaseDate);
-	right->addWidget(targetFirmware);
-
+	addRow(rows, "Released", QLocale().toString(date, QLocale::LongFormat), true);
+	addRow(rows, "Made for firmware", versionOf(firmwareMajVer, firmwareMinVer, firmwareStepVer),
+	       connectedDevice);
 	if (connectedDevice) {
-		QLabel *deviceFirmware = new genericText(QString("Device firmware version ") +
-						    QString::number(deviceFirwmareMajVer) + "." +
-						    QString::number(deviceFirwmareMinVer) + "." +
-						    QString::number(deviceFirwmareStepVer));
-		right->addWidget(deviceFirmware);
+		addRow(rows, "Firmware on your Signet",
+		       versionOf(deviceFirwmareMajVer, deviceFirwmareMinVer, deviceFirwmareStepVer), false);
 	}
+	body()->addLayout(rows);
 
-	QHBoxLayout *buttons = new QHBoxLayout();
-	buttons->setAlignment(Qt::AlignBottom);
-	QPushButton *closeButton = new QPushButton("Close");
-	closeButton->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-	buttons->addWidget(closeButton);
-	right->addLayout(buttons);
-	connect(closeButton, SIGNAL(clicked(bool)), this, SLOT(close()));
+	cancelButton()->setText("Close");
+	finish(480, 400, 340);
+	cancelButton()->setFocus();
+}
+
+void About::addRow(QVBoxLayout *rows, const QString &name, const QString &value, bool divider)
+{
+	SettingRow *row = new SettingRow(divider);
+	QHBoxLayout *hl = new QHBoxLayout(row);
+	hl->setContentsMargins(0, Theme::px(10), 0, Theme::px(10));
+	hl->setSpacing(Theme::px(12));
+	hl->addWidget(makeLabel(name, 13, 400, Theme::colors().textSoft, false));
+	hl->addStretch(1);
+	QLabel *v = makeLabel(value, 13, 600, Theme::colors().text, false);
+	v->setTextInteractionFlags(Qt::TextSelectableByMouse);
+	hl->addWidget(v);
+	rows->addWidget(row);
 }

@@ -1,27 +1,33 @@
 #ifndef CSVIMPORTCONFIGURE_H
 #define CSVIMPORTCONFIGURE_H
 
-#include <QDialog>
+#include "paneldialog.h"
+
 template <typename T> class QSet;
 class CSVImporter;
-class QComboBox;
 struct esdbTypeModule;
 class QLabel;
 class QLineEdit;
 
-class CSVImportConfigure : public QDialog
+//
+// Asks where the rows of one CSV file go: an entry type that's already
+// there, or a new one with the name typed. exec() gives Accepted, Rejected
+// (stop importing) or m_skippedResponseCode (leave this file out).
+//
+class CSVImportConfigure : public PanelDialog
 {
 	Q_OBJECT
 	CSVImporter *m_importer;
-	QComboBox *m_dataTypeCombo;
+	EntryForm::ChoiceBox *m_dataTypeChoice;
+	QWidget *m_newTypeSection;
 	QLineEdit *m_dataTypeEdit;
 	esdbTypeModule *m_typeModule;
 	QLabel *m_errorLabel;
 	QString m_basename;
-	int m_selectionIndex;
 	const QSet<QString> &m_usedTypeNames;
+	bool isNewType() const;
 private slots:
-	void currentSelectionIndexChanged(int idx);
+	void typeChosen();
 	void dataTypeTextEdited();
 public:
 	QString selectedType(bool &isNew);

@@ -1,5 +1,7 @@
 #include "paneldialog.h"
 
+#include <QProgressBar>
+
 #include "entryform.h"
 #include "pagewidgets.h"
 #include "theme.h"
@@ -73,6 +75,15 @@ PanelDialog::PanelDialog(const QString &title, const QString &icon, const QStrin
 
 	connect(m_cancel, SIGNAL(clicked()), this, SLOT(reject()));
 	connect(Theme::Notifier::get(), SIGNAL(changed()), this, SLOT(restyle()));
+}
+
+ThemeButton *PanelDialog::addFooterButton(const QString &text, ThemeButton::Kind kind)
+{
+	ThemeButton *b = new ThemeButton(text, kind);
+	b->setMetrics(40, 10, 14, 16);
+	QHBoxLayout *buttons = qobject_cast<QHBoxLayout *>(m_cancel->parentWidget()->layout());
+	buttons->insertWidget(buttons->indexOf(m_cancel) + 1, b);
+	return b;
 }
 
 void PanelDialog::setPrimary(const QString &text, ThemeButton::Kind kind)
@@ -162,6 +173,34 @@ QLineEdit *PanelDialog::addInput(const QString &label, bool secret)
 	return e;
 }
 
+QProgressBar *PanelDialog::addProgress(const QString &label, QLabel **labelOut)
+{
+	QLabel *l = addLabel(label);
+	QProgressBar *bar = new QProgressBar();
+	bar->setRange(0, 100);
+	bar->setTextVisible(false);
+	bar->setFixedHeight(Theme::px(8));
+	bar->setAccessibleName(label);
+	m_target->addWidget(bar);
+	m_bars.append(bar);
+	styleBars();
+	if (labelOut) {
+		*labelOut = l;
+	}
+	return bar;
+}
+
+void PanelDialog::styleBars()
+{
+	const Theme::Palette &c = Theme::colors();
+	QString css = QString("QProgressBar { background: %1; border: none; border-radius: %2px; } "
+			      "QProgressBar::chunk { background: %3; border-radius: %2px; }")
+		      .arg(c.midlight.name()).arg(Theme::px(4)).arg(Theme::accent().name());
+	for (QProgressBar *bar : m_bars) {
+		bar->setStyleSheet(css);
+	}
+}
+
 void PanelDialog::addSpacing(int px)
 {
 	m_target->addSpacing(Theme::px(px));
@@ -224,6 +263,11 @@ QWidget *PanelDialog::beginSection(const QString &title)
 	return section;
 }
 
+void PanelDialog::beginParts(QVBoxLayout *layout)
+{
+	m_target = layout;
+}
+
 void PanelDialog::endSection()
 {
 	m_target = m_body;
@@ -239,6 +283,7 @@ void PanelDialog::styleInputs()
 void PanelDialog::restyle()
 {
 	styleInputs();
+	styleBars();
 	update();
 }
 

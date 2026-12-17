@@ -1,105 +1,86 @@
 #include "csvimportconfigure.h"
 
-#include <QComboBox>
+#include <QFileInfo>
 #include <QLabel>
-#include <QVBoxLayout>
-#include <QHBoxLayout>
-#include <QPushButton>
 #include <QLineEdit>
 #include <QSet>
+#include <QVBoxLayout>
 
 #include "csvimporter.h"
 #include "esdbtypemodule.h"
-#include "generictext.h"
-#include "emphasistext.h"
-#include "errortext.h"
+#include "entryform.h"
 
 CSVImportConfigure::CSVImportConfigure(CSVImporter *importer,
 		const QSet<QString> &usedTypeNames,
 		QString basename,
 		QString filename,
 		QWidget *parent) :
-	QDialog(parent),
-	m_usedTypeNames(usedTypeNames),
+	PanelDialog("Import a CSV file", "folder",
+		    QString("Choose where the rows of %1 go. Each column becomes a field.")
+		    .arg(QFileInfo(filename).fileName()), parent),
 	m_importer(importer),
-        m_dataTypeCombo(nullptr),
-        m_typeModule(nullptr),
-	m_basename(basename)
+	m_dataTypeChoice(nullptr),
+	m_typeModule(nullptr),
+	m_basename(basename),
+	m_usedTypeNames(usedTypeNames)
 {
-	QVBoxLayout *top = new QVBoxLayout();
-	QHBoxLayout *buttons = new QHBoxLayout();
-	QHBoxLayout *selection = new QHBoxLayout();
-	QHBoxLayout *selectionNew = new QHBoxLayout();
-	QHBoxLayout *prompt = new QHBoxLayout();
-
-	m_dataTypeCombo = new QComboBox();
-	m_dataTypeCombo->setMinimumWidth(200);
-	m_dataTypeEdit = new QLineEdit();
-
+	QLabel *label = addLabel("Import into");
+	m_dataTypeChoice = new EntryForm::ChoiceBox("Import into");
+	label->setBuddy(m_dataTypeChoice);
+	m_dataTypeChoice->addChoice("A new entry type", QString());
+	QString chosen;
 	auto typeModules = m_importer->typeModules();
-	m_dataTypeCombo->addItem("<New type>",QVariant(QString("")));
 	for (auto typeModule : typeModules) {
-		m_dataTypeCombo->addItem(typeModule->name(),typeModule->name());
-	}
-
-	m_selectionIndex = 0;
-	for (int i = 1; i < m_dataTypeCombo->count(); i++) {
-		if (!m_dataTypeCombo->itemData(i).toString().compare(basename, Qt::CaseInsensitive)) {
-			m_selectionIndex = i;
-			break;
+		m_dataTypeChoice->addChoice(typeModule->name(), typeModule->name());
+		if (chosen.isEmpty() && !typeModule->name().compare(basename, Qt::CaseInsensitive)) {
+			chosen = typeModule->name();
 		}
 	}
-	m_dataTypeCombo->setCurrentIndex(m_selectionIndex);
+	m_dataTypeChoice->setCurrentData(chosen);
+	body()->addWidget(m_dataTypeChoice);
 
-	m_errorLabel = new errorText("");
+	m_newTypeSection = beginSection(QString());
+	m_dataTypeEdit = addInput("Name of the new entry type");
+	m_dataTypeEdit->setText(basename);
+	m_errorLabel = addError();
+	endSection();
+	m_newTypeSection->setVisible(isNewType());
 
-	QPushButton *okButton = new QPushButton("Ok");
-	QPushButton *skipButton = new QPushButton("Skip");
-	QPushButton *cancelButton = new QPushButton("Cancel");
-	buttons->addWidget(okButton);
-	buttons->addWidget(skipButton);
-	buttons->addWidget(cancelButton);
-	prompt->setAlignment(Qt::AlignLeft);
-	prompt->addWidget(new genericText("Import file"));
-	prompt->addWidget(new emphasisText("\"" + filename + "\""));
-	selection->addWidget(new genericText("Destination"));
-	selection->addWidget(m_dataTypeCombo);
-	selection->addWidget(m_dataTypeEdit);
-	top->addLayout(prompt);
-	top->addLayout(selection);
-	top->addWidget(m_errorLabel);
-	top->addLayout(buttons);
-	top->setAlignment(Qt::AlignTop);
-	if (m_selectionIndex == 0) {
-		m_dataTypeEdit->setText(basename);
-		m_dataTypeEdit->setEnabled(true);
-	} else {
-		m_dataTypeEdit->setEnabled(false);
-	}
-	m_errorLabel->setVisible(false);
-	setLayout(top);
-	connect(okButton, SIGNAL(pressed()), this, SLOT(okPressed()));
-	connect(skipButton, SIGNAL(pressed()), this, SLOT(skipPressed()));
-	connect(cancelButton, SIGNAL(pressed()), this, SLOT(cancelPressed()));
-	connect(m_dataTypeCombo, SIGNAL(currentIndexChanged(int)), this, SLOT(currentSelectionIndexChanged(int)));
+	ThemeButton *skip = addFooterButton("Skip this file");
+	setPrimary("Import");
+	finish(540, 420, 360);
+
+	connect(primaryButton(), SIGNAL(clicked()), this, SLOT(okPressed()));
+	connect(skip, SIGNAL(clicked()), this, SLOT(skipPressed()));
+	connect(m_dataTypeChoice, SIGNAL(choiceChanged()), this, SLOT(typeChosen()));
 	connect(m_dataTypeEdit, SIGNAL(textEdited(QString)), this, SLOT(dataTypeTextEdited()));
+	if (isNewType()) {
+		m_dataTypeEdit->setFocus();
+		m_dataTypeEdit->selectAll();
+	} else {
+		m_dataTypeChoice->setFocus();
+	}
+}
+
+bool CSVImportConfigure::isNewType() const
+{
+	return m_dataTypeChoice->currentData().isEmpty();
 }
 
 void CSVImportConfigure::dataTypeTextEdited()
 {
-	m_errorLabel->setVisible(false);
+	setError(m_errorLabel, QString());
 }
 
-void CSVImportConfigure::currentSelectionIndexChanged(int idx)
+void CSVImportConfigure::typeChosen()
 {
-	m_selectionIndex = idx;
-	if (m_selectionIndex == 0) {
+	m_newTypeSection->setVisible(isNewType());
+	if (isNewType()) {
 		m_dataTypeEdit->setText(m_basename);
-		m_dataTypeEdit->setEnabled(true);
-	} else {
-		m_dataTypeEdit->setEnabled(false);
-		m_errorLabel->setVisible(false);
+		m_dataTypeEdit->setFocus();
+		m_dataTypeEdit->selectAll();
 	}
+	setError(m_errorLabel, QString());
 }
 
 void CSVImportConfigure::skipPressed()
@@ -109,15 +90,17 @@ void CSVImportConfigure::skipPressed()
 
 void CSVImportConfigure::okPressed()
 {
-	if (m_selectionIndex == 0) {
-		QString typeName = m_dataTypeEdit->text();
+	if (isNewType()) {
+		QString typeName = m_dataTypeEdit->text().trimmed();
 		if (typeName.isEmpty()) {
-			m_errorLabel->setText("Select a new data type name");
-			m_errorLabel->setVisible(true);
+			setError(m_errorLabel, "Type a name for the new entry type.");
+			m_dataTypeEdit->setFocus();
 		} else if (m_usedTypeNames.contains(typeName)) {
-			m_errorLabel->setText("Type name \"" + typeName + "\" is already used");
-			m_errorLabel->setVisible(true);
+			setError(m_errorLabel, QString("There\u2019s already an entry type called \u201c%1\u201d. "
+						       "Choose it above instead.").arg(typeName));
+			m_dataTypeEdit->setFocus();
 		} else {
+			m_dataTypeEdit->setText(typeName);
 			done(QDialog::Accepted);
 		}
 	} else {
@@ -127,12 +110,11 @@ void CSVImportConfigure::okPressed()
 
 QString CSVImportConfigure::selectedType(bool &isNew)
 {
-	if (m_selectionIndex == 0) {
-		isNew = true;
+	isNew = isNewType();
+	if (isNew) {
 		return m_dataTypeEdit->text();
 	} else {
-		isNew = false;
-		return m_dataTypeCombo->itemData(m_selectionIndex).toString();
+		return m_dataTypeChoice->currentData();
 	}
 }
 

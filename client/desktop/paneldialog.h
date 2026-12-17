@@ -8,6 +8,7 @@
 
 class QLabel;
 class QLineEdit;
+class QProgressBar;
 class QVBoxLayout;
 namespace PageUi {
 class ToggleSwitch;
@@ -50,6 +51,9 @@ public:
 	// A line beside the buttons, like "You'll press the Signet's button
 	// once to confirm."
 	void setFooterNote(const QString &text, const QString &icon = QString("device"));
+	// One more button at the bottom, between Cancel and the main one,
+	// like Skip.
+	ThemeButton *addFooterButton(const QString &text, ThemeButton::Kind kind = ThemeButton::Outline);
 	void setTitle(const QString &title);
 	void setSubtitle(const QString &subtitle);
 	// The design's width, and as tall as the screen allows.
@@ -60,6 +64,8 @@ public:
 	QLabel *addText(const QString &text);       // a soft paragraph
 	QLabel *addError();                         // red, hidden until set
 	QLineEdit *addInput(const QString &label, bool secret = false);
+	// A thin bar in the accent color, with its name above it.
+	QProgressBar *addProgress(const QString &label, QLabel **labelOut = nullptr);
 	// A switch with its text beside it.
 	PageUi::ToggleSwitch *addToggle(const QString &text);
 	void addSpacing(int px);
@@ -67,6 +73,9 @@ public:
 	// endSection(), the parts above go into it.
 	QWidget *beginSection(const QString &title);
 	void endSection();
+	// Sends the parts into a layout of the caller's, like a page of a
+	// QStackedWidget in the body, until endSection().
+	void beginParts(QVBoxLayout *layout);
 	// Restyles the text boxes for the theme.
 	void styleInputs();
 
@@ -92,6 +101,8 @@ private:
 	ThemeButton *m_cancel;
 	ThemeButton *m_primary;
 	QList<QLineEdit *> m_inputs;
+	QList<QProgressBar *> m_bars;
+	void styleBars();
 };
 
 namespace EntryForm {

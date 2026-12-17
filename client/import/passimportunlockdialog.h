@@ -1,15 +1,17 @@
 #ifndef PASSIMPORTUNLOCKDIALOG_H
 #define PASSIMPORTUNLOCKDIALOG_H
 
-#include <QObject>
-#include <QWidget>
-#include <QDialog>
+#include "paneldialog.h"
 
 class PassImporter;
 class QLabel;
 class QLineEdit;
 
-class PassImportUnlockDialog : public QDialog
+//
+// Asks for the GPG passphrase of the pass store. exec() gives 0 when it
+// was unlocked and 1 when it was cancelled.
+//
+class PassImportUnlockDialog : public PanelDialog
 {
 	Q_OBJECT
 	PassImporter *m_importer;
@@ -21,6 +23,7 @@ public:
 public slots:
 	void okayPressed();
 	void cancelPressed();
+	void reject() override;
 	void passphraseTextEdited();
 };
 
