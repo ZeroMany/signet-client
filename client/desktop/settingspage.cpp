@@ -969,12 +969,15 @@ void SettingsPage::portableToggled(bool on)
 	QString oldDefault = on ? docsDefault : portableDefault;
 	QString newDefault = on ? portableDefault : docsDefault;
 	if (QDir::cleanPath(s->localBackupPath) == oldDefault) {
-		QMessageBox::StandardButton answer = QMessageBox::question(this, "Portable mode",
-			"Local backups are saved in " + QDir::toNativeSeparators(oldDefault) +
-			". Save new backups in " + QDir::toNativeSeparators(newDefault) +
-			" instead?\n\nBackups you already have stay where they are.",
-			QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
-		if (answer == QMessageBox::Yes) {
+		QMessageBox box(QMessageBox::Question, "Portable mode", "Move new backups too?",
+				QMessageBox::Yes | QMessageBox::No, this);
+		box.setInformativeText("Backups go in " + QDir::toNativeSeparators(oldDefault) + ". Save new ones in " +
+				       QDir::toNativeSeparators(newDefault) + " instead? Backups you already have stay "
+				       "where they are.");
+		box.button(QMessageBox::Yes)->setText("Move new backups");
+		box.button(QMessageBox::No)->setText("Keep the old folder");
+		box.setDefaultButton(QMessageBox::Yes);
+		if (box.exec() == QMessageBox::Yes) {
 			s->localBackupPath = newDefault;
 		}
 	}

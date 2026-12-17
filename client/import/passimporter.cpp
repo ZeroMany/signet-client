@@ -62,9 +62,10 @@ void PassImporter::start()
 	m_gpgId = getGPGId();
 
 	if (!m_gpgId.size()) {
-		QMessageBox *box = SignetApplication::messageBoxError(QMessageBox::Critical,
-		                   databaseTypeName() + " Import",
-		                   "Couldn't find valid password store",
+		QMessageBox *box = SignetApplication::messageBox(QMessageBox::Warning, "Import from pass",
+		                   "No password store found",
+		                   "Signet looks for a pass store set up with a GPG key in ~/.password-store, "
+		                   "and didn\u2019t find one.",
 		                   m_parent);
 		connect(box, SIGNAL(destroyed(QObject *)), this, SLOT(doneFail()));
 		return;
@@ -105,12 +106,12 @@ void PassImporter::traverse(QString path, QDir &dir)
 		QByteArray decrypted;
 		int rc = runGpg(args, m_passphrase, &decrypted);
 		if (rc != 0) {
-			QMessageBox *box = SignetApplication::messageBoxError(QMessageBox::Critical,
-			                   databaseTypeName() + " Import",
-			                   "Failed to decrypt " + accountName,
-			                   m_parent);
-			box->exec();
-			box->deleteLater();
+			QMessageBox box(QMessageBox::Warning, "Import from pass",
+			                QString("Couldn\u2019t decrypt \u201c%1\u201d").arg(accountName),
+			                QMessageBox::Ok, m_parent);
+			box.setInformativeText("GPG couldn\u2019t open it with this key, so it isn\u2019t imported. The "
+			                       "rest of the import goes on.");
+			box.exec();
 		} else {
 			QString accountPassword = QString::fromUtf8(decrypted);
 			decrypted.fill(0);

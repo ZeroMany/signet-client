@@ -59,13 +59,15 @@ int main(int argc, char **argv)
 	if (app->isRunning()) {
 		QIcon signetIcon = QIcon(":/images/signet.png");
 		QMessageBox *box = new QMessageBox(QMessageBox::Information, "Signet",
-						   "A Signet client is already running."
-						   "Only one instance of the client can run at the same time.",
+						   "Signet is already open",
 						   QMessageBox::NoButton,
 						   nullptr,
 						   Qt::WindowStaysOnTopHint);
-		QPushButton *closeItButton = box->addButton("Replace running instance", QMessageBox::RejectRole);
-		box->addButton("Switch to running instance", QMessageBox::AcceptRole);
+		box->setInformativeText("Only one Signet window can be open at a time. Go to the open one, or "
+					"close it and open a new one.");
+		QPushButton *closeItButton = box->addButton("Close it and open new", QMessageBox::RejectRole);
+		QPushButton *switchButton = box->addButton("Go to the open one", QMessageBox::AcceptRole);
+		box->setDefaultButton(switchButton);
 		box->setWindowIcon(signetIcon);
 		box->exec();
 		QAbstractButton *clickedButton = box->clickedButton();
@@ -79,10 +81,11 @@ int main(int argc, char **argv)
 				i++;
 				if (i > 200) {
 					box = new QMessageBox(QMessageBox::Information, "Signet",
-                                  "Existing signet client is not closing. Close it and try again",
+                                  "The open Signet didn\u2019t close",
                                   QMessageBox::Ok,
                                   nullptr,
                                   Qt::WindowStaysOnTopHint);
+					box->setInformativeText("Close it yourself, then open Signet again.");
 					box->exec();
 					box->deleteLater();
 					box = NULL;

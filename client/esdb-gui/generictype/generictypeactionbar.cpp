@@ -62,9 +62,16 @@ void GenericTypeActionBar::deletePressed()
 	if (numEntriesOfType > 0) {
 		QMessageBox *box = new QMessageBox(QMessageBox::Warning,
                            "Delete entry type",
-                           "Some entries still have this type. If you delete it, they move to the Misc folder.\n\nDelete this entry type?",
+                           "Delete this entry type?",
                            QMessageBox::Yes | QMessageBox::No,
                            this);
+		box->setInformativeText(numEntriesOfType == 1 ?
+			QString("1 entry still has this type. If you delete it, that entry moves to the Misc folder.") :
+			QString("%1 entries still have this type. If you delete it, they move to the Misc folder.")
+				.arg(numEntriesOfType));
+		box->button(QMessageBox::Yes)->setText("Delete");
+		box->button(QMessageBox::No)->setText("Keep it");
+		box->setDefaultButton(QMessageBox::No);
 		box->setWindowModality(Qt::WindowModal);
 		box->setAttribute(Qt::WA_DeleteOnClose);
 		QObject::connect(box, SIGNAL(finished(int)), this, SLOT(deleteConfirmDialogFinished(int)));

@@ -456,7 +456,8 @@ void MainWindow::signetdevReadBlockResp(signetdevCmdRespInfo info, QByteArray bl
 		int rc;
 		rc = m_backupFile->write(block);
 		if (rc == -1) {
-			QMessageBox * box = SignetApplication::messageBoxError(QMessageBox::Critical, "Backup database to file", "Failed to write to backup file", this);
+			QMessageBox * box = SignetApplication::messageBox(QMessageBox::Critical, "Back up your Signet", "The backup didn\u2019t finish",
+				"Signet couldn\u2019t write to the backup file, so it was removed. Check that the drive isn\u2019t full, then try again.", this);
 			connect(box, SIGNAL(finished(int)), this, SLOT(backupError()));
 			m_backupFile->close();
 			m_backupFile->remove();
@@ -536,7 +537,8 @@ void MainWindow::signetdevCmdResp(signetdevCmdRespInfo info)
 				if (sz == ::signetdev_device_block_size()) {
 					::signetdev_write_block(nullptr, &m_signetdevCmdToken, m_restoreBlock, block.data());
 				} else {
-					QMessageBox *box = SignetApplication::messageBoxError(QMessageBox::Critical, "Restore device", "Failed to read from source file", this);
+					QMessageBox *box = SignetApplication::messageBox(QMessageBox::Critical, "Restore from a backup", "The restore didn\u2019t finish",
+						"Signet couldn\u2019t read the backup file.", this);
 					connect(box, SIGNAL(finished(int)), this, SLOT(restoreError()));
 				}
 			} else {
@@ -600,7 +602,8 @@ void MainWindow::signetdevCmdResp(signetdevCmdRespInfo info)
 			if (sz == ::signetdev_device_block_size()) {
 				::signetdev_write_block(nullptr, &m_signetdevCmdToken, m_restoreBlock, block.data());
 			} else {
-				QMessageBox *box = SignetApplication::messageBoxError(QMessageBox::Critical, "Restore device", "Failed to read from source file", this);
+				QMessageBox *box = SignetApplication::messageBox(QMessageBox::Critical, "Restore from a backup", "The restore didn\u2019t finish",
+						"Signet couldn\u2019t read the backup file.", this);
 				connect(box, SIGNAL(finished(int)), this, SLOT(restoreError()));
 			}
 		} else {
@@ -1144,10 +1147,10 @@ void MainWindow::saveSettings()
 	QString configFileName = AppDirs::configDir() + "/config.json";
 	QFile configFile(configFileName);
 	if (!configFile.open(QFile::WriteOnly)) {
-		auto box = SignetApplication::get()->messageBoxError(QMessageBox::Warning, "Couldn't write settings",
-									"Failed to write settings file at " + configFileName,
-									this);
-		box->exec();
+		QMessageBox box(QMessageBox::Warning, "Settings", "Couldn\u2019t save the settings", QMessageBox::Ok, this);
+		box.setInformativeText("Signet couldn\u2019t write " + QDir::toNativeSeparators(configFileName) +
+				       ". Check that the folder exists and isn\u2019t read-only.");
+		box.exec();
 		return;
 	}
 	QJsonDocument doc;
@@ -1264,13 +1267,17 @@ void MainWindow::autoBackupCheck()
 				needToCreate = true;
 			}
 			if (needToCreate) {
-				QMessageBox *box = new QMessageBox(QMessageBox::Warning,
-								   "Backup database",
-								   "No local database backups have been made in the last " +
-								   QString::number(m_settings.localBackupInterval) +
-								   " days. Create a new backup?",
-								   QMessageBox::Yes | QMessageBox::No,
-								   this);
+				int days = m_settings.localBackupInterval;
+				QMessageBox *box = new QMessageBox(QMessageBox::Question, "Back up your Signet",
+								   "Back up your Signet now?",
+								   QMessageBox::Yes | QMessageBox::No, this);
+				box->setInformativeText(QString("There\u2019s no backup on this computer from the last %1 %2. "
+								"It goes in %3.")
+							.arg(days).arg(days == 1 ? "day" : "days")
+							.arg(QDir::toNativeSeparators(m_settings.localBackupPath)));
+				box->button(QMessageBox::Yes)->setText("Back up now");
+				box->button(QMessageBox::No)->setText("Not now");
+				box->setDefaultButton(QMessageBox::Yes);
 				int rc = box->exec();
 				box->deleteLater();
 				if (rc == QMessageBox::Yes) {
@@ -1284,15 +1291,17 @@ void MainWindow::autoBackupCheck()
 	if (m_settings.removableBackups) {
 		if (!m_settings.lastRemoveableBackup.isValid() ||
 		    m_settings.lastRemoveableBackup.daysTo(currentTime) > m_settings.removableBackupInterval) {
-			QMessageBox *box = new QMessageBox(QMessageBox::Warning,
-							   "Backup database",
-							   "No database backups have been made to removable volume " +
-							   m_settings.removableBackupVolume +
-							   " in the last " +
-							   QString::number(m_settings.removableBackupInterval) +
-							   " days. Create a new backup?",
-							   QMessageBox::Yes | QMessageBox::No,
-							   this);
+			int days = m_settings.removableBackupInterval;
+			QMessageBox *box = new QMessageBox(QMessageBox::Question, "Back up your Signet",
+							   "Back up your Signet to your USB drive?",
+							   QMessageBox::Yes | QMessageBox::No, this);
+			box->setInformativeText(QString("There\u2019s no backup on the drive named \u201c%1\u201d from the "
+							"last %2 %3.")
+						.arg(m_settings.removableBackupVolume).arg(days)
+						.arg(days == 1 ? "day" : "days"));
+			box->button(QMessageBox::Yes)->setText("Back up now");
+			box->button(QMessageBox::No)->setText("Not now");
+			box->setDefaultButton(QMessageBox::Yes);
 			connect(box, SIGNAL(finished(int)), this, SLOT(backupDatabasePromptDialogFinished(int)));
 			box->setWindowModality(Qt::WindowModal);
 			box->setAttribute(Qt::WA_DeleteOnClose);
@@ -1307,12 +1316,13 @@ void MainWindow::backupDatabasePromptDialogFinished(int rc)
 #if (QT_VERSION >= QT_VERSION_CHECK(5, 4, 0))
 	QDateTime currentTime = QDateTime::currentDateTime();
 	if (rc == QMessageBox::Yes) {
-		QMessageBox *box = new QMessageBox(QMessageBox::Information,
-						   "Load volume",
-						   "Insert and open volume " + m_settings.removableBackupVolume +
-						   " then click 'Ok' to start backup",
-						   QMessageBox::Ok | QMessageBox::Cancel,
-						   this);
+		QMessageBox *box = new QMessageBox(QMessageBox::Information, "Back up your Signet",
+						   "Plug in your USB drive",
+						   QMessageBox::Ok | QMessageBox::Cancel, this);
+		box->setInformativeText(QString("Plug in the drive named \u201c%1\u201d and wait until this computer "
+						"opens it, then press Back up.").arg(m_settings.removableBackupVolume));
+		box->button(QMessageBox::Ok)->setText("Back up");
+		box->setDefaultButton(QMessageBox::Ok);
 		int rc = box->exec();
 		box->deleteLater();
 		QStorageInfo storageInfo;
@@ -1335,7 +1345,7 @@ void MainWindow::backupDatabasePromptDialogFinished(int rc)
 					QString dirName = backupPathDir.dirName();
 					if (backupPathDir.cdUp()) {
 						backupPathDir.mkdir(dirName);
-						backupPathDir.setPath(m_settings.localBackupPath);
+						backupPathDir.setPath(backupPath);
 					}
 				}
 				if (backupPathDir.exists()) {
@@ -1343,25 +1353,17 @@ void MainWindow::backupDatabasePromptDialogFinished(int rc)
 					m_backupToRemovable = true;
 					backupDevice(backupFileName);
 				} else {
-					QMessageBox *box = new QMessageBox(QMessageBox::Warning,
-									   "Backup database",
-									   "Failed to create backup path",
-									   QMessageBox::Ok,
-									   this);
-					box->setWindowModality(Qt::WindowModal);
-					box->setAttribute(Qt::WA_DeleteOnClose);
-					box->show();
+					SignetApplication::messageBox(QMessageBox::Warning, "Back up your Signet",
+						"Couldn\u2019t make the backup folder",
+						QString("Signet couldn\u2019t make the folder %1 on the drive. Check that the drive isn\u2019t "
+							"full or locked, or choose another folder in Settings.")
+							.arg(QDir::toNativeSeparators(backupPath)), this);
 				}
 			} else {
-				QMessageBox *box = new QMessageBox(QMessageBox::Warning,
-								   "Backup database",
-								   "No open volume named " + m_settings.removableBackupVolume +
-								   " found",
-								   QMessageBox::Ok,
-								   this);
-				box->setWindowModality(Qt::WindowModal);
-				box->setAttribute(Qt::WA_DeleteOnClose);
-				box->show();
+				SignetApplication::messageBox(QMessageBox::Warning, "Back up your Signet",
+					"The USB drive isn\u2019t there",
+					QString("No drive named \u201c%1\u201d is plugged in, so nothing was backed up. The name "
+						"must match the one in Settings.").arg(m_settings.removableBackupVolume), this);
 			}
 		}
 	}
@@ -2197,7 +2199,9 @@ void MainWindow::resetDeviceUi()
 
 void MainWindow::abort()
 {
-	QMessageBox *box = SignetApplication::messageBoxError(QMessageBox::Critical, "Signet", "Unexpected device error. Press okay to exit.", this);
+	QMessageBox *box = SignetApplication::messageBox(QMessageBox::Critical, "Signet", "Something went wrong with the Signet",
+							  "It stopped answering as expected, so Signet will close. Unplug it, plug it back in, and open Signet again.", this);
+	box->button(QMessageBox::Ok)->setText("Close Signet");
 	connect(box, SIGNAL(finished(int)), this, SLOT(quit()));
 }
 
@@ -2662,7 +2666,8 @@ void MainWindow::exportCSVUi()
 	}
 	m_backupZipFile = zipOpen(QFile::encodeName(sl.first()).constData(), APPEND_STATUS_CREATE);
 	if (!m_backupZipFile) {
-		SignetApplication::messageBoxError(QMessageBox::Warning, "Export to CSV archive", "Failed to create CSV archive", this);
+		SignetApplication::messageBox(QMessageBox::Warning, "Export to CSV", "Couldn\u2019t make the file",
+			"Signet couldn\u2019t create the CSV archive there. Choose another folder, then try again.", this);
 		return;
 	}
 	m_exportFileName = sl.first();
@@ -2772,13 +2777,15 @@ void MainWindow::restoreDeviceUi()
 	if (!result) {
 		delete m_restoreFile;
 		m_restoreFile = nullptr;
-		SignetApplication::messageBoxError(QMessageBox::Warning, "Restore device from file", "Failed to open backup file", this);
+		SignetApplication::messageBox(QMessageBox::Warning, "Restore from a backup", "Couldn\u2019t open the backup file",
+			"Check that the file is still there and that you can read it.", this);
 		return;
 	}
 	if (m_restoreFile->size() != ::signetdev_device_block_size() * (::signetdev_device_num_data_blocks() + ::signetdev_device_num_root_blocks())) {
 		delete m_restoreFile;
 		m_restoreFile = nullptr;
-		SignetApplication::messageBoxError(QMessageBox::Warning, "Restore device from file", "Backup file has wrong size", this);
+		SignetApplication::messageBox(QMessageBox::Warning, "Restore from a backup", "This isn\u2019t a backup of this Signet",
+			"The file is the wrong size for a Signet backup, so nothing was restored. Choose another file.", this);
 		return;
 	}
 

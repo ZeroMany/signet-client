@@ -257,11 +257,10 @@ void AccountActionBar::accessAccount(account *acct, bool typeData, bool username
 bool AccountActionBar::typeAccountData(account *acct)
 {
 	if (QApplication::focusWindow()) {
-		QMessageBox *box = SignetApplication::messageBoxError(
-                       QMessageBox::Warning,
-                       "Signet",
-                       "A destination text area must be selected for typing to start\n\n"
-                       "Click OK and try again.", this);
+		QMessageBox *box = SignetApplication::messageBox(QMessageBox::Warning, "Type", "Click where Signet should type",
+				"Signet types into the window that has the keyboard focus, and right now that\u2019s this "
+				"app. Press OK, click the box you want filled in the other window, then press the "
+				"Signet\u2019s button.", this);
 		connect(box, SIGNAL(finished(int)), this, SLOT(retryTypeData()));
 		m_id = acct->id;
         return false;
@@ -284,11 +283,11 @@ bool AccountActionBar::typeAccountData(account *acct)
 		uKeys.append(key.unicode());
 	}
 	if (!::signetdev_can_type_w((u16 *)uKeys.data(), uKeys.length())) {
-		QMessageBox *msg = new QMessageBox(QMessageBox::Warning,
-                           "Cannot type data",
-                           "Signet cannot type this data. It contains characters not present in your keyboard layout.",
-                           QMessageBox::NoButton, this);
-		QPushButton *copyData = msg->addButton("Copy data", QMessageBox::AcceptRole);
+		QMessageBox *msg = new QMessageBox(QMessageBox::Warning, "Type", "Signet can\u2019t type this",
+				QMessageBox::NoButton, this);
+		msg->setInformativeText("It has characters that aren\u2019t on this computer\u2019s keyboard layout. "
+					"Copy it instead, or set up the keyboard layout in Settings.");
+		QPushButton *copyData = msg->addButton("Copy instead", QMessageBox::AcceptRole);
 		msg->addButton("Cancel", QMessageBox::RejectRole);
 		msg->setWindowModality(Qt::WindowModal);
 		activateWindow();

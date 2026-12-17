@@ -78,9 +78,9 @@ void KeePassImporter::start()
 	QFile *keePassFile = new QFile(sl.first());
 	if (!keePassFile->open(QFile::ReadOnly)) {
 		keePassFile->deleteLater();
-		auto mb = SignetApplication::messageBoxError(QMessageBox::Warning,
-		                databaseTypeName()+ " Import",
-		                "Failed to open KeePass database file",
+		auto mb = SignetApplication::messageBox(QMessageBox::Warning, "Import from KeePass",
+		                "Couldn\u2019t open the file",
+		                "Check that the KeePass database is still there and that you can read it.",
 		                m_parent);
 		connect(mb, SIGNAL(finished(int)), this, SIGNAL(failedToOpenDatabaseDialogFinished(int)));
 		return;
@@ -100,9 +100,9 @@ void KeePassImporter::start()
 	keePassFile->deleteLater();
 	if (!m_keePassDatabase) {
 		QMessageBox *msg = new QMessageBox(QMessageBox::Warning,
-		                                   databaseTypeName()+ " Import",
-		                                   "Invalid credentials for KeePass database",
-		                                   QMessageBox::NoButton, m_parent);
+		                                   "Import from KeePass",
+		                                   "Wrong password or key file",
+		                                   QMessageBox::Ok, m_parent);
 		connect(msg, SIGNAL(finished(int)), this, SLOT(invalidCredientialsDialogFinished(int)));
 		msg->setWindowModality(Qt::WindowModal);
 		msg->setAttribute(Qt::WA_DeleteOnClose);

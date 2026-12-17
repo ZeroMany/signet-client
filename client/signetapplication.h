@@ -65,6 +65,10 @@ public:
 	void init(bool startInTray);
 	static QMessageBox *messageBoxError(QMessageBox::Icon icon, const QString &title, const QString &text, QWidget *parent);
 	static QMessageBox *messageBoxWarn(const QString &title, const QString &text, QWidget *parent);
+	// A note in the new look: a short headline ("Couldn't open the
+	// file") and, under it, what happened and what to do.
+	static QMessageBox *messageBox(QMessageBox::Icon icon, const QString &title, const QString &headline,
+				       const QString &detail, QWidget *parent);
 	static SignetApplication *get()
 	{
 		return g_singleton;
