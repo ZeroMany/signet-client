@@ -44,7 +44,7 @@ jobs:
           yes | "$SDKMANAGER" --licenses > /dev/null || true
           # Android 17's SDK can be listed as android-37 or android-37.0.
           "$SDKMANAGER" --list > sdk-list.txt
-          grep -o "platforms;$ANDROID_PLATFORM[.0-9]*" sdk-list.txt | sort -u
+          grep -o "platforms;android-3[0-9][.0-9a-zA-Z-]*" sdk-list.txt | sort -u
           PLATFORM=$(grep -o "platforms;$ANDROID_PLATFORM[.0-9]*" sdk-list.txt | sort -u | head -1 | cut -d';' -f2)
           test -n "$PLATFORM"
           "$SDKMANAGER" --install "ndk;$NDK_VERSION" "platforms;$PLATFORM" "build-tools;$BUILD_TOOLS" > /dev/null
