@@ -707,7 +707,19 @@ static void applyToApp()
 		"QScrollBar::handle:vertical { background: " + c.buttonBorder.name() + "; min-height: " + n(32) + "px; border-radius: " + n(3) + "px; margin: 0 " + n(2) + "px }\n"
 		"QScrollBar::handle:vertical:hover { background: " + c.handle.name() + " }\n"
 		"QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0 }\n"
-		"QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent }\n";
+		"QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent }\n"
+		// Message boxes (see messageboxstyle.h): the panel, and buttons
+		// like ThemeButton's, the default one in the accent color.
+		"QMessageBox { background: " + c.panel.name() + " }\n"
+		"QMessageBox QLabel { color: " + text + "; margin: 0 }\n"
+		"QMessageBox QCheckBox { color: " + text + "; font-size: " + n(13) + "px }\n"
+		"QMessageBox QPushButton { min-height: " + n(38) + "px; min-width: " + n(64) + "px; padding: 0 " + n(16) + "px; "
+		"border-radius: " + n(10) + "px; border: 1px solid " + c.buttonBorder.name() + "; background: " + c.field.name() + "; "
+		"color: " + c.buttonText.name() + "; font-size: " + n(14) + "px; font-weight: 600 }\n"
+		"QMessageBox QPushButton:hover { background: " + c.hover.name() + " }\n"
+		"QMessageBox QPushButton:focus { border: 1px solid " + mix(acc, c.field, 0.7).name() + " }\n"
+		"QMessageBox QPushButton:default { background: " + acc.name() + "; border: 1px solid " + acc.name() + "; color: " + c.onAccent.name() + " }\n"
+		"QMessageBox QPushButton:default:hover { background: " + mix(acc, c.text, 0.88).name() + " }\n";
 	app->setStyleSheet(sheet);
 }
 

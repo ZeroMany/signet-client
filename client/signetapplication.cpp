@@ -4,6 +4,7 @@
 #ifndef Q_OS_ANDROID
 #include "desktop/mainwindow.h"
 #include "desktop/theme.h"
+#include "desktop/messageboxstyle.h"
 #else
 #include "android/signetdevicemanager.h"
 #endif
@@ -160,6 +161,7 @@ SignetApplication::SignetApplication(int &argc, char **argv) :
 			"QLineEdit {font-size: " + fontPxStr + "px; padding:" + paddingPxStr + "}\n"
 			"QSpinBox {font-size: " + fontPxStr + "px; padding:"+ paddingPxStr + "}\n"
 			"QLabel {font-size: " + fontPxStr + "px; margin: "+ marginPxStr +"px}\n");
+	MessageBoxStyle::install(this);
 #endif
 	g_singleton = this;
 #ifndef Q_OS_ANDROID
