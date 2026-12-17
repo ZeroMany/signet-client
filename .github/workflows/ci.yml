@@ -55,16 +55,20 @@ jobs:
             mingw-w64-ucrt-x86_64-libgcrypt
             mingw-w64-ucrt-x86_64-openssl
             mingw-w64-ucrt-x86_64-zstd
+      # MSYS2's static Qt 6 keeps its headers, plugins and tools in
+      # folders its qmake doesn't look in by itself; this file tells it.
+      - name: Point qmake at MSYS2's Qt 6 folders
+        run: sh .github/scripts/msys2-qt6-conf.sh > "$GITHUB_WORKSPACE/qt.conf"
       - name: Build
         run: |
           export PATH=/ucrt64/qt6-static/bin:$PATH
-          qmake client/client.pro CONFIG+=release
+          qmake6 -qtconf "$GITHUB_WORKSPACE/qt.conf" client/client.pro CONFIG+=release
           mingw32-make -j4
       - name: Test YubiKey unlock
         run: |
           export PATH=/ucrt64/qt6-static/bin:$PATH
           mkdir -p build-tests && cd build-tests
-          qmake ../client/tests/hwkey/hwkey_tests.pro CONFIG+=release
+          qmake6 -qtconf "$GITHUB_WORKSPACE/qt.conf" ../client/tests/hwkey/hwkey_tests.pro CONFIG+=release
           mingw32-make -j4
           ./release/hwkey_tests.exe
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

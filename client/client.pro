@@ -91,6 +91,14 @@ gnu_linux {
 win32 {
 QMAKE_LFLAGS = -static
 LIBS += -lhid -lsetupapi -lz -lgcrypt -lgpg-error
+# MSYS2's static Qt 6 doesn't name every library it needs (fonts, text
+# shaping, images, Windows networking), so they're listed here, after Qt.
+greaterThan(QT_MAJOR_VERSION, 5) {
+QMAKE_LIBS += -Wl,--start-group -lharfbuzz -lfreetype -lgraphite2 -lpng16 -lbz2 \
+	-lbrotlidec -lbrotlicommon -lz -lglib-2.0 -lintl -liconv -lpcre2-8 -Wl,--end-group \
+	-ldnsapi -liphlpapi -lws2_32 -lole32 -lwinmm -lshlwapi -luuid -lusp10 -lrpcrt4 \
+	-lbcrypt -lcrypt32 -luserenv
+}
 }
 
 #

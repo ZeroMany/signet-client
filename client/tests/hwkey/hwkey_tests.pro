@@ -49,5 +49,10 @@ INCLUDEPATH += $$BREW_PREFIX/include
 }
 win32 {
 QMAKE_LFLAGS += -static
+# MSYS2's static Qt 6 doesn't name every library it needs.
+greaterThan(QT_MAJOR_VERSION, 5) {
+QMAKE_LIBS += -lpcre2-8 -lz -lws2_32 -lole32 -lwinmm -lshlwapi -luuid -lrpcrt4 \
+	-lbcrypt -lcrypt32 -luserenv -ldnsapi -liphlpapi
+}
 }
 LIBS += -lgcrypt -lgpg-error

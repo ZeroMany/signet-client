@@ -74,7 +74,12 @@ First install [MSYS2](https://www.msys2.org). MSYS2 will provide a build environ
 Now you can build:
 
 	$ export PATH=/ucrt64/qt6-static/bin:$PATH
-	$ qmake client/client.pro CONFIG+=release
+	$ sh .github/scripts/msys2-qt6-conf.sh > qt.conf
+	$ qmake6 -qtconf qt.conf client/client.pro CONFIG+=release
+
+MSYS2's static Qt 6 keeps its headers and tools in folders its `qmake6`
+doesn't find by itself. The `qt.conf` file tells it where they are. For the
+tests below, give `qmake6` the same `-qtconf` with the full path to that file.
 	$ mingw32-make
 
 This will build `signet.exe` in the `release` subdirectory. This executable is self-contained and you can copy it anywhere and run it.
