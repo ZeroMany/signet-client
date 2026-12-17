@@ -44,7 +44,7 @@ QSize ThemeButton::minimumSizeHint() const
 	return QSize(Theme::px(m_height), Theme::px(m_height));
 }
 
-void ThemeButton::enterEvent(QEvent *event)
+void ThemeButton::enterEvent(QEnterEvent *event)
 {
 	m_hover = true;
 	update();

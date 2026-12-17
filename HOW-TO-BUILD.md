@@ -1,3 +1,6 @@
+The Windows, Linux and Mac apps are built with Qt 6. The Android app is still
+built with Qt 5.15 (see `.github/workflows/android.yml`).
+
 ### Automatic builds
 
 Every pull request and every change to `main` builds the app for Windows,
@@ -19,18 +22,18 @@ If you downloaded the source from an archive then the submodules are already inc
 
 On Debian-based systems (Ubuntu, Linux Mint, etc.), install Signet's build dependencies:
 
-	$ sudo apt-get install qtbase5-dev qt5-qmake libqt5svg5-dev libqt5x11extras5-dev libgcrypt20-dev zlib1g-dev libx11-dev libpcsclite-dev
+	$ sudo apt-get install qt6-base-dev qt6-base-dev-tools qt6-svg-dev qmake6 libgl-dev libgcrypt20-dev zlib1g-dev libx11-dev libpcsclite-dev
 
-On other systems, install the equivalent libraries for Qt5 (with Svg and X11Extras), zlib, libX11, libgcrypt and pcsc-lite.
+On other systems, install the equivalent libraries for Qt 6 (with Svg), zlib, libX11, libgcrypt and pcsc-lite.
 
 To use a YubiKey with Signet, the smart-card service must also be installed and running (see [YUBIKEY.md](YUBIKEY.md)):
 
 	$ sudo apt-get install pcscd
 	$ sudo systemctl enable --now pcscd.socket
 
-To build, run qmake and then make:
+To build, run qmake6 and then make:
 
-	$ qmake client/client.pro CONFIG+=release
+	$ qmake6 client/client.pro CONFIG+=release
 
 	$ make
 
@@ -47,11 +50,11 @@ no longer supported. The finished app needs macOS 15 Sequoia or newer.
 
 First install [Homebrew](https://brew.sh). Then run:
 
-	$ brew install qt@5 libgcrypt
+	$ brew install qt libgcrypt
 
 To build Signet run:
 
-	$ export PATH="$(brew --prefix qt@5)/bin:$PATH"
+	$ export PATH="$(brew --prefix qt)/bin:$PATH"
 	$ qmake client/client.pro CONFIG+=release
 	$ make
 	$ macdeployqt signet.app
@@ -66,11 +69,11 @@ and click **Open Anyway** next to the message about Signet.
 
 First install [MSYS2](https://www.msys2.org). MSYS2 will provide a build environment and a package manager to download Signet's dependencies. Once MSYS2 is installed, launch the "MSYS2 UCRT64" shell and run:
 
-	$ pacman -S mingw-w64-ucrt-x86_64-make mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-qt5-static mingw-w64-ucrt-x86_64-zlib mingw-w64-ucrt-x86_64-libgcrypt mingw-w64-ucrt-x86_64-openssl mingw-w64-ucrt-x86_64-zstd
+	$ pacman -S mingw-w64-ucrt-x86_64-make mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-qt6-static mingw-w64-ucrt-x86_64-zlib mingw-w64-ucrt-x86_64-libgcrypt mingw-w64-ucrt-x86_64-openssl mingw-w64-ucrt-x86_64-zstd
 
 Now you can build:
 
-	$ export PATH=/ucrt64/qt5-static/bin:$PATH
+	$ export PATH=/ucrt64/qt6-static/bin:$PATH
 	$ qmake client/client.pro CONFIG+=release
 	$ mingw32-make
 
@@ -80,7 +83,7 @@ This will build `signet.exe` in the `release` subdirectory. This executable is s
 
 The YubiKey unlock feature has its own tests, which use a pretend YubiKey
 and a pretend Signet, so they need no hardware. Build and run them from a
-separate folder (on Windows use `mingw32-make` and `release/hwkey_tests.exe`):
+separate folder (on Linux use `qmake6`; on Windows use `mingw32-make` and `release/hwkey_tests.exe`):
 
 	$ mkdir build-tests && cd build-tests
 	$ qmake ../client/tests/hwkey/hwkey_tests.pro CONFIG+=release
@@ -99,7 +102,7 @@ Linux a second time with `qt_crypto`).
 The phone app's screens (`client/android/*.qml`) can be tried without a
 phone or a Signet. These tests open every screen in every state, in the
 dark and the light theme, with pretend accounts, and fail on any mistake in
-the screens. On Linux (Ubuntu: `qtdeclarative5-dev`,
+the screens. Like the Android app, they're built with Qt 5. On Linux (Ubuntu: `qtdeclarative5-dev`,
 `qml-module-qtquick-controls2`, `qml-module-qtquick-layouts` and `xvfb`):
 
 	$ mkdir build-screens && cd build-screens

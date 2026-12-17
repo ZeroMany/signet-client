@@ -188,7 +188,7 @@ void MenuBox::keyPressEvent(QKeyEvent *event)
 	QAbstractButton::keyPressEvent(event);
 }
 
-void MenuBox::enterEvent(QEvent *event)
+void MenuBox::enterEvent(QEnterEvent *event)
 {
 	m_hover = true;
 	update();

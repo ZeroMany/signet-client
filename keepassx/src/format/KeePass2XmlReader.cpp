@@ -65,7 +65,7 @@ void KeePass2XmlReader::readDatabase(QIODevice* device, Database* db, KeePass2Ra
     bool rootGroupParsed = false;
 
     if (!m_xml.error() && m_xml.readNextStartElement()) {
-        if (m_xml.name() == "KeePassFile") {
+        if (m_xml.name() == QLatin1String("KeePassFile")) {
             rootGroupParsed = parseKeePassFile();
         }
     }
@@ -86,8 +86,10 @@ void KeePass2XmlReader::readDatabase(QIODevice* device, Database* db, KeePass2Ra
         }
     }
 
-    const QSet<QString> poolKeys = m_binaryPool.keys().toSet();
-    const QSet<QString> entryKeys = m_binaryMap.keys().toSet();
+    const QList<QString> poolKeyList = m_binaryPool.keys();
+    const QList<QString> entryKeyList = m_binaryMap.keys();
+    const QSet<QString> poolKeys(poolKeyList.begin(), poolKeyList.end());
+    const QSet<QString> entryKeys(entryKeyList.begin(), entryKeyList.end());
     const QSet<QString> unmappedKeys = entryKeys - poolKeys;
     const QSet<QString> unusedKeys = poolKeys - entryKeys;
 
@@ -101,7 +103,7 @@ void KeePass2XmlReader::readDatabase(QIODevice* device, Database* db, KeePass2Ra
         }
     }
 
-    QHash<QString, QPair<Entry*, QString> >::const_iterator i;
+    QMultiHash<QString, QPair<Entry*, QString> >::const_iterator i;
     for (i = m_binaryMap.constBegin(); i != m_binaryMap.constEnd(); ++i) {
         const QPair<Entry*, QString>& target = i.value();
         target.first->attachments()->set(target.second, m_binaryPool[i.key()]);
@@ -175,16 +177,16 @@ QByteArray KeePass2XmlReader::headerHash()
 
 bool KeePass2XmlReader::parseKeePassFile()
 {
-    Q_ASSERT(m_xml.isStartElement() && m_xml.name() == "KeePassFile");
+    Q_ASSERT(m_xml.isStartElement() && m_xml.name() == QLatin1String("KeePassFile"));
 
     bool rootElementFound = false;
     bool rootParsedSuccesfully = false;
 
     while (!m_xml.error() && m_xml.readNextStartElement()) {
-        if (m_xml.name() == "Meta") {
+        if (m_xml.name() == QLatin1String("Meta")) {
             parseMeta();
         }
-        else if (m_xml.name() == "Root") {
+        else if (m_xml.name() == QLatin1String("Root")) {
             if (rootElementFound) {
                 rootParsedSuccesfully = false;
                 raiseError("Multiple root elements");
@@ -204,76 +206,76 @@ bool KeePass2XmlReader::parseKeePassFile()
 
 void KeePass2XmlReader::parseMeta()
 {
-    Q_ASSERT(m_xml.isStartElement() && m_xml.name() == "Meta");
+    Q_ASSERT(m_xml.isStartElement() && m_xml.name() == QLatin1String("Meta"));
 
     while (!m_xml.error() && m_xml.readNextStartElement()) {
-        if (m_xml.name() == "Generator") {
+        if (m_xml.name() == QLatin1String("Generator")) {
             m_meta->setGenerator(readString());
         }
-        else if (m_xml.name() == "HeaderHash") {
+        else if (m_xml.name() == QLatin1String("HeaderHash")) {
             m_headerHash = readBinary();
         }
-        else if (m_xml.name() == "DatabaseName") {
+        else if (m_xml.name() == QLatin1String("DatabaseName")) {
             m_meta->setName(readString());
         }
-        else if (m_xml.name() == "DatabaseNameChanged") {
+        else if (m_xml.name() == QLatin1String("DatabaseNameChanged")) {
             m_meta->setNameChanged(readDateTime());
         }
-        else if (m_xml.name() == "DatabaseDescription") {
+        else if (m_xml.name() == QLatin1String("DatabaseDescription")) {
             m_meta->setDescription(readString());
         }
-        else if (m_xml.name() == "DatabaseDescriptionChanged") {
+        else if (m_xml.name() == QLatin1String("DatabaseDescriptionChanged")) {
             m_meta->setDescriptionChanged(readDateTime());
         }
-        else if (m_xml.name() == "DefaultUserName") {
+        else if (m_xml.name() == QLatin1String("DefaultUserName")) {
             m_meta->setDefaultUserName(readString());
         }
-        else if (m_xml.name() == "DefaultUserNameChanged") {
+        else if (m_xml.name() == QLatin1String("DefaultUserNameChanged")) {
             m_meta->setDefaultUserNameChanged(readDateTime());
         }
-        else if (m_xml.name() == "MaintenanceHistoryDays") {
+        else if (m_xml.name() == QLatin1String("MaintenanceHistoryDays")) {
             m_meta->setMaintenanceHistoryDays(readNumber());
         }
-        else if (m_xml.name() == "Color") {
+        else if (m_xml.name() == QLatin1String("Color")) {
             m_meta->setColor(readColor());
         }
-        else if (m_xml.name() == "MasterKeyChanged") {
+        else if (m_xml.name() == QLatin1String("MasterKeyChanged")) {
             m_meta->setMasterKeyChanged(readDateTime());
         }
-        else if (m_xml.name() == "MasterKeyChangeRec") {
+        else if (m_xml.name() == QLatin1String("MasterKeyChangeRec")) {
             m_meta->setMasterKeyChangeRec(readNumber());
         }
-        else if (m_xml.name() == "MasterKeyChangeForce") {
+        else if (m_xml.name() == QLatin1String("MasterKeyChangeForce")) {
             m_meta->setMasterKeyChangeForce(readNumber());
         }
-        else if (m_xml.name() == "MemoryProtection") {
+        else if (m_xml.name() == QLatin1String("MemoryProtection")) {
             parseMemoryProtection();
         }
-        else if (m_xml.name() == "CustomIcons") {
+        else if (m_xml.name() == QLatin1String("CustomIcons")) {
             parseCustomIcons();
         }
-        else if (m_xml.name() == "RecycleBinEnabled") {
+        else if (m_xml.name() == QLatin1String("RecycleBinEnabled")) {
             m_meta->setRecycleBinEnabled(readBool());
         }
-        else if (m_xml.name() == "RecycleBinUUID") {
+        else if (m_xml.name() == QLatin1String("RecycleBinUUID")) {
             m_meta->setRecycleBin(getGroup(readUuid()));
         }
-        else if (m_xml.name() == "RecycleBinChanged") {
+        else if (m_xml.name() == QLatin1String("RecycleBinChanged")) {
             m_meta->setRecycleBinChanged(readDateTime());
         }
-        else if (m_xml.name() == "EntryTemplatesGroup") {
+        else if (m_xml.name() == QLatin1String("EntryTemplatesGroup")) {
             m_meta->setEntryTemplatesGroup(getGroup(readUuid()));
         }
-        else if (m_xml.name() == "EntryTemplatesGroupChanged") {
+        else if (m_xml.name() == QLatin1String("EntryTemplatesGroupChanged")) {
             m_meta->setEntryTemplatesGroupChanged(readDateTime());
         }
-        else if (m_xml.name() == "LastSelectedGroup") {
+        else if (m_xml.name() == QLatin1String("LastSelectedGroup")) {
             m_meta->setLastSelectedGroup(getGroup(readUuid()));
         }
-        else if (m_xml.name() == "LastTopVisibleGroup") {
+        else if (m_xml.name() == QLatin1String("LastTopVisibleGroup")) {
             m_meta->setLastTopVisibleGroup(getGroup(readUuid()));
         }
-        else if (m_xml.name() == "HistoryMaxItems") {
+        else if (m_xml.name() == QLatin1String("HistoryMaxItems")) {
             int value = readNumber();
             if (value >= -1) {
                 m_meta->setHistoryMaxItems(value);
@@ -282,7 +284,7 @@ void KeePass2XmlReader::parseMeta()
                 raiseError("HistoryMaxItems invalid number");
             }
         }
-        else if (m_xml.name() == "HistoryMaxSize") {
+        else if (m_xml.name() == QLatin1String("HistoryMaxSize")) {
             int value = readNumber();
             if (value >= -1) {
                 m_meta->setHistoryMaxSize(value);
@@ -291,10 +293,10 @@ void KeePass2XmlReader::parseMeta()
                 raiseError("HistoryMaxSize invalid number");
             }
         }
-        else if (m_xml.name() == "Binaries") {
+        else if (m_xml.name() == QLatin1String("Binaries")) {
             parseBinaries();
         }
-        else if (m_xml.name() == "CustomData") {
+        else if (m_xml.name() == QLatin1String("CustomData")) {
             parseCustomData();
         }
         else {
@@ -305,25 +307,25 @@ void KeePass2XmlReader::parseMeta()
 
 void KeePass2XmlReader::parseMemoryProtection()
 {
-    Q_ASSERT(m_xml.isStartElement() && m_xml.name() == "MemoryProtection");
+    Q_ASSERT(m_xml.isStartElement() && m_xml.name() == QLatin1String("MemoryProtection"));
 
     while (!m_xml.error() && m_xml.readNextStartElement()) {
-        if (m_xml.name() == "ProtectTitle") {
+        if (m_xml.name() == QLatin1String("ProtectTitle")) {
             m_meta->setProtectTitle(readBool());
         }
-        else if (m_xml.name() == "ProtectUserName") {
+        else if (m_xml.name() == QLatin1String("ProtectUserName")) {
             m_meta->setProtectUsername(readBool());
         }
-        else if (m_xml.name() == "ProtectPassword") {
+        else if (m_xml.name() == QLatin1String("ProtectPassword")) {
             m_meta->setProtectPassword(readBool());
         }
-        else if (m_xml.name() == "ProtectURL") {
+        else if (m_xml.name() == QLatin1String("ProtectURL")) {
             m_meta->setProtectUrl(readBool());
         }
-        else if (m_xml.name() == "ProtectNotes") {
+        else if (m_xml.name() == QLatin1String("ProtectNotes")) {
             m_meta->setProtectNotes(readBool());
         }
-        /*else if (m_xml.name() == "AutoEnableVisualHiding") {
+        /*else if (m_xml.name() == QLatin1String("AutoEnableVisualHiding")) {
             m_meta->setAutoEnableVisualHiding(readBool());
         }*/
         else {
@@ -334,10 +336,10 @@ void KeePass2XmlReader::parseMemoryProtection()
 
 void KeePass2XmlReader::parseCustomIcons()
 {
-    Q_ASSERT(m_xml.isStartElement() && m_xml.name() == "CustomIcons");
+    Q_ASSERT(m_xml.isStartElement() && m_xml.name() == QLatin1String("CustomIcons"));
 
     while (!m_xml.error() && m_xml.readNextStartElement()) {
-        if (m_xml.name() == "Icon") {
+        if (m_xml.name() == QLatin1String("Icon")) {
             parseIcon();
         }
         else {
@@ -348,7 +350,7 @@ void KeePass2XmlReader::parseCustomIcons()
 
 void KeePass2XmlReader::parseIcon()
 {
-    Q_ASSERT(m_xml.isStartElement() && m_xml.name() == "Icon");
+    Q_ASSERT(m_xml.isStartElement() && m_xml.name() == QLatin1String("Icon"));
 
     Uuid uuid;
     QImage icon;
@@ -356,11 +358,11 @@ void KeePass2XmlReader::parseIcon()
     bool iconSet = false;
 
     while (!m_xml.error() && m_xml.readNextStartElement()) {
-        if (m_xml.name() == "UUID") {
+        if (m_xml.name() == QLatin1String("UUID")) {
             uuid = readUuid();
             uuidSet = !uuid.isNull();
         }
-        else if (m_xml.name() == "Data") {
+        else if (m_xml.name() == QLatin1String("Data")) {
             icon.loadFromData(readBinary());
             iconSet = true;
         }
@@ -379,10 +381,10 @@ void KeePass2XmlReader::parseIcon()
 
 void KeePass2XmlReader::parseBinaries()
 {
-    Q_ASSERT(m_xml.isStartElement() && m_xml.name() == "Binaries");
+    Q_ASSERT(m_xml.isStartElement() && m_xml.name() == QLatin1String("Binaries"));
 
     while (!m_xml.error() && m_xml.readNextStartElement()) {
-        if (m_xml.name() == "Binary") {
+        if (m_xml.name() == QLatin1String("Binary")) {
             QXmlStreamAttributes attr = m_xml.attributes();
 
             QString id = attr.value("ID").toString();
@@ -410,10 +412,10 @@ void KeePass2XmlReader::parseBinaries()
 
 void KeePass2XmlReader::parseCustomData()
 {
-    Q_ASSERT(m_xml.isStartElement() && m_xml.name() == "CustomData");
+    Q_ASSERT(m_xml.isStartElement() && m_xml.name() == QLatin1String("CustomData"));
 
     while (!m_xml.error() && m_xml.readNextStartElement()) {
-        if (m_xml.name() == "Item") {
+        if (m_xml.name() == QLatin1String("Item")) {
             parseCustomDataItem();
         }
         else {
@@ -424,7 +426,7 @@ void KeePass2XmlReader::parseCustomData()
 
 void KeePass2XmlReader::parseCustomDataItem()
 {
-    Q_ASSERT(m_xml.isStartElement() && m_xml.name() == "Item");
+    Q_ASSERT(m_xml.isStartElement() && m_xml.name() == QLatin1String("Item"));
 
     QString key;
     QString value;
@@ -432,11 +434,11 @@ void KeePass2XmlReader::parseCustomDataItem()
     bool valueSet = false;
 
     while (!m_xml.error() && m_xml.readNextStartElement()) {
-        if (m_xml.name() == "Key") {
+        if (m_xml.name() == QLatin1String("Key")) {
             key = readString();
             keySet = true;
         }
-        else if (m_xml.name() == "Value") {
+        else if (m_xml.name() == QLatin1String("Value")) {
             value = readString();
             valueSet = true;
         }
@@ -455,13 +457,13 @@ void KeePass2XmlReader::parseCustomDataItem()
 
 bool KeePass2XmlReader::parseRoot()
 {
-    Q_ASSERT(m_xml.isStartElement() && m_xml.name() == "Root");
+    Q_ASSERT(m_xml.isStartElement() && m_xml.name() == QLatin1String("Root"));
 
     bool groupElementFound = false;
     bool groupParsedSuccesfully = false;
 
     while (!m_xml.error() && m_xml.readNextStartElement()) {
-        if (m_xml.name() == "Group") {
+        if (m_xml.name() == QLatin1String("Group")) {
             if (groupElementFound) {
                 groupParsedSuccesfully = false;
                 raiseError("Multiple group elements");
@@ -478,7 +480,7 @@ bool KeePass2XmlReader::parseRoot()
 
             groupElementFound = true;
         }
-        else if (m_xml.name() == "DeletedObjects") {
+        else if (m_xml.name() == QLatin1String("DeletedObjects")) {
             parseDeletedObjects();
         }
         else {
@@ -491,14 +493,14 @@ bool KeePass2XmlReader::parseRoot()
 
 Group* KeePass2XmlReader::parseGroup()
 {
-    Q_ASSERT(m_xml.isStartElement() && m_xml.name() == "Group");
+    Q_ASSERT(m_xml.isStartElement() && m_xml.name() == QLatin1String("Group"));
 
     Group* group = new Group();
     group->setUpdateTimeinfo(false);
     QList<Group*> children;
     QList<Entry*> entries;
     while (!m_xml.error() && m_xml.readNextStartElement()) {
-        if (m_xml.name() == "UUID") {
+        if (m_xml.name() == QLatin1String("UUID")) {
             Uuid uuid = readUuid();
             if (uuid.isNull()) {
                 if (m_strictMode) {
@@ -512,13 +514,13 @@ Group* KeePass2XmlReader::parseGroup()
                 group->setUuid(uuid);
             }
         }
-        else if (m_xml.name() == "Name") {
+        else if (m_xml.name() == QLatin1String("Name")) {
             group->setName(readString());
         }
-        else if (m_xml.name() == "Notes") {
+        else if (m_xml.name() == QLatin1String("Notes")) {
             group->setNotes(readString());
         }
-        else if (m_xml.name() == "IconID") {
+        else if (m_xml.name() == QLatin1String("IconID")) {
             int iconId = readNumber();
             if (iconId < 0) {
                 if (m_strictMode) {
@@ -533,22 +535,22 @@ Group* KeePass2XmlReader::parseGroup()
                 group->setIcon(iconId);
             }
         }
-        else if (m_xml.name() == "CustomIconUUID") {
+        else if (m_xml.name() == QLatin1String("CustomIconUUID")) {
             Uuid uuid = readUuid();
             if (!uuid.isNull()) {
                 group->setIcon(uuid);
             }
         }
-        else if (m_xml.name() == "Times") {
+        else if (m_xml.name() == QLatin1String("Times")) {
             group->setTimeInfo(parseTimes());
         }
-        else if (m_xml.name() == "IsExpanded") {
+        else if (m_xml.name() == QLatin1String("IsExpanded")) {
             group->setExpanded(readBool());
         }
-        else if (m_xml.name() == "DefaultAutoTypeSequence") {
+        else if (m_xml.name() == QLatin1String("DefaultAutoTypeSequence")) {
             group->setDefaultAutoTypeSequence(readString());
         }
-        else if (m_xml.name() == "EnableAutoType") {
+        else if (m_xml.name() == QLatin1String("EnableAutoType")) {
             QString str = readString();
 
             if (str.compare("null", Qt::CaseInsensitive) == 0) {
@@ -564,7 +566,7 @@ Group* KeePass2XmlReader::parseGroup()
                 raiseError("Invalid EnableAutoType value");
             }
         }
-        else if (m_xml.name() == "EnableSearching") {
+        else if (m_xml.name() == QLatin1String("EnableSearching")) {
             QString str = readString();
 
             if (str.compare("null", Qt::CaseInsensitive) == 0) {
@@ -580,16 +582,16 @@ Group* KeePass2XmlReader::parseGroup()
                 raiseError("Invalid EnableSearching value");
             }
         }
-        else if (m_xml.name() == "LastTopVisibleEntry") {
+        else if (m_xml.name() == QLatin1String("LastTopVisibleEntry")) {
             group->setLastTopVisibleEntry(getEntry(readUuid()));
         }
-        else if (m_xml.name() == "Group") {
+        else if (m_xml.name() == QLatin1String("Group")) {
             Group* newGroup = parseGroup();
             if (newGroup) {
                 children.append(newGroup);
             }
         }
-        else if (m_xml.name() == "Entry") {
+        else if (m_xml.name() == QLatin1String("Entry")) {
             Entry* newEntry = parseEntry(false);
             if (newEntry) {
                 entries.append(newEntry);
@@ -628,10 +630,10 @@ Group* KeePass2XmlReader::parseGroup()
 
 void KeePass2XmlReader::parseDeletedObjects()
 {
-    Q_ASSERT(m_xml.isStartElement() && m_xml.name() == "DeletedObjects");
+    Q_ASSERT(m_xml.isStartElement() && m_xml.name() == QLatin1String("DeletedObjects"));
 
     while (!m_xml.error() && m_xml.readNextStartElement()) {
-        if (m_xml.name() == "DeletedObject") {
+        if (m_xml.name() == QLatin1String("DeletedObject")) {
             parseDeletedObject();
         }
         else {
@@ -642,12 +644,12 @@ void KeePass2XmlReader::parseDeletedObjects()
 
 void KeePass2XmlReader::parseDeletedObject()
 {
-    Q_ASSERT(m_xml.isStartElement() && m_xml.name() == "DeletedObject");
+    Q_ASSERT(m_xml.isStartElement() && m_xml.name() == QLatin1String("DeletedObject"));
 
     DeletedObject delObj;
 
     while (!m_xml.error() && m_xml.readNextStartElement()) {
-        if (m_xml.name() == "UUID") {
+        if (m_xml.name() == QLatin1String("UUID")) {
             Uuid uuid = readUuid();
             if (uuid.isNull()) {
                 if (m_strictMode) {
@@ -658,7 +660,7 @@ void KeePass2XmlReader::parseDeletedObject()
                 delObj.uuid = uuid;
             }
         }
-        else if (m_xml.name() == "DeletionTime") {
+        else if (m_xml.name() == QLatin1String("DeletionTime")) {
             delObj.deletionTime = readDateTime();
         }
         else {
@@ -676,7 +678,7 @@ void KeePass2XmlReader::parseDeletedObject()
 
 Entry* KeePass2XmlReader::parseEntry(bool history)
 {
-    Q_ASSERT(m_xml.isStartElement() && m_xml.name() == "Entry");
+    Q_ASSERT(m_xml.isStartElement() && m_xml.name() == QLatin1String("Entry"));
 
     Entry* entry = new Entry();
     entry->setUpdateTimeinfo(false);
@@ -684,7 +686,7 @@ Entry* KeePass2XmlReader::parseEntry(bool history)
     QList<StringPair> binaryRefs;
 
     while (!m_xml.error() && m_xml.readNextStartElement()) {
-        if (m_xml.name() == "UUID") {
+        if (m_xml.name() == QLatin1String("UUID")) {
             Uuid uuid = readUuid();
             if (uuid.isNull()) {
                 if (m_strictMode) {
@@ -698,7 +700,7 @@ Entry* KeePass2XmlReader::parseEntry(bool history)
                 entry->setUuid(uuid);
             }
         }
-        else if (m_xml.name() == "IconID") {
+        else if (m_xml.name() == QLatin1String("IconID")) {
             int iconId = readNumber();
             if (iconId < 0) {
                 if (m_strictMode) {
@@ -710,40 +712,40 @@ Entry* KeePass2XmlReader::parseEntry(bool history)
                 entry->setIcon(iconId);
             }
         }
-        else if (m_xml.name() == "CustomIconUUID") {
+        else if (m_xml.name() == QLatin1String("CustomIconUUID")) {
             Uuid uuid = readUuid();
             if (!uuid.isNull()) {
                 entry->setIcon(uuid);
             }
         }
-        else if (m_xml.name() == "ForegroundColor") {
+        else if (m_xml.name() == QLatin1String("ForegroundColor")) {
             entry->setForegroundColor(readColor());
         }
-        else if (m_xml.name() == "BackgroundColor") {
+        else if (m_xml.name() == QLatin1String("BackgroundColor")) {
             entry->setBackgroundColor(readColor());
         }
-        else if (m_xml.name() == "OverrideURL") {
+        else if (m_xml.name() == QLatin1String("OverrideURL")) {
             entry->setOverrideUrl(readString());
         }
-        else if (m_xml.name() == "Tags") {
+        else if (m_xml.name() == QLatin1String("Tags")) {
             entry->setTags(readString());
         }
-        else if (m_xml.name() == "Times") {
+        else if (m_xml.name() == QLatin1String("Times")) {
             entry->setTimeInfo(parseTimes());
         }
-        else if (m_xml.name() == "String") {
+        else if (m_xml.name() == QLatin1String("String")) {
             parseEntryString(entry);
         }
-        else if (m_xml.name() == "Binary") {
+        else if (m_xml.name() == QLatin1String("Binary")) {
             QPair<QString, QString> ref = parseEntryBinary(entry);
             if (!ref.first.isNull() && !ref.second.isNull()) {
                 binaryRefs.append(ref);
             }
         }
-        else if (m_xml.name() == "AutoType") {
+        else if (m_xml.name() == QLatin1String("AutoType")) {
             parseAutoType(entry);
         }
-        else if (m_xml.name() == "History") {
+        else if (m_xml.name() == QLatin1String("History")) {
             if (history) {
                 raiseError("History element in history entry");
             }
@@ -790,7 +792,7 @@ Entry* KeePass2XmlReader::parseEntry(bool history)
     }
 
     for (const StringPair& ref : asConst(binaryRefs)) {
-        m_binaryMap.insertMulti(ref.first, qMakePair(entry, ref.second));
+        m_binaryMap.insert(ref.first, qMakePair(entry, ref.second));
     }
 
     return entry;
@@ -798,7 +800,7 @@ Entry* KeePass2XmlReader::parseEntry(bool history)
 
 void KeePass2XmlReader::parseEntryString(Entry* entry)
 {
-    Q_ASSERT(m_xml.isStartElement() && m_xml.name() == "String");
+    Q_ASSERT(m_xml.isStartElement() && m_xml.name() == QLatin1String("String"));
 
     QString key;
     QString value;
@@ -807,16 +809,16 @@ void KeePass2XmlReader::parseEntryString(Entry* entry)
     bool valueSet = false;
 
     while (!m_xml.error() && m_xml.readNextStartElement()) {
-        if (m_xml.name() == "Key") {
+        if (m_xml.name() == QLatin1String("Key")) {
             key = readString();
             keySet = true;
         }
-        else if (m_xml.name() == "Value") {
+        else if (m_xml.name() == QLatin1String("Value")) {
             QXmlStreamAttributes attr = m_xml.attributes();
             value = readString();
 
-            bool isProtected = attr.value("Protected") == "True";
-            bool protectInMemory = attr.value("ProtectInMemory") == "True";
+            bool isProtected = attr.value("Protected") == QLatin1String("True");
+            bool protectInMemory = attr.value("ProtectInMemory") == QLatin1String("True");
 
             if (isProtected && !value.isEmpty()) {
                 if (m_randomStream) {
@@ -860,7 +862,7 @@ void KeePass2XmlReader::parseEntryString(Entry* entry)
 
 QPair<QString, QString> KeePass2XmlReader::parseEntryBinary(Entry* entry)
 {
-    Q_ASSERT(m_xml.isStartElement() && m_xml.name() == "Binary");
+    Q_ASSERT(m_xml.isStartElement() && m_xml.name() == QLatin1String("Binary"));
 
     QPair<QString, QString> poolRef;
 
@@ -870,11 +872,11 @@ QPair<QString, QString> KeePass2XmlReader::parseEntryBinary(Entry* entry)
     bool valueSet = false;
 
     while (!m_xml.error() && m_xml.readNextStartElement()) {
-        if (m_xml.name() == "Key") {
+        if (m_xml.name() == QLatin1String("Key")) {
             key = readString();
             keySet = true;
         }
-        else if (m_xml.name() == "Value") {
+        else if (m_xml.name() == QLatin1String("Value")) {
             QXmlStreamAttributes attr = m_xml.attributes();
 
             if (attr.hasAttribute("Ref")) {
@@ -885,7 +887,7 @@ QPair<QString, QString> KeePass2XmlReader::parseEntryBinary(Entry* entry)
                 // format compatibility
                 value = readBinary();
                 bool isProtected = attr.hasAttribute("Protected")
-                        && (attr.value("Protected") == "True");
+                        && (attr.value("Protected") == QLatin1String("True"));
 
                 if (isProtected && !value.isEmpty()) {
                     if (!m_randomStream->processInPlace(value)) {
@@ -918,19 +920,19 @@ QPair<QString, QString> KeePass2XmlReader::parseEntryBinary(Entry* entry)
 
 void KeePass2XmlReader::parseAutoType(Entry* entry)
 {
-    Q_ASSERT(m_xml.isStartElement() && m_xml.name() == "AutoType");
+    Q_ASSERT(m_xml.isStartElement() && m_xml.name() == QLatin1String("AutoType"));
 
     while (!m_xml.error() && m_xml.readNextStartElement()) {
-        if (m_xml.name() == "Enabled") {
+        if (m_xml.name() == QLatin1String("Enabled")) {
             entry->setAutoTypeEnabled(readBool());
         }
-        else if (m_xml.name() == "DataTransferObfuscation") {
+        else if (m_xml.name() == QLatin1String("DataTransferObfuscation")) {
             entry->setAutoTypeObfuscation(readNumber());
         }
-        else if (m_xml.name() == "DefaultSequence") {
+        else if (m_xml.name() == QLatin1String("DefaultSequence")) {
             entry->setDefaultAutoTypeSequence(readString());
         }
-        else if (m_xml.name() == "Association") {
+        else if (m_xml.name() == QLatin1String("Association")) {
             parseAutoTypeAssoc(entry);
         }
         else {
@@ -941,18 +943,18 @@ void KeePass2XmlReader::parseAutoType(Entry* entry)
 
 void KeePass2XmlReader::parseAutoTypeAssoc(Entry* entry)
 {
-    Q_ASSERT(m_xml.isStartElement() && m_xml.name() == "Association");
+    Q_ASSERT(m_xml.isStartElement() && m_xml.name() == QLatin1String("Association"));
 
     AutoTypeAssociations::Association assoc;
     bool windowSet = false;
     bool sequenceSet = false;
 
     while (!m_xml.error() && m_xml.readNextStartElement()) {
-        if (m_xml.name() == "Window") {
+        if (m_xml.name() == QLatin1String("Window")) {
             assoc.window = readString();
             windowSet = true;
         }
-        else if (m_xml.name() == "KeystrokeSequence") {
+        else if (m_xml.name() == QLatin1String("KeystrokeSequence")) {
             assoc.sequence = readString();
             sequenceSet = true;
         }
@@ -971,12 +973,12 @@ void KeePass2XmlReader::parseAutoTypeAssoc(Entry* entry)
 
 QList<Entry*> KeePass2XmlReader::parseEntryHistory()
 {
-    Q_ASSERT(m_xml.isStartElement() && m_xml.name() == "History");
+    Q_ASSERT(m_xml.isStartElement() && m_xml.name() == QLatin1String("History"));
 
     QList<Entry*> historyItems;
 
     while (!m_xml.error() && m_xml.readNextStartElement()) {
-        if (m_xml.name() == "Entry") {
+        if (m_xml.name() == QLatin1String("Entry")) {
             historyItems.append(parseEntry(true));
         }
         else {
@@ -989,29 +991,29 @@ QList<Entry*> KeePass2XmlReader::parseEntryHistory()
 
 TimeInfo KeePass2XmlReader::parseTimes()
 {
-    Q_ASSERT(m_xml.isStartElement() && m_xml.name() == "Times");
+    Q_ASSERT(m_xml.isStartElement() && m_xml.name() == QLatin1String("Times"));
 
     TimeInfo timeInfo;
     while (!m_xml.error() && m_xml.readNextStartElement()) {
-        if (m_xml.name() == "LastModificationTime") {
+        if (m_xml.name() == QLatin1String("LastModificationTime")) {
             timeInfo.setLastModificationTime(readDateTime());
         }
-        else if (m_xml.name() == "CreationTime") {
+        else if (m_xml.name() == QLatin1String("CreationTime")) {
             timeInfo.setCreationTime(readDateTime());
         }
-        else if (m_xml.name() == "LastAccessTime") {
+        else if (m_xml.name() == QLatin1String("LastAccessTime")) {
             timeInfo.setLastAccessTime(readDateTime());
         }
-        else if (m_xml.name() == "ExpiryTime") {
+        else if (m_xml.name() == QLatin1String("ExpiryTime")) {
             timeInfo.setExpiryTime(readDateTime());
         }
-        else if (m_xml.name() == "Expires") {
+        else if (m_xml.name() == QLatin1String("Expires")) {
             timeInfo.setExpires(readBool());
         }
-        else if (m_xml.name() == "UsageCount") {
+        else if (m_xml.name() == QLatin1String("UsageCount")) {
             timeInfo.setUsageCount(readNumber());
         }
-        else if (m_xml.name() == "LocationChanged") {
+        else if (m_xml.name() == QLatin1String("LocationChanged")) {
             timeInfo.setLocationChanged(readDateTime());
         }
         else {

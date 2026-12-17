@@ -50,19 +50,19 @@ jobs:
           install: >-
             mingw-w64-ucrt-x86_64-make
             mingw-w64-ucrt-x86_64-gcc
-            mingw-w64-ucrt-x86_64-qt5-static
+            mingw-w64-ucrt-x86_64-qt6-static
             mingw-w64-ucrt-x86_64-zlib
             mingw-w64-ucrt-x86_64-libgcrypt
             mingw-w64-ucrt-x86_64-openssl
             mingw-w64-ucrt-x86_64-zstd
       - name: Build
         run: |
-          export PATH=/ucrt64/qt5-static/bin:$PATH
+          export PATH=/ucrt64/qt6-static/bin:$PATH
           qmake client/client.pro CONFIG+=release
           mingw32-make -j4
       - name: Test YubiKey unlock
         run: |
-          export PATH=/ucrt64/qt5-static/bin:$PATH
+          export PATH=/ucrt64/qt6-static/bin:$PATH
           mkdir -p build-tests && cd build-tests
           qmake ../client/tests/hwkey/hwkey_tests.pro CONFIG+=release
           mingw32-make -j4
@@ -82,17 +82,17 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y qtbase5-dev qt5-qmake libqt5svg5-dev \
-            libqt5x11extras5-dev libgcrypt20-dev zlib1g-dev libx11-dev \
+          sudo apt-get install -y qt6-base-dev qt6-base-dev-tools qt6-svg-dev \
+            qmake6 libgl-dev libgcrypt20-dev zlib1g-dev libx11-dev \
             libpcsclite-dev
       - name: Build
         run: |
-          qmake client/client.pro CONFIG+=release
+          qmake6 client/client.pro CONFIG+=release
           make -j4
       - name: Test YubiKey unlock
         run: |
           mkdir -p build-tests && cd build-tests
-          qmake ../client/tests/hwkey/hwkey_tests.pro CONFIG+=release
+          qmake6 ../client/tests/hwkey/hwkey_tests.pro CONFIG+=release
           make -j4
           ./hwkey_tests
       - name: Test YubiKey unlock with the Android app's crypto
@@ -100,7 +100,7 @@ jobs:
         # libgcrypt. The known-answer test proves both give the same keys.
         run: |
           mkdir -p build-tests-qt && cd build-tests-qt
-          qmake ../client/tests/hwkey/hwkey_tests.pro CONFIG+=release CONFIG+=qt_crypto
+          qmake6 ../client/tests/hwkey/hwkey_tests.pro CONFIG+=release CONFIG+=qt_crypto
           make -j4
           ./hwkey_tests
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -121,10 +121,10 @@ jobs:
           submodules: true
           persist-credentials: false
       - name: Install build tools
-        run: brew install qt@5 libgcrypt
+        run: brew install qt libgcrypt
       - name: Build
         run: |
-          export PATH="$(brew --prefix qt@5)/bin:$PATH"
+          export PATH="$(brew --prefix qt)/bin:$PATH"
           qmake client/client.pro CONFIG+=release
           make -j3
           # Copy Qt and the other libraries into signet.app so it runs on
@@ -141,7 +141,7 @@ jobs:
           test "$want" = "$got"
       - name: Test YubiKey unlock
         run: |
-          export PATH="$(brew --prefix qt@5)/bin:$PATH"
+          export PATH="$(brew --prefix qt)/bin:$PATH"
           mkdir -p build-tests && cd build-tests
           qmake ../client/tests/hwkey/hwkey_tests.pro CONFIG+=release
           make -j3

@@ -21,6 +21,7 @@
 #include <QImageReader>
 #include <QIODevice>
 #include <QLocale>
+#include <QRegularExpression>
 #include <QStringList>
 
 #include <QElapsedTimer>
@@ -151,12 +152,12 @@ bool isHex(const QByteArray& ba)
 
 bool isBase64(const QByteArray& ba)
 {
-    QRegExp regexp("^(?:[a-z0-9+/]{4})*(?:[a-z0-9+/]{3}=|[a-z0-9+/]{2}==)?$",
-                   Qt::CaseInsensitive, QRegExp::RegExp2);
+    static const QRegularExpression regexp("\\A(?:[a-z0-9+/]{4})*(?:[a-z0-9+/]{3}=|[a-z0-9+/]{2}==)?\\z",
+                                           QRegularExpression::CaseInsensitiveOption);
 
     QString base64 = QString::fromLatin1(ba.constData(), ba.size());
 
-    return regexp.exactMatch(base64);
+    return regexp.match(base64).hasMatch();
 }
 
 void sleep(int ms)

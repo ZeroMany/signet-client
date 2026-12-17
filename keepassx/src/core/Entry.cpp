@@ -420,7 +420,8 @@ void Entry::truncateHistory()
     int histMaxSize = db->metadata()->historyMaxSize();
     if (histMaxSize > -1) {
         int size = 0;
-        QSet<QByteArray> foundAttachements = attachments()->values().toSet();
+        const QList<QByteArray> attachmentList = attachments()->values();
+        QSet<QByteArray> foundAttachements(attachmentList.begin(), attachmentList.end());
 
         QMutableListIterator<Entry*> i(m_history);
         i.toBack();
@@ -431,7 +432,8 @@ void Entry::truncateHistory()
             if (size <= histMaxSize) {
                 size += historyItem->attributes()->attributesSize();
 
-                const QSet<QByteArray> newAttachments = historyItem->attachments()->values().toSet() - foundAttachements;
+                const QList<QByteArray> historyAttachments = historyItem->attachments()->values();
+                const QSet<QByteArray> newAttachments = QSet<QByteArray>(historyAttachments.begin(), historyAttachments.end()) - foundAttachements;
                 for (const QByteArray& attachment : newAttachments) {
                     size += attachment.size();
                 }

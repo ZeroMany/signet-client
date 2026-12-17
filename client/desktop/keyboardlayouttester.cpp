@@ -9,7 +9,7 @@
 #define X11_COMPARE_MODMAP 1
 
 #ifdef Q_OS_LINUX
-#include <QtX11Extras/QX11Info>
+#include <QGuiApplication>
 #include <X11/Xlib.h>
 #define XK_MISCELLANY
 #include <X11/keysymdef.h>
@@ -95,41 +95,45 @@ KeyboardLayoutTester::scancodeInfo KeyboardLayoutTester::s_scancodeSequence[] = 
 void KeyboardLayoutTester::configure()
 {
 #if defined(Q_OS_LINUX) && X11_COMPARE_MODMAP
-	Display *d = QX11Info::display();
-
-	int minKeycode;
-	int maxKeycode;
-	int keySymsPerKeyCode;
-	XDisplayKeycodes(d, &minKeycode, &maxKeycode);
-	KeySym *mapping = XGetKeyboardMapping(d, minKeycode, maxKeycode - minKeycode + 1, &keySymsPerKeyCode);
-
-	int rightAltCode = 0;
-
+	// The X display Qt is using (none under Wayland without XWayland).
+	auto *x11 = qGuiApp->nativeInterface<QNativeInterface::QX11Application>();
+	Display *d = x11 ? x11->display() : nullptr;
 	m_skipGeneratingRAlt = false;
+	if (d) {
+		int minKeycode;
+		int maxKeycode;
+		int keySymsPerKeyCode;
+		XDisplayKeycodes(d, &minKeycode, &maxKeycode);
+		KeySym *mapping = XGetKeyboardMapping(d, minKeycode, maxKeycode - minKeycode + 1, &keySymsPerKeyCode);
 
-	for (int i = 0; i <= (maxKeycode - minKeycode + 1); i++) {
-		for (int j = 0; j < keySymsPerKeyCode; j++) {
-			int k = keySymsPerKeyCode * i + j;
-			if (mapping[k] == XK_Alt_R) {
-				rightAltCode = i + minKeycode;
-				break;
-			}
-		}
-	}
-	XFree(mapping);
+		int rightAltCode = 0;
 
-	if (rightAltCode) {
-		//Don't generate R-Alt if it acts as a modifier
-		XModifierKeymap *map = XGetModifierMapping(d);
-		for (int i = 0; i < 8; i++) {
-			for (int j = 0; j < map->max_keypermod; j++) {
-				int k = map->max_keypermod * i + j;
-				if (map->modifiermap[k] == rightAltCode) {
-					m_skipGeneratingRAlt = true;
+		m_skipGeneratingRAlt = false;
+
+		for (int i = 0; i <= (maxKeycode - minKeycode + 1); i++) {
+			for (int j = 0; j < keySymsPerKeyCode; j++) {
+				int k = keySymsPerKeyCode * i + j;
+				if (mapping[k] == XK_Alt_R) {
+					rightAltCode = i + minKeycode;
+					break;
 				}
 			}
 		}
-		XFree(map);
+		XFree(mapping);
+
+		if (rightAltCode) {
+			//Don't generate R-Alt if it acts as a modifier
+			XModifierKeymap *map = XGetModifierMapping(d);
+			for (int i = 0; i < 8; i++) {
+				for (int j = 0; j < map->max_keypermod; j++) {
+					int k = map->max_keypermod * i + j;
+					if (map->modifiermap[k] == rightAltCode) {
+						m_skipGeneratingRAlt = true;
+					}
+				}
+			}
+			XFree(map);
+		}
 	}
 #endif
 	QMessageBox *msg = new QMessageBox(QMessageBox::Warning, "Configure keyboard layout",

@@ -47,7 +47,9 @@ static void disableCrashDumps()
 int main(int argc, char **argv)
 {
 	disableCrashDumps();
-#if QT_VERSION >= 0x00050600
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+	// Qt 5: the app scales itself (Theme::scale()). Qt 6 always scales
+	// for the screen, so the app draws at its design size there.
 	QCoreApplication::setAttribute(Qt::AA_DisableHighDpiScaling);
 #endif
 	SignetApplication *app = new SignetApplication(argc, argv);
@@ -59,8 +61,8 @@ int main(int argc, char **argv)
 		QMessageBox *box = new QMessageBox(QMessageBox::Information, "Signet",
 						   "A Signet client is already running."
 						   "Only one instance of the client can run at the same time.",
-                           nullptr,
-                           nullptr,
+						   QMessageBox::NoButton,
+						   nullptr,
 						   Qt::WindowStaysOnTopHint);
 		QPushButton *closeItButton = box->addButton("Replace running instance", QMessageBox::RejectRole);
 		box->addButton("Switch to running instance", QMessageBox::AcceptRole);

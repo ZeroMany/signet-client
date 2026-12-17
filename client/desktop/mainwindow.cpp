@@ -31,7 +31,7 @@
 #include <QDesktopServices>
 #include <QJsonArray>
 #include <QString>
-#include <QDesktopWidget>
+#include <QScreen>
 #include <QTextStream>
 #include <zlib.h>
 
@@ -291,8 +291,11 @@ MainWindow::MainWindow(QWidget *parent) :
 	loadSettings();
 	applyWindowSizeRules();
 	if (!m_settings.windowGeometry.size() || !restoreGeometry(m_settings.windowGeometry)) {
-		QDesktopWidget* d = QApplication::desktop();
-		QRect deskRect = d->availableGeometry(d->screenNumber(QCursor::pos()));
+		QScreen *screen = QGuiApplication::screenAt(QCursor::pos());
+		if (!screen) {
+			screen = QGuiApplication::primaryScreen();
+		}
+		QRect deskRect = screen->availableGeometry();
 		resize(qBound(minimumWidth(), Theme::px(1168), maximumWidth()),
 		       qBound(minimumHeight(), Theme::px(760), qMax(minimumHeight(), deskRect.height())));
 		move(deskRect.width() / 2 - width() / 2 + deskRect.left(),
@@ -313,8 +316,8 @@ MainWindow::MainWindow(QWidget *parent) :
 //
 void MainWindow::applyWindowSizeRules()
 {
-	QDesktopWidget* d = QApplication::desktop();
-	QRect avail = d->availableGeometry(this);
+	QScreen *screen = this->screen() ? this->screen() : QGuiApplication::primaryScreen();
+	QRect avail = screen->availableGeometry();
 	int minW = qMin(Theme::px(1024), avail.width());
 	int minH = qMin(Theme::px(600), avail.height());
 	setMinimumSize(minW, minH);
@@ -381,7 +384,13 @@ void MainWindow::connectionError()
 }
 
 #ifdef _WIN32
+// Qt 6 changed the type of result, and a function with the old type would
+// quietly never be called, so Windows would never report the Signet plugged in.
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+bool MainWindow::nativeEvent(const QByteArray & eventType, void *message, qintptr *result)
+#else
 bool MainWindow::nativeEvent(const QByteArray & eventType, void *message, long *result)
+#endif
 {
 	Q_UNUSED(result);
 	if (eventType == QByteArray("windows_generic_MSG")) {
@@ -760,12 +769,12 @@ void MainWindow::signetdevReadAllUIdsResp(signetdevCmdRespInfo info, int id, QBy
 			for (auto x : exportType.m_exportField) {
 				out << csvQuote(x) << ",";
 			}
-			out << endl;
+			out << Qt::endl;
 			for (auto entry : exportType.m_data) {
 				for (auto value : entry) {
 					out << csvQuote(value) << ",";
 				}
-				out << endl;
+				out << Qt::endl;
 			}
 			out.flush();
 			QByteArray outUTF8 = outStr.toUtf8();

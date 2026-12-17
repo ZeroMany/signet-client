@@ -57,7 +57,7 @@ protected:
 	{
 		return Theme::px(18 + 10);
 	}
-	void enterEvent(QEvent *event) override
+	void enterEvent(QEnterEvent *event) override
 	{
 		m_hover = true;
 		update();

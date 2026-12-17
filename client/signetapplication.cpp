@@ -10,7 +10,7 @@
 #endif
 
 #include <QMenu>
-#include <QDesktopWidget>
+#include <QScreen>
 #include <QApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -67,9 +67,8 @@ SignetApplication::SignetApplication(int &argc, char **argv) :
 #endif
 
 #ifndef Q_OS_ANDROID
-	QDesktopWidget desktop;
-	int desktopHeight = desktop.geometry().height();
-	int desktopWidth = desktop.geometry().width();
+	QRect desktopRect = QGuiApplication::primaryScreen()->geometry();
+	int desktopHeight = desktopRect.height();
 	int toolIconPx;
 	int fontPx;
 	int fontLargePx;

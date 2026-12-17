@@ -43,7 +43,9 @@ static QPixmap iconTile(QMessageBox::Icon icon)
 		break;
 	}
 	int size = Theme::px(44);
-	QPixmap tile(size, size);
+	qreal dpr = qApp->devicePixelRatio();
+	QPixmap tile(qRound(size * dpr), qRound(size * dpr));
+	tile.setDevicePixelRatio(dpr);
 	tile.fill(Qt::transparent);
 	QPainter p(&tile);
 	p.setRenderHint(QPainter::Antialiasing);
@@ -51,7 +53,8 @@ static QPixmap iconTile(QMessageBox::Icon icon)
 	path.addRoundedRect(QRectF(0.5, 0.5, size - 1, size - 1), Theme::px(12), Theme::px(12));
 	p.fillPath(path, Theme::mix(color, c.panel, Theme::isLight() ? 0.12 : 0.18));
 	QPixmap glyph = Theme::pixmap(name, color, 22);
-	p.drawPixmap((size - glyph.width()) / 2, (size - glyph.height()) / 2, glyph);
+	QSizeF glyphSize = QSizeF(glyph.size()) / glyph.devicePixelRatio();
+	p.drawPixmap(QPointF((size - glyphSize.width()) / 2, (size - glyphSize.height()) / 2), glyph);
 	return tile;
 }
 

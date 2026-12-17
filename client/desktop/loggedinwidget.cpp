@@ -609,7 +609,9 @@ void LoggedInWidget::signetdevCmdResp(signetdevCmdRespInfo info)
 					for (auto typeIter = m_typeData.begin(); typeIter != m_typeData.end(); typeIter++) {
 						struct typeData *d = (*typeIter);
 						if (d->module->name() == e->name && d != m_genericTypeData) {
-							m_miscTypeData->entries->unite(*(d->entries));
+							for (auto it = d->entries->constBegin(); it != d->entries->constEnd(); ++it) {
+								m_miscTypeData->entries->insert(it.key(), it.value());
+							}
 							if (e->typeId < m_genericModules.size()) {
 								m_genericModules[e->typeId] = nullptr;
 							}

@@ -32,7 +32,9 @@ KeePass2XmlWriter::KeePass2XmlWriter()
 {
     m_xml.setAutoFormatting(true);
     m_xml.setAutoFormattingIndent(-1); // 1 tab
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
     m_xml.setCodec("UTF-8");
+#endif // Qt 6 always writes UTF-8
 }
 
 void KeePass2XmlWriter::writeDatabase(QIODevice* device, Database* db, KeePass2RandomStream* randomStream,

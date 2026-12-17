@@ -63,7 +63,7 @@ QSize SidebarItem::sizeHint() const
 	return QSize(Theme::px(120), Theme::px(h));
 }
 
-void SidebarItem::enterEvent(QEvent *event)
+void SidebarItem::enterEvent(QEnterEvent *event)
 {
 	m_hover = true;
 	update();
@@ -382,6 +382,9 @@ void Sidebar::setVaultItems(const QList<Item> &items)
 		}
 		m_items.removeAll(w);
 		m_vaultLayout->removeWidget(w);
+		// Hidden now, because a popup that opens straight after this
+		// runs its own event loop and the delete waits until it closes.
+		w->hide();
 		w->deleteLater();
 	}
 	m_vaultItems.clear();
@@ -473,7 +476,7 @@ void SidebarGrip::mousePressEvent(QMouseEvent *event)
 {
 	if (event->button() == Qt::LeftButton) {
 		m_dragging = true;
-		m_pressX = event->globalPos().x();
+		m_pressX = event->globalPosition().toPoint().x();
 		emit dragStarted();
 		update();
 	}
@@ -482,7 +485,7 @@ void SidebarGrip::mousePressEvent(QMouseEvent *event)
 void SidebarGrip::mouseMoveEvent(QMouseEvent *event)
 {
 	if (m_dragging) {
-		emit dragged(event->globalPos().x() - m_pressX);
+		emit dragged(event->globalPosition().toPoint().x() - m_pressX);
 	}
 }
 
@@ -510,7 +513,7 @@ void SidebarGrip::keyPressEvent(QKeyEvent *event)
 	}
 }
 
-void SidebarGrip::enterEvent(QEvent *event)
+void SidebarGrip::enterEvent(QEnterEvent *event)
 {
 	m_hover = true;
 	update();

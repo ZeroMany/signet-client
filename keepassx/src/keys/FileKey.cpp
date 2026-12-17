@@ -159,7 +159,7 @@ bool FileKey::loadXml(QIODevice* device)
     QXmlStreamReader xmlReader(device);
 
     if (!xmlReader.error() && xmlReader.readNextStartElement()) {
-        if (xmlReader.name() != "KeyFile") {
+        if (xmlReader.name() != QLatin1String("KeyFile")) {
             return false;
         }
     }
@@ -171,10 +171,10 @@ bool FileKey::loadXml(QIODevice* device)
     QByteArray data;
 
     while (!xmlReader.error() && xmlReader.readNextStartElement()) {
-        if (xmlReader.name() == "Meta") {
+        if (xmlReader.name() == QLatin1String("Meta")) {
             correctMeta = loadXmlMeta(xmlReader);
         }
-        else if (xmlReader.name() == "Key") {
+        else if (xmlReader.name() == QLatin1String("Key")) {
             data = loadXmlKey(xmlReader);
         }
     }
@@ -193,7 +193,7 @@ bool FileKey::loadXmlMeta(QXmlStreamReader& xmlReader)
     bool corectVersion = false;
 
     while (!xmlReader.error() && xmlReader.readNextStartElement()) {
-        if (xmlReader.name() == "Version") {
+        if (xmlReader.name() == QLatin1String("Version")) {
             // TODO: error message about incompatible key file version
             if (xmlReader.readElementText() == "1.00") {
                 corectVersion = true;
@@ -209,7 +209,7 @@ QByteArray FileKey::loadXmlKey(QXmlStreamReader& xmlReader)
     QByteArray data;
 
     while (!xmlReader.error() && xmlReader.readNextStartElement()) {
-        if (xmlReader.name() == "Data") {
+        if (xmlReader.name() == QLatin1String("Data")) {
             // TODO: do we need to enforce a specific data.size()?
             QByteArray rawData = xmlReader.readElementText().toLatin1();
             if (Tools::isBase64(rawData)) {

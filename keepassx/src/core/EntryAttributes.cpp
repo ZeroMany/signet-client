@@ -188,7 +188,9 @@ void EntryAttributes::copyCustomKeysFrom(const EntryAttributes* other)
 bool EntryAttributes::areCustomKeysDifferent(const EntryAttributes* other)
 {
     // check if they are equal ignoring the order of the keys
-    if (keys().toSet() != other->keys().toSet()) {
+    const QList<QString> ourKeys = keys();
+    const QList<QString> otherKeys = other->keys();
+    if (QSet<QString>(ourKeys.begin(), ourKeys.end()) != QSet<QString>(otherKeys.begin(), otherKeys.end())) {
         return true;
     }
 
