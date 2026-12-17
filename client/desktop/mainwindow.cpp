@@ -64,7 +64,8 @@
 #include "keyboardlayouttester.h"
 
 #include "signetapplication.h"
-#include "settingsdialog.h"
+#include "keyboardlayouttester.h"
+#include "settingspage.h"
 #include "import/keepassunlockdialog.h"
 #include "import/databaseimportcontroller.h"
 #include "import/keepassimporter.h"
@@ -225,7 +226,7 @@ MainWindow::MainWindow(QWidget *parent) :
 	connect(m_exportCSVAction, SIGNAL(triggered(bool)), this,
 		SLOT(exportCSVUi()));
 
-	m_deviceMenu = bar->addMenu("&Device");
+	m_deviceMenu = bar->addMenu("&Signet");
 
 	// Some of these don't get keyboard accelerators by design to avoid accidental activation
 
@@ -235,31 +236,31 @@ MainWindow::MainWindow(QWidget *parent) :
 			 this, SLOT(logoutUi()));
 	addAction(m_logoutAction);
 
-	m_backupAction = m_deviceMenu->addAction("&Backup to file");
+	m_backupAction = m_deviceMenu->addAction("&Back up to a file\u2026");
 	QObject::connect(m_backupAction, SIGNAL(triggered(bool)),
 			 this, SLOT(backupDeviceUi()));
 
-	m_restoreAction = m_deviceMenu->addAction("Restore from file");
+	m_restoreAction = m_deviceMenu->addAction("Restore from a backup file\u2026");
 	QObject::connect(m_restoreAction, SIGNAL(triggered(bool)),
 			 this, SLOT(restoreDeviceUi()));
 
-	m_passwordSlots = m_deviceMenu->addAction("Password slots");
+	m_passwordSlots = m_deviceMenu->addAction("Password slots\u2026");
 	QObject::connect(m_passwordSlots, SIGNAL(triggered(bool)),
 			 this, SLOT(passwordSlotsUi()));
 
-	m_changePasswordAction = m_deviceMenu->addAction("Change master password");
+	m_changePasswordAction = m_deviceMenu->addAction("Change master password\u2026");
 	QObject::connect(m_changePasswordAction, SIGNAL(triggered(bool)),
 			 this, SLOT(changePasswordUi()));
 
-	m_hardwareKeyAction = m_deviceMenu->addAction("YubiKey...");
+	m_hardwareKeyAction = m_deviceMenu->addAction("YubiKey\u2026");
 	QObject::connect(m_hardwareKeyAction, SIGNAL(triggered(bool)),
 			 this, SLOT(hardwareKeyUi()));
 
-	m_eraseDeviceAction = m_deviceMenu->addAction("Reset");
+	m_eraseDeviceAction = m_deviceMenu->addAction("Reset\u2026");
 	QObject::connect(m_eraseDeviceAction, SIGNAL(triggered(bool)),
 			 this, SLOT(eraseDeviceUi()));
 
-	m_wipeDeviceAction = m_deviceMenu->addAction("Wipe");
+	m_wipeDeviceAction = m_deviceMenu->addAction("Wipe\u2026");
 	QObject::connect(m_wipeDeviceAction, SIGNAL(triggered(bool)),
 			 this, SLOT(wipeDeviceUi()));
 
@@ -341,15 +342,12 @@ QWidget *MainWindow::centered(QWidget *w, int maxWidth)
 void MainWindow::updateMenuBar()
 {
 #ifndef Q_OS_MACOS
-	// While the Signet is unlocked the sidebar has what the menus have.
-	bool unlockedView = m_loggedIn && m_loggedInWidget &&
-			    (m_deviceState == SignetApplication::STATE_LOGGED_IN ||
-			     m_deviceState == SignetApplication::STATE_LOGGED_IN_LOADING_ACCOUNTS ||
-			     m_deviceState == SignetApplication::STATE_BACKING_UP ||
-			     m_deviceState == SignetApplication::STATE_EXPORTING);
+	// No menu bar on Windows and Linux: unlocked, the sidebar has what
+	// the menus have, and locked, the corner of the page does.
 	if (menuBar()) {
-		menuBar()->setVisible(!unlockedView);
+		menuBar()->setVisible(false);
 	}
+	updateLockedCorner();
 #endif
 }
 
@@ -1574,42 +1572,41 @@ void MainWindow::loadSettings()
 		::signetdev_set_keymap(keyboardLayout.data(), keyboardLayout.size());
 	}
 
-	if (!configFile.exists()) {
-		QMessageBox *box = new QMessageBox(QMessageBox::Information, "Machine not configured",
-						   "Would you like to configure Signet for this system now?\n\n"
-						   "If you don't configure your system backups will not be enabled and Signet "
-						   "will use a standard English(US) keyboard which may prevent Signet from typing data "
-						   "correctly if you use a different keyboard layout.\n\n"
-						   "You can configure Signet later from "
-#ifdef Q_OS_MACOS
-						   "'Preferences'",
-#else
-						   "the 'File->Settings' menu option",
-#endif
-						   QMessageBox::No | QMessageBox::Yes,
+	bool firstRun = !configFile.exists();
+	if (firstRun) {
+		QMessageBox *box = new QMessageBox(QMessageBox::Information, "Set up Signet",
+						   "Set up Signet on this computer?", QMessageBox::Yes | QMessageBox::No,
 						   this);
+		box->setInformativeText("Turn on automatic backups and check the keyboard layout. Until then, "
+					"nothing is backed up, and the Signet types as if this computer had an "
+					"English (US) keyboard. You can also do this later in Settings.");
+		box->button(QMessageBox::Yes)->setText("Set up now");
+		box->button(QMessageBox::No)->setText("Later");
+		box->setDefaultButton(QMessageBox::Yes);
 		int rc = box->exec();
 		box->deleteLater();
 		if (rc == QMessageBox::Yes) {
-			SettingsDialog *config = new SettingsDialog(this, true);
+			SettingsWindow *config = new SettingsWindow(this, true);
 			config->exec();
 			config->deleteLater();
 		}
 		saveSettings();
 	}
 
+	// The first start already asked about the keyboard layout.
 	QLocale inputLocale = QApplication::inputMethod()->locale();
-	if ((inputLocale.language() != QLocale::English ||
+	if (!firstRun && (inputLocale.language() != QLocale::English ||
 		 inputLocale.country() != QLocale::UnitedStates)
 		&& inputLocale != QLocale::c() &&
 		!m_settings.keyboardLayouts.size()) {
-		QMessageBox *box = new QMessageBox(QMessageBox::Information, "Keyboard layout not configured",
-						   "Configure your keyboard layout?\n\n"
-						   "By default Signet uses a standard English(US) keyboard layout but your "
-						   "input locale is not English(US). If you don't configure your keyboard layout Signet "
-						   "may not function correctly.",
-						   QMessageBox::No | QMessageBox::Yes,
+		QMessageBox *box = new QMessageBox(QMessageBox::Information, "Keyboard layout",
+						   "Set up the keyboard layout?", QMessageBox::Yes | QMessageBox::No,
 						   this);
+		box->setInformativeText("This computer seems to use a keyboard layout other than English (US). "
+					"Until you set it up, the Signet may type some characters wrong.");
+		box->button(QMessageBox::Yes)->setText("Set up");
+		box->button(QMessageBox::No)->setText("Not now");
+		box->setDefaultButton(QMessageBox::Yes);
 		connect(box, SIGNAL(finished(int)), this, SLOT(keyboardLayoutNotConfiguredDialogFinished(int)));
 		box->setWindowModality(Qt::WindowModal);
 		box->setAttribute(Qt::WA_DeleteOnClose);
@@ -1667,6 +1664,83 @@ void MainWindow::setCentralPage(QWidget *w)
 	QStackedWidget *stack = new QStackedWidget();
 	stack->addWidget(w);
 	setCentralWidget(stack);
+#ifndef Q_OS_MACOS
+	// Windows and Linux have no menu bar: the locked pages carry what it
+	// had in their top right corner.
+	if (UnlockPage *page = qobject_cast<UnlockPage *>(w)) {
+		page->setCorner(makeLockedCorner());
+		updateLockedCorner();
+	}
+#endif
+}
+
+QWidget *MainWindow::makeLockedCorner()
+{
+	QWidget *corner = new QWidget();
+	QHBoxLayout *row = new QHBoxLayout(corner);
+	row->setContentsMargins(0, 0, 0, 0);
+	row->setSpacing(Theme::px(4));
+	auto cornerButton = [row](const QString &text, const QString &icon) {
+		ThemeButton *b = new ThemeButton(text, ThemeButton::Plain);
+		b->setIconName(icon);
+		b->setMetrics(34, 9, 13, 12);
+		b->setFocusPolicy(Qt::TabFocus);
+		row->addWidget(b);
+		return b;
+	};
+	m_cornerDevice = cornerButton("Signet", "device");
+	m_cornerDevice->setTrailingIcon("chevron");
+	m_cornerDevice->setAccessibleName("Signet menu");
+	connect(m_cornerDevice, &QAbstractButton::clicked, this, &MainWindow::showLockedDeviceMenu);
+	m_cornerSettings = cornerButton("Settings", "settings");
+	connect(m_cornerSettings, SIGNAL(clicked()), this, SLOT(openSettingsUi()));
+	ThemeButton *about = cornerButton("About", "info");
+	about->setAccessibleName("About Signet");
+	connect(about, SIGNAL(clicked()), this, SLOT(aboutUi()));
+	return corner;
+}
+
+QList<QAction *> MainWindow::lockedDeviceActions() const
+{
+	QList<QAction *> actions;
+	if (!m_deviceMenu->isEnabled()) {
+		return actions;
+	}
+	for (QAction *a : m_deviceMenu->actions()) {
+		// Lock is for the unlocked window, where it's in the sidebar.
+		if (a != m_logoutAction && a->isVisible() && !a->isSeparator()) {
+			actions.append(a);
+		}
+	}
+	return actions;
+}
+
+void MainWindow::updateLockedCorner()
+{
+	if (m_cornerDevice) {
+		m_cornerDevice->setVisible(!lockedDeviceActions().isEmpty());
+	}
+	if (m_cornerSettings) {
+		m_cornerSettings->setEnabled(m_fileMenu->isEnabled());
+	}
+}
+
+void MainWindow::showLockedDeviceMenu()
+{
+	if (!m_cornerDevice) {
+		return;
+	}
+	QMenu *menu = new QMenu(this);
+	menu->setAttribute(Qt::WA_DeleteOnClose);
+	for (QAction *a : lockedDeviceActions()) {
+		menu->addAction(a);
+	}
+	if (menu->isEmpty()) {
+		delete menu;
+		return;
+	}
+	QPoint below = m_cornerDevice->mapToGlobal(QPoint(0, m_cornerDevice->height() + Theme::px(4)));
+	menu->popup(below);
 }
 
 QStringList MainWindow::unlockStepsForDevice() const
@@ -1894,7 +1968,7 @@ void MainWindow::enterDeviceState(int state)
 			m_restoreAction->setVisible(true);
 		}
 		m_eraseDeviceAction->setVisible(true);
-		m_eraseDeviceAction->setText("Initialize");
+		m_eraseDeviceAction->setText("Set it up as new\u2026");
 
 		m_logoutAction->setDisabled(true);
 		m_backupAction->setVisible(false);
@@ -1944,7 +2018,7 @@ void MainWindow::enterDeviceState(int state)
 		m_changePasswordAction->setVisible(true);
 		m_hardwareKeyAction->setVisible(true);
 		m_eraseDeviceAction->setVisible(true);
-		m_eraseDeviceAction->setText("Reinitialize");
+		m_eraseDeviceAction->setText("Reset\u2026");
 		m_passwordSlots->setVisible(false);
 		m_backupAction->setVisible(false);
 		m_logoutAction->setDisabled(true);
@@ -2021,7 +2095,8 @@ void MainWindow::enterDeviceState(int state)
 
 	bool fileActionsEnabled = (m_deviceState == SignetApplication::STATE_LOGGED_IN);
 	m_exportMenu->menuAction()->setVisible(fileActionsEnabled);
-	m_settingsAction->setVisible(fileActionsEnabled);
+	// Settings works locked too, in a window of its own.
+	m_settingsAction->setVisible(m_deviceState != SignetApplication::STATE_BOOTLOADER);
 	m_importMenu->setDisabled(m_deviceState == SignetApplication::STATE_BOOTLOADER);
 	m_importKeePassAction->setEnabled(fileActionsEnabled);
 #ifdef Q_OS_UNIX
@@ -2065,11 +2140,18 @@ void MainWindow::openSettingsUi()
 		m_loggedInWidget->showSettingsPage();
 		return;
 	}
-	SettingsDialog *config = new SettingsDialog(this, false);
-	config->setWindowModality(Qt::WindowModal);
-	config->setAttribute(Qt::WA_DeleteOnClose);
-	connect(config, SIGNAL(finished(int)), this, SLOT(settingDialogFinished(int)));
-	config->show();
+	// Locked, or before the Signet is plugged in: the same page, in a
+	// window of its own.
+	if (m_settingsWindow) {
+		m_settingsWindow->raise();
+		m_settingsWindow->activateWindow();
+		return;
+	}
+	m_settingsWindow = new SettingsWindow(this);
+	m_settingsWindow->setWindowModality(Qt::WindowModal);
+	m_settingsWindow->setAttribute(Qt::WA_DeleteOnClose);
+	connect(m_settingsWindow, SIGNAL(finished(int)), this, SLOT(settingDialogFinished(int)));
+	m_settingsWindow->show();
 }
 
 void MainWindow::openBackupSettings()
@@ -2078,15 +2160,18 @@ void MainWindow::openBackupSettings()
 		m_loggedInWidget->showSettingsPage(true);
 	} else {
 		openSettingsUi();
+		if (m_settingsWindow) {
+			m_settingsWindow->page()->showBackups();
+		}
 	}
 }
 
 void MainWindow::settingDialogFinished(int rc)
 {
-	if (!rc) {
-		saveSettings();
-		restartAutoLockTimer();
-	}
+	Q_UNUSED(rc);
+	// Every change was saved as it was made; this is for the timer.
+	saveSettings();
+	restartAutoLockTimer();
 	refreshDevicePage();
 }
 
