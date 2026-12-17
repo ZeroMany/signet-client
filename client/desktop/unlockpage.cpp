@@ -525,7 +525,7 @@ QSize LinkButton::sizeHint() const
 	return QSize(fm.horizontalAdvance(text()) + Theme::px(4), qMax(fm.height(), Theme::px(24)));
 }
 
-void LinkButton::enterEvent(QEvent *event)
+void LinkButton::enterEvent(QEnterEvent *event)
 {
 	m_hover = true;
 	update();

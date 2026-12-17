@@ -66,7 +66,7 @@ protected:
 	virtual void openMenu() = 0;
 	void paintEvent(QPaintEvent *event) override;
 	void keyPressEvent(QKeyEvent *event) override;
-	void enterEvent(QEvent *event) override;
+	void enterEvent(QEnterEvent *event) override;
 	void leaveEvent(QEvent *event) override;
 	// Shows the menu under the box, with current highlighted.
 	QAction *execMenu(QMenu &menu, QAction *current);

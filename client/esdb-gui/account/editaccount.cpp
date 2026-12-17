@@ -184,7 +184,7 @@ protected:
 		p.setPen(ink);
 		p.drawText(QRect(x + is + Theme::px(6), 0, width(), height()), Qt::AlignLeft | Qt::AlignVCenter, text());
 	}
-	void enterEvent(QEvent *event) override
+	void enterEvent(QEnterEvent *event) override
 	{
 		m_hover = true;
 		update();

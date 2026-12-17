@@ -12,8 +12,10 @@ android {
 QT += quick androidextras
 }
 
-linux-g++ {
-QT += x11extras
+# The Windows, Linux and Mac apps are built with Qt 6. The Android app
+# still builds with Qt 5.15, the newest Qt 5 with free Android downloads.
+!android:lessThan(QT_MAJOR_VERSION, 6) {
+error("The Windows, Linux and Mac apps need Qt 6. See HOW-TO-BUILD.md.")
 }
 
 TARGET = signet
@@ -24,7 +26,13 @@ QMAKE_CFLAGS += -std=c99
 # The signet-base C code relies on "common" global variables, which newer
 # compilers (GCC 10+) reject by default.
 QMAKE_CFLAGS += -fcommon
-QMAKE_CXXFLAGS += -std=c++11 -DQTCSV_STATIC_LIB
+QMAKE_CXXFLAGS += -DQTCSV_STATIC_LIB
+# Qt 6 needs C++17. The Android app still builds with Qt 5.15.
+greaterThan(QT_MAJOR_VERSION, 5) {
+	CONFIG += c++17
+} else {
+	QMAKE_CXXFLAGS += -std=c++11
+}
 DISTFILES += client.astylerc
 
 # The faster SSE code only exists on Intel/AMD processors, not on
@@ -83,6 +91,14 @@ gnu_linux {
 win32 {
 QMAKE_LFLAGS = -static
 LIBS += -lhid -lsetupapi -lz -lgcrypt -lgpg-error
+# MSYS2's static Qt 6 doesn't name every library it needs (fonts, text
+# shaping, images, Windows networking), so they're listed here, after Qt.
+greaterThan(QT_MAJOR_VERSION, 5) {
+QMAKE_LIBS += -Wl,--start-group -lharfbuzz -lfreetype -lgraphite2 -lpng16 -lbz2 \
+	-lbrotlidec -lbrotlicommon -lz -lglib-2.0 -lintl -liconv -lpcre2-8 -Wl,--end-group \
+	-ldnsapi -liphlpapi -lws2_32 -lole32 -lwinmm -lshlwapi -luuid -lusp10 -lrpcrt4 \
+	-lbcrypt -lcrypt32 -luserenv
+}
 }
 
 #
@@ -232,17 +248,6 @@ SOURCES += signetapplication.cpp \
 HEADERS  += signetapplication.h \
         keygeneratorthread.h
 
-#
-# QtCSV
-#
-SOURCES += ../qtcsv/sources/contentiterator.cpp \
-    ../qtcsv/sources/reader.cpp \
-    ../qtcsv/sources/stringdata.cpp \
-    ../qtcsv/sources/variantdata.cpp
-
-HEADERS += ../qtcsv/sources/contentiterator.h \
-    ../qtcsv/sources/filechecker.h \
-    ../qtcsv/sources/symbols.h
 
 #
 #SCrypt
@@ -278,6 +283,18 @@ SOURCES += minizip/unzip.c \
 	minizip/zip.c \
 	minizip/ioapi.c \
 	minizip/mztools.c
+
+#
+# QtCSV (the CSV import; desktop only, Qt 6)
+#
+SOURCES += ../qtcsv/sources/contentiterator.cpp \
+    ../qtcsv/sources/reader.cpp \
+    ../qtcsv/sources/stringdata.cpp \
+    ../qtcsv/sources/variantdata.cpp
+
+HEADERS += ../qtcsv/sources/contentiterator.h \
+    ../qtcsv/sources/filechecker.h \
+    ../qtcsv/sources/symbols.h
 
 #
 # Importer sources
@@ -411,7 +428,6 @@ SOURCES += ../keepassx/src/keys/CompositeKey.cpp \
     ../keepassx/src/core/Entry.cpp \
     ../keepassx/src/core/EntryAttachments.cpp \
     ../keepassx/src/core/EntryAttributes.cpp \
-    ../keepassx/src/core/EntrySearcher.cpp \
     ../keepassx/src/core/FilePath.cpp \
     ../keepassx/src/core/Group.cpp \
     ../keepassx/src/core/InactivityTimer.cpp \
@@ -419,9 +435,7 @@ SOURCES += ../keepassx/src/keys/CompositeKey.cpp \
     ../keepassx/src/core/SignalMultiplexer.cpp \
     ../keepassx/src/core/TimeDelta.cpp \
     ../keepassx/src/core/TimeInfo.cpp \
-    ../keepassx/src/core/ToDbExporter.cpp \
     ../keepassx/src/core/Tools.cpp \
-    ../keepassx/src/core/Translator.cpp \
     ../keepassx/src/core/Uuid.cpp \
     ../keepassx/src/crypto/Crypto.cpp \
     ../keepassx/src/crypto/CryptoHash.cpp \
@@ -434,10 +448,7 @@ SOURCES += ../keepassx/src/keys/CompositeKey.cpp \
     ../keepassx/src/streams/qtiocompressor.cpp \
     ../keepassx/src/streams/StoreDataStream.cpp \
     ../keepassx/src/streams/SymmetricCipherStream.cpp \
-    ../keepassx/src/format/CsvExporter.cpp \
-    ../keepassx/src/format/KeePass1Reader.cpp \
     ../keepassx/src/format/KeePass2RandomStream.cpp \
-    ../keepassx/src/format/KeePass2Repair.cpp \
     ../keepassx/src/format/KeePass2Writer.cpp \
     ../keepassx/src/format/KeePass2XmlReader.cpp \
     ../keepassx/src/format/KeePass2XmlWriter.cpp
@@ -450,7 +461,6 @@ HEADERS += ../keepassx/src/core/AutoTypeAssociations.h \
     ../keepassx/src/core/Entry.h \
     ../keepassx/src/core/EntryAttachments.h \
     ../keepassx/src/core/EntryAttributes.h \
-    ../keepassx/src/core/EntrySearcher.h \
     ../keepassx/src/core/Exporter.h \
     ../keepassx/src/core/FilePath.h \
     ../keepassx/src/core/Global.h \
@@ -461,9 +471,7 @@ HEADERS += ../keepassx/src/core/AutoTypeAssociations.h \
     ../keepassx/src/core/SignalMultiplexer.h \
     ../keepassx/src/core/TimeDelta.h \
     ../keepassx/src/core/TimeInfo.h \
-    ../keepassx/src/core/ToDbExporter.h \
     ../keepassx/src/core/Tools.h \
-    ../keepassx/src/core/Translator.h \
     ../keepassx/src/core/Uuid.h \
     ../keepassx/src/crypto/Crypto.h \
     ../keepassx/src/crypto/CryptoHash.h \
@@ -478,11 +486,8 @@ HEADERS += ../keepassx/src/core/AutoTypeAssociations.h \
     ../keepassx/src/streams/qtiocompressor.h \
     ../keepassx/src/streams/StoreDataStream.h \
     ../keepassx/src/streams/SymmetricCipherStream.h \
-    ../keepassx/src/format/CsvExporter.h \
     ../keepassx/src/format/KeePass1.h \
-    ../keepassx/src/format/KeePass1Reader.h \
     ../keepassx/src/format/KeePass2RandomStream.h \
-    ../keepassx/src/format/KeePass2Repair.h \
     ../keepassx/src/format/KeePass2Writer.h \
     ../keepassx/src/format/KeePass2XmlReader.h \
     ../keepassx/src/format/KeePass2XmlWriter.h \

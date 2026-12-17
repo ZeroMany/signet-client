@@ -9,13 +9,9 @@ updates:
       interval: monthly
     target-branch: main
 
-  # The code pulled in from other repositories (signet-base, keepassx, qtcsv)
+  # The code pulled in from other repositories (signet-base, qtcsv)
   - package-ecosystem: gitsubmodule
     directory: /
     schedule:
       interval: monthly
     target-branch: main
-    ignore:
-      # qtcsv moved to Qt 6 after the version we use, and this app is built
-      # with Qt 5, so newer qtcsv versions don't compile here.
-      - dependency-name: qtcsv

@@ -223,7 +223,7 @@ void ToggleSwitch::paintEvent(QPaintEvent *event)
 	}
 }
 
-void ToggleSwitch::enterEvent(QEvent *event)
+void ToggleSwitch::enterEvent(QEnterEvent *event)
 {
 	m_hover = true;
 	update();

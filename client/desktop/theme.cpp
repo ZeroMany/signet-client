@@ -381,11 +381,11 @@ static void swapColors(const Palette &from, const QColor &fromAccent)
 				QRegularExpressionMatch m = it.next();
 				QString token = m.captured();
 				QColor c(token);
-				out += sheet.midRef(last, m.capturedStart() - last);
+				out += sheet.mid(last, m.capturedStart() - last);
 				out += c.isValid() ? swap(c).name(token.size() == 9 ? QColor::HexArgb : QColor::HexRgb) : token;
 				last = m.capturedEnd();
 			}
-			out += sheet.midRef(last);
+			out += sheet.mid(last);
 			if (out != sheet) {
 				w->setStyleSheet(out);
 			}
@@ -469,11 +469,12 @@ qreal scale()
 {
 	static qreal s = 0;
 	if (s == 0) {
-#ifdef Q_OS_MACOS
-		// macOS already works in points.
+#if defined(Q_OS_MACOS) || QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+		// macOS already works in points, and Qt 6 scales everything for
+		// the screen's scaling setting itself.
 		s = 1;
 #else
-		// The app turns off Qt's own scaling (see main.cpp), so follow the
+		// Qt 5 with its own scaling turned off (see main.cpp): follow the
 		// screen's scaling setting here.
 		QScreen *screen = QGuiApplication::primaryScreen();
 		qreal dpi = screen ? screen->logicalDotsPerInch() : 96;
@@ -492,7 +493,7 @@ QFont font(qreal designPx, int weight)
 {
 	QFont f = QApplication::font();
 	f.setPixelSize(qMax(1, px(designPx)));
-	f.setWeight(weight);
+	f.setWeight(static_cast<QFont::Weight>(weight));
 	return f;
 }
 

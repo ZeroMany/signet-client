@@ -37,7 +37,7 @@ public:
 	QSize sizeHint() const override;
 protected:
 	void paintEvent(QPaintEvent *event) override;
-	void enterEvent(QEvent *event) override;
+	void enterEvent(QEnterEvent *event) override;
 	void leaveEvent(QEvent *event) override;
 private:
 	QString m_key;
@@ -119,7 +119,7 @@ protected:
 	void mouseReleaseEvent(QMouseEvent *event) override;
 	void mouseDoubleClickEvent(QMouseEvent *event) override;
 	void keyPressEvent(QKeyEvent *event) override;
-	void enterEvent(QEvent *event) override;
+	void enterEvent(QEnterEvent *event) override;
 	void leaveEvent(QEvent *event) override;
 private:
 	bool m_dragging;

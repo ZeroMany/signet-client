@@ -166,7 +166,7 @@ QString EntryIconProvider::findFile(const QString &title, const QString &url) co
 
 QString EntryIconProvider::lookupHost(const QString &host) const
 {
-	QStringList parts = host.toLower().split('.', QString::SkipEmptyParts);
+	QStringList parts = host.toLower().split('.', Qt::SkipEmptyParts);
 	if (parts.size() < 2) {
 		return QString();
 	}

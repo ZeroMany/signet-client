@@ -15,7 +15,12 @@ CONFIG += console testcase
 CONFIG -= app_bundle
 TARGET = hwkey_tests
 TEMPLATE = app
+# Qt 6 (the desktop apps) needs C++17; Qt 5 (the Android app) builds with C++11.
+greaterThan(QT_MAJOR_VERSION, 5) {
+CONFIG += c++17
+} else {
 QMAKE_CXXFLAGS += -std=c++11
+}
 
 CLIENT = $$PWD/../..
 
@@ -44,5 +49,10 @@ INCLUDEPATH += $$BREW_PREFIX/include
 }
 win32 {
 QMAKE_LFLAGS += -static
+# MSYS2's static Qt 6 doesn't name every library it needs.
+greaterThan(QT_MAJOR_VERSION, 5) {
+QMAKE_LIBS += -lpcre2-8 -lz -lws2_32 -lole32 -lwinmm -lshlwapi -luuid -lrpcrt4 \
+	-lbcrypt -lcrypt32 -luserenv -ldnsapi -liphlpapi
+}
 }
 LIBS += -lgcrypt -lgpg-error
