@@ -325,6 +325,7 @@ SOURCES += desktop/main.cpp \
 	desktop/cleartextpasswordeditor.cpp \
 	desktop/cleartextpasswordselector.cpp \
 	desktop/theme.cpp \
+	desktop/messageboxstyle.cpp \
 	desktop/themebutton.cpp \
 	desktop/sidebar.cpp \
 	desktop/entrylist.cpp \
@@ -360,6 +361,7 @@ HEADERS +=  desktop/mainwindow.h \
 	desktop/cleartextpasswordeditor.h \
 	desktop/cleartextpasswordselector.h \
 	desktop/theme.h \
+	desktop/messageboxstyle.h \
 	desktop/themebutton.h \
 	desktop/sidebar.h \
 	desktop/entrylist.h \

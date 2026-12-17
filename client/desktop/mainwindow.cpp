@@ -1571,7 +1571,7 @@ void MainWindow::loadSettings()
 						   "If you don't configure your system backups will not be enabled and Signet "
 						   "will use a standard English(US) keyboard which may prevent Signet from typing data "
 						   "correctly if you use a different keyboard layout.\n\n"
-						   "You can configure Sigent later from "
+						   "You can configure Signet later from "
 #ifdef Q_OS_MACOS
 						   "'Preferences'",
 #else
@@ -1597,7 +1597,7 @@ void MainWindow::loadSettings()
 		QMessageBox *box = new QMessageBox(QMessageBox::Information, "Keyboard layout not configured",
 						   "Configure your keyboard layout?\n\n"
 						   "By default Signet uses a standard English(US) keyboard layout but your "
-						   "input locale is not English(US). If you don't conifigure your keyboard layout Signet "
+						   "input locale is not English(US). If you don't configure your keyboard layout Signet "
 						   "may not function correctly.",
 						   QMessageBox::No | QMessageBox::Yes,
 						   this);
