@@ -1,63 +1,105 @@
 #include "cleartextpasswordeditor.h"
-#include "linefieldedit.h"
 #include "buttonwaitdialog.h"
-
-#include <QVBoxLayout>
-#include <QHBoxLayout>
-#include <QPushButton>
-#include <QLabel>
-#include <QCloseEvent>
-
 #include "passwordedit.h"
-#include "generictext.h"
+#include "theme.h"
+
+#include <QBoxLayout>
+#include <QCloseEvent>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMessageBox>
 
 cleartextPasswordEditor::cleartextPasswordEditor(int index, struct cleartext_pass *p, QWidget *parent) :
-	QDialog(parent),
+	PanelDialog(QString("Password slot %1").arg(index + 1), "keyboard",
+		    "The Signet types this password by itself, without this app.", parent),
 	m_index(index),
 	m_pass(p),
-    m_signetdevCmdToken(-1),
-    m_buttonWaitDialog(nullptr),
+	m_signetdevCmdToken(-1),
+	m_randToken(-1),
+	m_buttonWaitDialog(nullptr),
 	m_changesMade(false)
 {
 	SignetApplication *app = SignetApplication::get();
 	connect(app, SIGNAL(signetdevCmdResp(signetdevCmdRespInfo)),
 		this, SLOT(signetdevCmdResp(signetdevCmdRespInfo)));
+	connect(app, SIGNAL(signetdevGetRandBits(signetdevCmdRespInfo,QByteArray)),
+		this, SLOT(signetdevGetRandBits(signetdevCmdRespInfo,QByteArray)));
 	setWindowModality(Qt::WindowModal);
-	QVBoxLayout *l = new QVBoxLayout();
-	QLabel *heading = new genericText("Password slot #" + QString::number(index + 1));
-	l->addWidget(heading);
-	m_nameEdit = new lineFieldEdit("Name", false, false);
-	m_passwordEdit = new PasswordEdit();
-	l->addWidget(m_nameEdit->widget());
-	l->addWidget(m_passwordEdit);
-	m_saveButton = new QPushButton("Save");
-	QPushButton *closeButton = new QPushButton("Close");
-	QHBoxLayout *buttons = new QHBoxLayout();
-	buttons->addWidget(m_saveButton);
-	buttons->addWidget(closeButton);
 
-	m_nameEdit->fromString(QString::fromUtf8(p->name_utf8));
-	m_passwordEdit->setPassword(QString::fromUtf8(p->password_utf8));
+	bool empty = p->format != 1;
+	m_nameEdit = addInput("Name");
+	m_nameEdit->setPlaceholderText("Like Work laptop");
+	addSpacing(9);
+	m_passwordEdit = addInput("Password", true);
+	QHBoxLayout *gen = new QHBoxLayout();
+	gen->setContentsMargins(0, Theme::px(2), 0, 0);
+	m_generateButton = new ThemeButton("Generate", ThemeButton::Soft);
+	m_generateButton->setIconName("generate");
+	m_generateButton->setMetrics(34, 9, 13, 11);
+	m_generateButton->setToolTip("A new 20 character password from the Signet\u2019s random numbers");
+	gen->addWidget(m_generateButton);
+	gen->addStretch(1);
+	body()->addLayout(gen);
+	addSpacing(4);
+	addText("Only characters on your keyboard layout can be used, up to " +
+		QString::number(CLEARTEXT_PASS_PASS_SIZE - 1) + " of them.");
+	m_error = addError();
 
-	m_saveButton->setDisabled(true);
-	connect(m_nameEdit, SIGNAL(edited()), this, SLOT(edited()));
+	if (!empty) {
+		m_nameEdit->setText(QString::fromUtf8(p->name_utf8));
+		m_passwordEdit->setText(QString::fromUtf8(p->password_utf8));
+	}
+
+	setPrimary("Save");
+	m_saveButton = primaryButton();
+	m_saveButton->setEnabled(false);
+	setFooterNote("You\u2019ll press the Signet\u2019s button once to confirm.");
+	finish(520, 470, 400);
+
+	connect(m_nameEdit, SIGNAL(textEdited(QString)), this, SLOT(edited()));
 	connect(m_passwordEdit, SIGNAL(textEdited(QString)), this, SLOT(edited()));
-	connect(closeButton, SIGNAL(clicked(bool)), this, SLOT(close()));
-	connect(m_saveButton, SIGNAL(pressed()), this, SLOT(savePressed()));
-	l->addLayout(buttons);
-	setLayout(l);
+	connect(m_generateButton, SIGNAL(clicked()), this, SLOT(generate()));
+	connect(m_saveButton, SIGNAL(clicked()), this, SLOT(savePressed()));
+	m_nameEdit->setFocus();
 }
 
 void cleartextPasswordEditor::edited()
 {
 	m_changesMade = true;
-	m_saveButton->setDisabled(false);
+	setError(m_error, QString());
+	m_saveButton->setEnabled(!m_nameEdit->text().trimmed().isEmpty() && !m_passwordEdit->text().isEmpty());
+}
+
+void cleartextPasswordEditor::generate()
+{
+	if (m_randToken != -1) {
+		return;
+	}
+	m_generateButton->setEnabled(false);
+	m_generateButton->setText("Generating\u2026");
+	::signetdev_get_rand_bits(nullptr, &m_randToken, 20);
+}
+
+void cleartextPasswordEditor::signetdevGetRandBits(signetdevCmdRespInfo info, QByteArray block)
+{
+	if (info.token != m_randToken) {
+		return;
+	}
+	m_randToken = -1;
+	m_generateButton->setEnabled(true);
+	m_generateButton->setText("Generate");
+	if (info.resp_code != OKAY) {
+		return;
+	}
+	m_passwordEdit->setText(PasswordEdit::makePassword(block, 20, "!@#$%^&*()"));
+	m_passwordEdit->setEchoMode(QLineEdit::Normal);
+	edited();
 }
 
 void cleartextPasswordEditor::savePressed()
 {
-	QString name = m_nameEdit->toString();
-	QString password = m_passwordEdit->password();
+	QString name = m_nameEdit->text().trimmed();
+	QString password = m_passwordEdit->text();
 	QByteArray nameUTF8 = name.toUtf8();
 	QByteArray passwordUTF8 = password.toUtf8();
 
@@ -67,16 +109,14 @@ void cleartextPasswordEditor::savePressed()
 	m_passNext.scancode_entries = 0;
 
 	if (nameUTF8.size() > (CLEARTEXT_PASS_NAME_SIZE - 1)) {
-		SignetApplication::messageBoxWarn("Save password slot", "Name must be less than " +
-						  QString::number((CLEARTEXT_PASS_NAME_SIZE - 1)) +
-						  " characters", this);
+		setError(m_error, "The name is too long. It can be up to " +
+			 QString::number(CLEARTEXT_PASS_NAME_SIZE - 1) + " bytes.");
 		return;
 	}
 
 	if (passwordUTF8.size() > (CLEARTEXT_PASS_PASS_SIZE - 1)) {
-		SignetApplication::messageBoxWarn("Save password slot", "Password must be less than " +
-						  QString::number((CLEARTEXT_PASS_PASS_SIZE - 1)) +
-						  " characters", this);
+		setError(m_error, "The password is too long. It can be up to " +
+			 QString::number(CLEARTEXT_PASS_PASS_SIZE - 1) + " characters.");
 		return;
 	}
 
@@ -89,19 +129,16 @@ void cleartextPasswordEditor::savePressed()
 
 	switch (rc) {
 	case 1:
-		SignetApplication::messageBoxWarn("Save password slot",
-                          "Password is too long",
-                          this);
+		setError(m_error, "The password is too long for the Signet to type.");
 		return;
 	case 2:
-		SignetApplication::messageBoxWarn("Save password slot",
-                          "Password contains characters not found in keyboard layout",
-                          this);
+		setError(m_error, "The password has characters that aren\u2019t on your keyboard layout, so the Signet can\u2019t type it.");
 		return;
 	}
 
 	m_passNext.scancode_entries = out_len;
 	m_buttonWaitDialog = new ButtonWaitDialog("Save password slot", "save the password slot", this, false);
+	m_saveButton->setEnabled(false);
 	connect(m_buttonWaitDialog, SIGNAL(finished(int)), this, SLOT(buttonWaitFinished(int)));
 	m_buttonWaitDialog->show();
 	::signetdev_write_cleartext_password(nullptr, &m_signetdevCmdToken, m_index, &m_passNext);
@@ -113,17 +150,17 @@ void cleartextPasswordEditor::signetdevCmdResp(signetdevCmdRespInfo info)
 		return;
 	}
 	if (m_buttonWaitDialog) {
-		m_buttonWaitDialog->done(0);
+		m_buttonWaitDialog->done(QMessageBox::Ok);
 	}
 	if (info.resp_code == OKAY) {
 		*m_pass = m_passNext;
 		m_changesMade = false;
-		close();
+		accept();
 	} else {
-		SignetApplication::messageBoxError(QMessageBox::Critical,
-                           "Save password slot",
-                           "Failed to save password slot",
-                           this);
+		m_saveButton->setEnabled(true);
+		if (info.resp_code != BUTTON_PRESS_CANCELED && info.resp_code != BUTTON_PRESS_TIMEOUT) {
+			setError(m_error, "The Signet couldn\u2019t save the slot. Try again.");
+		}
 	}
 }
 
@@ -141,7 +178,7 @@ void cleartextPasswordEditor::closeEvent(QCloseEvent *event)
 {
 	if (m_changesMade) {
 		QMessageBox *box = new QMessageBox(QMessageBox::Question, windowTitle(),
-                           "You have made changes. Do you want to save them",
+                           "Save the changes to this slot?",
                            QMessageBox::Yes |
                            QMessageBox::No,
                            this);

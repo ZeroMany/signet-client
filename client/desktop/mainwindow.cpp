@@ -918,6 +918,11 @@ void MainWindow::changePasswordUi()
 	ChangeMasterPassword *cmp = new ChangeMasterPassword(this);
 	connect(cmp, SIGNAL(abort()), this, SLOT(abort()));
 	connect(cmp, SIGNAL(saltChanged()), this, SLOT(noteChallengeRefreshed()));
+	connect(cmp, &ChangeMasterPassword::passwordChanged, this, [this]() {
+		if (m_loggedInWidget) {
+			m_loggedInWidget->notifyDone("Master password changed", "Use the new one next time you unlock.");
+		}
+	});
 	connect(cmp, SIGNAL(finished(int)), this, SLOT(refreshDevicePage()));
 	connect(cmp, SIGNAL(finished(int)), cmp, SLOT(deleteLater()));
 	cmp->show();
@@ -972,6 +977,11 @@ void MainWindow::startChallengeRefresh()
 	connect(m_challengeRefresh, SIGNAL(refreshed()), this, SLOT(noteChallengeRefreshed()));
 	connect(m_challengeRefresh, SIGNAL(finished()), this, SLOT(challengeRefreshFinished()));
 	connect(m_challengeRefresh, SIGNAL(abort()), this, SLOT(abort()));
+	connect(m_challengeRefresh, &ChallengeRefresh::notify, this, [this](const QString &title, const QString &text) {
+		if (m_loggedInWidget) {
+			m_loggedInWidget->notifyDone(title, text);
+		}
+	});
 	m_challengeRefresh->start();
 }
 
@@ -2622,9 +2632,6 @@ void MainWindow::signetdevReadCleartextPasswordNames(signetdevCmdRespInfo info, 
 {
 	if (info.resp_code == OKAY) {
 		cleartextPasswordSelector *s = new cleartextPasswordSelector(formats, names, this);
-		s->setMinimumWidth(300);
-		s->setWindowTitle("Password slots");
-		s->setWindowModality(Qt::WindowModal);
 		s->setAttribute(Qt::WA_DeleteOnClose);
 		s->show();
 	}

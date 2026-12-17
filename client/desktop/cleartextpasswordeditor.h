@@ -5,26 +5,33 @@
 #include <QWidget>
 #include <QDialog>
 
-class lineFieldEdit;
-class QPushButton;
+class QLabel;
+class QLineEdit;
 extern "C" {
 #include "signetdev/host/signetdev.h"
 }
 
 class ButtonWaitDialog;
-class PasswordEdit;
+#include "paneldialog.h"
 #include "signetapplication.h"
 
-class cleartextPasswordEditor : public QDialog
+//
+// One password slot: its name and the password the Signet types.
+// Save writes it to the Signet (one press of its button).
+//
+class cleartextPasswordEditor : public PanelDialog
 {
 	Q_OBJECT
-	lineFieldEdit *m_nameEdit;
-	PasswordEdit *m_passwordEdit;
-	QPushButton *m_saveButton;
+	QLineEdit *m_nameEdit;
+	QLineEdit *m_passwordEdit;
+	ThemeButton *m_generateButton;
+	QLabel *m_error;
+	ThemeButton *m_saveButton;
 	int m_index;
 	struct cleartext_pass *m_pass;
 	struct cleartext_pass m_passNext;
 	int m_signetdevCmdToken;
+	int m_randToken;
 	ButtonWaitDialog *m_buttonWaitDialog;
 	bool m_changesMade;
 
@@ -34,8 +41,10 @@ public:
 private slots:
 	void edited();
 	void savePressed();
+	void generate();
 	void buttonWaitFinished(int);
 	void signetdevCmdResp(struct signetdevCmdRespInfo info);
+	void signetdevGetRandBits(signetdevCmdRespInfo info, QByteArray block);
 	void saveOnCloseDialogFinished(int rc);
 };
 

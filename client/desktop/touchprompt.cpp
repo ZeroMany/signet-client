@@ -1,30 +1,78 @@
 #include "touchprompt.h"
 #include "hwkey/loginkeybuilder.h"
+#include "theme.h"
+#include "unlockpage.h"
 
+#include <QMessageBox>
+#include <QPainter>
 #include <QPointer>
+#include <QVBoxLayout>
+
+namespace {
+// The YubiKey waits about this long for a touch (see yubikeyhid.h).
+const int kTouchSeconds = 15;
+}
 
 TouchPrompt::TouchPrompt(HwKey::LoginKeyBuilder *builder, int slot, const QString &title,
 			 const QString &extra, QWidget *parent) :
-	QMessageBox(QMessageBox::Information, title, QString(), QMessageBox::Cancel, parent),
+	QDialog(parent, Qt::Dialog | Qt::MSWindowsFixedSizeDialogHint | Qt::WindowTitleHint | Qt::WindowCloseButtonHint),
 	m_builder(builder),
+	m_left(kTouchSeconds),
 	m_closing(false)
 {
 	setWindowModality(Qt::WindowModal);
-	QString text = QString("Touch your YubiKey now (slot %1). It is blinking.").arg(slot);
+	setWindowTitle(title);
+	m_panel = new UnlockWaitPanel();
+	QString text = QString("It\u2019s blinking now (slot %1). Touch it once.").arg(slot);
 	if (!extra.isEmpty()) {
-		text += "\n\n" + extra;
+		text += " " + extra;
 	}
-	text += "\n\nIf it isn't touched in about 15 seconds, it stops waiting.";
-	setText(text);
+	m_panel->setText("Touch your YubiKey", text);
+	QVBoxLayout *l = new QVBoxLayout(this);
+	int margin = Theme::px(28);
+	l->setContentsMargins(margin, margin, margin, margin);
+	l->addWidget(m_panel);
+	setAccessibleName(title);
+	setAccessibleDescription("Touch your YubiKey. " + text);
+	setFixedWidth(Theme::px(480));
+
+	connect(m_panel, SIGNAL(cancelRequested()), this, SLOT(reject()));
 	connect(this, SIGNAL(finished(int)), this, SLOT(userClosed(int)));
 	connect(builder, SIGNAL(finished(int)), this, SLOT(builderFinished(int)));
 	connect(builder, &HwKey::LoginKeyBuilder::touchAgain, this, [this](int s) {
-		setText(QString("That answer came back too quickly to be a fresh touch. "
-				"Maybe your finger was already on the key.\n\n"
-				"Lift your finger. When the YubiKey blinks again (slot %1), touch it once.").arg(s));
+		m_panel->setText("Touch your YubiKey again",
+				 QString("That answer came back too quickly to be a fresh touch. Maybe your "
+					 "finger was already on the key. Lift it, and when the YubiKey blinks "
+					 "again (slot %1), touch it once.").arg(s));
+		restart();
 	});
 	// If the window that started this goes away, close the prompt too.
 	connect(builder, &QObject::destroyed, this, [this]() { builderFinished(HwKey::STATUS_CANCELED); });
+	m_timer.setInterval(1000);
+	connect(&m_timer, SIGNAL(timeout()), this, SLOT(tick()));
+	restart();
+}
+
+void TouchPrompt::restart()
+{
+	m_left = kTouchSeconds;
+	m_panel->setTotal(kTouchSeconds);
+	m_timer.start();
+}
+
+void TouchPrompt::tick()
+{
+	if (m_left > 0) {
+		m_left--;
+	}
+	m_panel->setLeft(m_left);
+}
+
+void TouchPrompt::paintEvent(QPaintEvent *event)
+{
+	Q_UNUSED(event);
+	QPainter p(this);
+	p.fillRect(rect(), Theme::colors().panel);
 }
 
 void TouchPrompt::attach(HwKey::LoginKeyBuilder *builder, QWidget *parent, const QString &title,

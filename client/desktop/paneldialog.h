@@ -1,0 +1,102 @@
+#ifndef PANELDIALOG_H
+#define PANELDIALOG_H
+
+#include <QDialog>
+#include <QString>
+
+#include "themebutton.h"
+
+class QLabel;
+class QLineEdit;
+class QVBoxLayout;
+namespace PageUi {
+class ToggleSwitch;
+}
+
+namespace EntryForm {
+class ChoiceBox;
+class IconTile;
+}
+
+//
+// The frame the smaller windows share (Change master password, the
+// password slots, the YubiKey windows, Reset, the importers, About), in
+// the look of the entry editors: an icon, a title and a line under it at
+// the top, the content, and a row of buttons at the bottom, all on the
+// panel color.
+//
+class PanelDialog : public QDialog
+{
+	Q_OBJECT
+public:
+	PanelDialog(const QString &title, const QString &icon, const QString &subtitle, QWidget *parent = nullptr);
+
+	// Where the content goes. It scrolls when the window is short.
+	QVBoxLayout *body() const
+	{
+		return m_body;
+	}
+	// The buttons at the bottom: Cancel (or Close) and the main one.
+	ThemeButton *cancelButton() const
+	{
+		return m_cancel;
+	}
+	ThemeButton *primaryButton() const
+	{
+		return m_primary;
+	}
+	// The main button's text and kind. With no text, there's none.
+	void setPrimary(const QString &text, ThemeButton::Kind kind = ThemeButton::Primary);
+	// A line beside the buttons, like "You'll press the Signet's button
+	// once to confirm."
+	void setFooterNote(const QString &text, const QString &icon = QString("device"));
+	void setTitle(const QString &title);
+	void setSubtitle(const QString &subtitle);
+	// The design's width, and as tall as the screen allows.
+	void finish(int width, int height, int minHeight);
+
+	// Parts for the content.
+	QLabel *addLabel(const QString &text);      // a field's name
+	QLabel *addText(const QString &text);       // a soft paragraph
+	QLabel *addError();                         // red, hidden until set
+	QLineEdit *addInput(const QString &label, bool secret = false);
+	// A switch with its text beside it.
+	PageUi::ToggleSwitch *addToggle(const QString &text);
+	void addSpacing(int px);
+	// A part with a heading, that can be shown and hidden as one. Until
+	// endSection(), the parts above go into it.
+	QWidget *beginSection(const QString &title);
+	void endSection();
+	// Restyles the text boxes for the theme.
+	void styleInputs();
+
+	// "Unlock time": how hard the keys are to work out, 1 to 8 (4 is
+	// recommended), with the line that explains it under it. The data
+	// is the level, "1" to "8".
+	EntryForm::ChoiceBox *addUnlockTime(QLabel **help = nullptr);
+
+	// Shows the error under a field, or hides it with empty text.
+	static void setError(QLabel *error, const QString &text);
+protected:
+	void paintEvent(QPaintEvent *event) override;
+private slots:
+	void restyle();
+private:
+	EntryForm::IconTile *m_tile;
+	QLabel *m_title;
+	QLabel *m_subtitle;
+	QVBoxLayout *m_body;
+	QVBoxLayout *m_target; // where the parts go: the body or a section
+	QLabel *m_footerIcon;
+	QLabel *m_footerNote;
+	ThemeButton *m_cancel;
+	ThemeButton *m_primary;
+	QList<QLineEdit *> m_inputs;
+};
+
+namespace EntryForm {
+// Adds Show and Hide inside a password box.
+void addShowToggle(QLineEdit *edit, const QString &what);
+}
+
+#endif // PANELDIALOG_H

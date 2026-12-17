@@ -334,6 +334,7 @@ SOURCES += desktop/main.cpp \
 	desktop/devicepage.cpp \
 	desktop/deviceconfirm.cpp \
 	desktop/pagewidgets.cpp \
+	desktop/paneldialog.cpp \
 	desktop/settingspage.cpp
 
 
@@ -368,6 +369,7 @@ HEADERS +=  desktop/mainwindow.h \
 	desktop/devicepage.h \
 	desktop/deviceconfirm.h \
 	desktop/pagewidgets.h \
+	desktop/paneldialog.h \
 	desktop/settingspage.h
 
 #

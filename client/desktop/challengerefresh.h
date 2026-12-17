@@ -47,6 +47,7 @@ public:
 	void start();
 signals:
 	void refreshed();  // the Signet now uses a new challenge
+	void notify(const QString &title, const QString &text); // a note for the main window
 	void finished();   // done, whatever the outcome; safe to delete
 	void abort();
 private slots:

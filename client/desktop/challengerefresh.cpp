@@ -5,8 +5,10 @@ extern "C" {
 };
 
 #include <QMessageBox>
-#include <QPushButton>
+#include <QPointer>
 #include <QWidget>
+
+#include "paneldialog.h"
 
 #include "buttonwaitdialog.h"
 #include "touchprompt.h"
@@ -14,7 +16,7 @@ extern "C" {
 #include "hwkey/rekey.h"
 
 namespace {
-const char TITLE[] = "Refresh YubiKey challenge";
+const char TITLE[] = "Refresh the YubiKey challenge";
 }
 
 ChallengeRefresh::ChallengeRefresh(QWidget *parent, const QString &password,
@@ -73,22 +75,25 @@ void ChallengeRefresh::start()
 	}
 	m_slot = cfg.slot;
 
-	QMessageBox box(QMessageBox::Question, TITLE,
-		QString("Time to refresh your YubiKey challenge (last done %1 days ago on this computer).\n\n"
-			"You'll touch your YubiKey once, then hold the button on your Signet. Your password "
-			"and all your YubiKeys stay the same, and your backup YubiKeys keep working.\n\n"
-			"After this, an answer your YubiKey gave before can no longer unlock this Signet.")
-			.arg(m_days),
-		QMessageBox::NoButton, m_parent);
-	QPushButton *now = box.addButton("Refresh now", QMessageBox::AcceptRole);
-	box.addButton("Later", QMessageBox::RejectRole);
-	box.setDefaultButton(now);
+	PanelDialog box(TITLE, "lock",
+		m_days == 1 ? QString("Last done yesterday on this computer.") :
+		QString("Last done %1 days ago on this computer.").arg(m_days), m_parent);
+	box.setWindowModality(Qt::WindowModal);
+	box.addText("You\u2019ll touch your YubiKey once, then hold the button on your Signet. Your "
+		    "password and all your YubiKeys stay the same, and your backup YubiKeys keep working.");
+	box.addSpacing(6);
+	box.addText("After this, an answer your YubiKey gave before can no longer unlock this Signet.");
+	box.cancelButton()->setText("Later");
+	box.setPrimary("Refresh now");
+	connect(box.primaryButton(), SIGNAL(clicked()), &box, SLOT(accept()));
+	box.finish(520, 330, 300);
+	box.primaryButton()->setFocus();
 	QPointer<ChallengeRefresh> self(this);
-	box.exec();
+	int result = box.exec();
 	if (!self || m_done) {
 		return; // went away (e.g. the Signet was unplugged) while asking
 	}
-	if (box.clickedButton() != now) {
+	if (result != QDialog::Accepted) {
 		done();
 		return;
 	}
@@ -120,7 +125,7 @@ void ChallengeRefresh::keysReady(int status)
 		if (status != HwKey::STATUS_CANCELED) {
 			SignetApplication::messageBoxError(QMessageBox::Warning, TITLE,
 				HwKey::statusMessage((HwKey::Status)status, m_slot) +
-				"\n\nNothing was changed. You'll be asked again next time you unlock.", m_parent);
+				"\n\nNothing was changed. You\u2019ll be asked again next time you unlock.", m_parent);
 		}
 		done();
 		return;
@@ -166,19 +171,17 @@ void ChallengeRefresh::signetdevCmdResp(signetdevCmdRespInfo info)
 		SignetApplication::get()->setHashfn(m_newHashfn);
 		SignetApplication::get()->setSalt(m_newSalt);
 		emit refreshed();
-		SignetApplication::messageBoxError(QMessageBox::Information, TITLE,
-			"Done. Your Signet now asks your YubiKey a new challenge. Your password and "
-			"YubiKeys are unchanged.\n\nBackup files and backup Signets made before now still "
-			"use the old challenge until you make a new backup (or refresh them too).", m_parent);
+		emit notify("YubiKey challenge refreshed",
+			    "Backups made before now use the old one until you back up again.");
 		break;
 	case BAD_PASSWORD:
 		SignetApplication::messageBoxError(QMessageBox::Warning, TITLE,
-			"The Signet didn't accept the refresh, so nothing was changed.", m_parent);
+			"The Signet didn\u2019t accept the refresh, so nothing was changed.", m_parent);
 		break;
 	case BUTTON_PRESS_TIMEOUT:
 	case BUTTON_PRESS_CANCELED:
 		SignetApplication::messageBoxError(QMessageBox::Information, TITLE,
-			"The Signet's button wasn't pressed, so nothing was changed. You'll be asked again "
+			"The Signet\u2019s button wasn\u2019t pressed, so nothing was changed. You\u2019ll be asked again "
 			"next time you unlock.", m_parent);
 		break;
 	case SIGNET_ERROR_DISCONNECT:

@@ -147,6 +147,9 @@ public:
 	}
 
 	// Device and backups, opened from the sidebar.
+	// A short note at the bottom of the window, like "Master password
+	// changed".
+	void notifyDone(const QString &title, const QString &text);
 	DevicePage *devicePage() const
 	{
 		return m_devicePage;
@@ -253,6 +256,7 @@ private:
 	EntryList *m_list;
 	QVBoxLayout *m_bottomLayout;
 	ToastCard *m_toast;
+	ToastCard *m_pageToast; // over the Device and Settings pages
 	ShortcutBar *m_shortcutBar;
 
 	// The page: a type of entry, and for accounts maybe one folder.
