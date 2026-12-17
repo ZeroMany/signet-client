@@ -87,6 +87,26 @@ public class YubiKeyUsb {
 		return granted[0];
 	}
 
+	// Whether a YubiKey with a keyboard ("OTP") interface is plugged in.
+	// Doesn't ask for permission or open it. The unlock screen then
+	// doesn't warn about NFC being off.
+	public static boolean isPluggedIn() {
+		Activity activity = QtNative.activity();
+		if (activity == null) {
+			return false;
+		}
+		UsbManager manager = (UsbManager) activity.getSystemService(Context.USB_SERVICE);
+		if (manager == null) {
+			return false;
+		}
+		for (UsbDevice device : manager.getDeviceList().values()) {
+			if (device.getVendorId() == YUBICO_VID && otpInterface(device) != null) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	// Opens the first YubiKey found. Returns OPEN_OK, OPEN_NO_KEY, or
 	// OPEN_DENIED if a key is there but the user didn't allow it.
 	public static int open() {

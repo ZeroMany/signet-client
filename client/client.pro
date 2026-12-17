@@ -544,16 +544,21 @@ DISTFILES += signet.rc \
     images/vault_open.xcf
 
 android {
-# The phone app is the original read-only app: unlock, find an entry, copy
-# its username or password. Changes to the vault are made on a computer.
+# The phone app is read-only: unlock, find an account, copy its username or
+# password. Changes to the vault are made on a computer. Its screens are
+# QML (android/*.qml), in the same look as the desktop app.
 SOURCES += android/main.cpp \
         android/signetdevicemanager.cpp \
-        android/esdbgroupmodel.cpp \
-        android/phonesecurity.cpp
+        android/phoneentrymodel.cpp \
+        android/phoneicons.cpp \
+        android/phonesecurity.cpp \
+        android/phoneui.cpp
 
 HEADERS += android/signetdevicemanager.h \
-    android/esdbgroupmodel.h \
-    android/phonesecurity.h
+    android/phoneentrymodel.h \
+    android/phoneicons.h \
+    android/phonesecurity.h \
+    android/phoneui.h
 
 RESOURCES += android/qml.qrc
 

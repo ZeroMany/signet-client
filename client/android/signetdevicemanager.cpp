@@ -1,20 +1,18 @@
 #include "signetdevicemanager.h"
 #include "signetapplication.h"
-#include "esdbgroupmodel.h"
+#include "phoneentrymodel.h"
 #include "phonesecurity.h"
+#include "phoneui.h"
 #include "hwkey/loginkey.h"
 #include "hwkey/loginkeybuilder.h"
 
 
-#include <QAbstractListModel>
 #include <QEvent>
 #include <QGuiApplication>
 #include <QQmlContext>
 #include <QStringLiteral>
 #include <QList>
-#include <QStringList>
-
-#include <algorithm>
+#include <QVector>
 
 namespace {
 
@@ -47,41 +45,13 @@ void SignetDeviceManager::screenLocked()
 	    m_deviceState == SignetApplication::STATE_LOGGED_IN_LOADING_ACCOUNTS) {
 		// Already logged out on the Signet by phoneScreenLocked().
 		m_signetdevCmdToken = -1;
+		m_copyUid = -1;
+		m_lockReason = LOCK_PHONE;
 		enterDeviceState(SignetApplication::STATE_LOGGED_OUT);
 	} else if (m_deviceState == SignetApplication::STATE_LOGGED_OUT && m_signetdevCmdToken != -1) {
 		// A login is waiting for the Signet's button.
 		m_lockWhenUnlocked = true;
 	}
-}
-
-class EsdbEntryModel : public QAbstractListModel
-{
-	QList<esdbEntry *> *m_entries;
-public:
-	EsdbEntryModel(QList<esdbEntry *> *entries);
-	QVariant data(const QModelIndex &index, int role) const override;
-	int rowCount(const QModelIndex &parent) const override;
-};
-
-EsdbEntryModel::EsdbEntryModel(QList<esdbEntry *> *entries) :
-	m_entries(entries)
-{
-}
-
-QVariant EsdbEntryModel::data(const QModelIndex &index, int role) const
-{
-	if (role == Qt::DisplayRole) {
-		if (index.row() >= 0 && index.row() < m_entries->size()) {
-			return m_entries->at(index.row())->getTitle();
-		}
-	}
-	return QVariant();
-}
-
-int EsdbEntryModel::rowCount(const QModelIndex &parent) const
-{
-	Q_UNUSED(parent);
-	return m_entries->length();
 }
 
 SignetDeviceManager::SignetDeviceManager(QQmlApplicationEngine &engine, QObject *parent) :
@@ -93,14 +63,22 @@ SignetDeviceManager::SignetDeviceManager(QQmlApplicationEngine &engine, QObject 
 	m_hwKeyRequired(false),
 	m_lockWhenUnlocked(false),
 	m_hwKeySlot(0),
+	m_lockReason(LOCK_NONE),
+	m_copyUid(-1),
+	m_buttonCanceled(false),
+	m_model(new PhoneEntryModel(this)),
+	m_folderModel(new PhoneFolderModel(this)),
+	m_ui(nullptr),
 	m_loadingProgress(nullptr),
 	m_entriesLoaded(0),
 	m_entriesUnreadable(0)
 {
 	SignetApplication *app = SignetApplication::get();
 
-	m_model = new EsdbEntryModel(&m_entriesFiltered);
-	m_groupModel = new EsdbGroupModel(&m_groupsSorted);
+	// Made in main.cpp, before the first screen.
+	m_ui = qobject_cast<PhoneUi *>(m_qmlEngine.rootContext()->contextProperty("phoneUi").value<QObject *>());
+	m_qmlEngine.rootContext()->setContextProperty("entryModel", m_model);
+	m_qmlEngine.rootContext()->setContextProperty("folderModel", m_folderModel);
 
 	connect(m_keyBuilder, SIGNAL(touchNeeded(int)), this, SLOT(keyBuilderTouchNeeded(int)));
 	connect(m_keyBuilder, SIGNAL(touchAgain(int)), this, SLOT(keyBuilderTouchAgain(int)));
@@ -110,7 +88,7 @@ SignetDeviceManager::SignetDeviceManager(QQmlApplicationEngine &engine, QObject 
 	connect(mainLoader, SIGNAL(loaded()), this, SLOT(loaded()));
 	app->setAsyncListener(this);
 
-	connect(app, SIGNAL(deviceOpened(enum signetdev_device_type)), this, SLOT(deviceOpened()));
+	connect(app, SIGNAL(deviceOpened(enum signetdev_device_type)), this, SLOT(deviceTypeOpened(enum signetdev_device_type)));
 	connect(app, SIGNAL(deviceClosed()), this, SLOT(deviceClosed()));
 	connect(app, SIGNAL(signetdevCmdResp(signetdevCmdRespInfo)),
 		this, SLOT(signetdevCmdResp(signetdevCmdRespInfo)));
@@ -121,6 +99,7 @@ SignetDeviceManager::SignetDeviceManager(QQmlApplicationEngine &engine, QObject 
 	connect(app, SIGNAL(signetdevReadUIdResp(signetdevCmdRespInfo, QByteArray, QByteArray)),
 		this, SLOT(signetdevReadUIdResp(signetdevCmdRespInfo, QByteArray, QByteArray)));
 	connect(app, SIGNAL(signetdevEvent(int)), this, SLOT(signetdevEvent(int)));
+	connect(app, SIGNAL(signetdevTimerEvent(int)), this, SLOT(signetdevTimerEvent(int)));
 	connect(app, SIGNAL(connectionError()), this, SLOT(connectionError()));
 
 	QObject::connect(&m_connectingTimer, SIGNAL(timeout()), this, SLOT(connectingTimer()));
@@ -173,6 +152,7 @@ void SignetDeviceManager::idleTimeout()
 {
 	if (m_deviceState == SignetApplication::STATE_LOGGED_IN) {
 		lockSignal();
+		m_lockReason = LOCK_IDLE;
 	}
 }
 
@@ -181,12 +161,21 @@ void SignetDeviceManager::applicationStateChanged(Qt::ApplicationState state)
 	if (state == Qt::ApplicationActive && m_deviceState == SignetApplication::STATE_LOGGED_IN &&
 	    m_sinceLastUse.elapsed() >= IDLE_LOCK_MS) {
 		lockSignal();
+		m_lockReason = LOCK_IDLE;
 	}
 }
 
 void SignetDeviceManager::connectingTimer()
 {
 	setLoaderSource("no_device.qml");
+}
+
+void SignetDeviceManager::deviceTypeOpened(enum signetdev_device_type type)
+{
+	if (m_ui) {
+		m_ui->setDeviceName(type == SIGNETDEV_DEVICE_HC ? QString("Signet HC") : QString("Signet"));
+	}
+	deviceOpened();
 }
 
 void SignetDeviceManager::deviceOpened()
@@ -210,6 +199,8 @@ void SignetDeviceManager::deviceClosed()
 	// The Signet was unplugged: forget everything read from it.
 	m_keyBuilder->cancel();
 	m_signetdevCmdToken = -1;
+	m_copyUid = -1;
+	m_lockReason = LOCK_NONE;
 	enterDeviceState(SignetApplication::STATE_CONNECTING);
 }
 
@@ -230,6 +221,12 @@ QObject *SignetDeviceManager::loginComponent()
 	return loader ? loader->findChild<QObject *>("loginComponent") : nullptr;
 }
 
+QObject *SignetDeviceManager::unlockedItem()
+{
+	QObject *loader = findQMLObject("mainLoader");
+	return loader ? loader->findChild<QObject *>("unlockedItem") : nullptr;
+}
+
 // The QML functions called from here all take two arguments.
 void SignetDeviceManager::callQml(QObject *obj, const char *function, const QVariant &a, const QVariant &b)
 {
@@ -240,11 +237,8 @@ void SignetDeviceManager::callQml(QObject *obj, const char *function, const QVar
 
 void SignetDeviceManager::clearEntries()
 {
-	m_groups.clear();
-	m_groupsSorted.clear();
-	m_entriesFiltered.clear();
-	m_model->layoutChanged();
-	m_groupModel->layoutChanged();
+	m_model->clear();
+	m_folderModel->clear();
 	for (auto e : m_entries) {
 		e->clearSecrets();
 		delete e;
@@ -252,18 +246,37 @@ void SignetDeviceManager::clearEntries()
 	m_entries.clear();
 }
 
-void SignetDeviceManager::filterEntries(QString groupName, QString search)
+account *SignetDeviceManager::findAccount(int uid) const
 {
-	m_entriesFiltered.clear();
 	for (auto e : m_entries) {
-		if (e->getPath() == groupName && e->getTitle().contains(search, Qt::CaseInsensitive)) {
-			m_entriesFiltered.push_back(e);
+		if (e->id == uid && e->type == ESDB_TYPE_ACCOUNT) {
+			return static_cast<account *>(e);
 		}
 	}
-	std::sort(m_entriesFiltered.begin(), m_entriesFiltered.end(), [](esdbEntry *i, esdbEntry *j) {
-		return QString::compare(i->getTitle(), j->getTitle(), Qt::CaseInsensitive) < 0;
-	});
-	m_model->layoutChanged();
+	return nullptr;
+}
+
+// Gives the list what it shows: names, usernames, websites and folders.
+// Never the passwords.
+void SignetDeviceManager::showEntries()
+{
+	QVector<PhoneEntry> rows;
+	rows.reserve(m_entries.size());
+	for (auto e : m_entries) {
+		if (e->type != ESDB_TYPE_ACCOUNT) {
+			continue;
+		}
+		account *a = static_cast<account *>(e);
+		PhoneEntry row;
+		row.uid = a->id;
+		row.title = a->getTitle();
+		row.user = a->userName.isEmpty() ? a->email : a->userName;
+		row.url = a->url;
+		row.folder = a->getPath();
+		rows.append(row);
+	}
+	m_model->setEntries(rows);
+	m_folderModel->setEntries(rows);
 }
 
 void SignetDeviceManager::setLoaderSource(QString str)
@@ -284,13 +297,7 @@ void SignetDeviceManager::updateHardwareKeyInfo()
 	m_hwKeyRequired = cfg.required || (!hashfn.isEmpty() &&
 					   (unsigned char)hashfn.at(0) == HwKey::HASHFN_SCRYPT_YUBIKEY);
 	m_hwKeySlot = cfg.slot;
-	QString note;
-	if (m_hwKeyRequired) {
-		note = QString("This Signet also needs your YubiKey%1. After you tap Unlock, hold it "
-			       "against the back of the phone (NFC). Keep the Signet plugged in.")
-		       .arg(m_hwKeySlot ? QString(" (slot %1)").arg(m_hwKeySlot) : QString());
-	}
-	callQml(loginComponent(), "setHardwareKey", m_hwKeyRequired, note);
+	callQml(loginComponent(), "setHardwareKey", m_hwKeyRequired, m_hwKeySlot);
 }
 
 void SignetDeviceManager::loaded()
@@ -307,7 +314,26 @@ void SignetDeviceManager::loaded()
 			connect(login, SIGNAL(loginSignal(QString, bool, QString)),
 				this, SLOT(loginSignal(QString, bool, QString)));
 			connect(login, SIGNAL(cancelTouchSignal()), this, SLOT(cancelTouchSignal()));
+			connect(login, SIGNAL(cancelButtonSignal()), this, SLOT(cancelButtonSignal()));
 			updateHardwareKeyInfo();
+			QString note;
+			switch (m_lockReason) {
+			case LOCK_BUTTON:
+				note = "Your Signet is locked. The clipboard was cleared.";
+				break;
+			case LOCK_PHONE:
+				note = "The phone was locked, so your Signet locked too. Unlock it again to see your accounts.";
+				break;
+			case LOCK_IDLE:
+				note = "Your Signet locked itself after 2 minutes without use. The clipboard was cleared.";
+				break;
+			default:
+				break;
+			}
+			m_lockReason = LOCK_NONE;
+			if (!note.isEmpty()) {
+				callQml(login, "setLockNote", note);
+			}
 		}
 		} break;
 	case SignetApplication::STATE_LOGGED_IN_LOADING_ACCOUNTS: {
@@ -317,18 +343,26 @@ void SignetDeviceManager::loaded()
 		::signetdev_read_all_uids(nullptr, &m_signetdevCmdToken, 1);
 		} break;
 	case SignetApplication::STATE_LOGGED_IN: {
-		QObject *unlockedItem = loader->findChild<QObject *>("unlockedItem");
-		if (unlockedItem) {
-			connect(unlockedItem, SIGNAL(lockSignal()), this, SLOT(lockSignal()));
-			connect(unlockedItem, SIGNAL(filterTextChangedSignal(QString)), this, SLOT(filterTextChangedSignal(QString)));
-			connect(unlockedItem, SIGNAL(filterGroupChangedSignal(int)), this, SLOT(filterGroupChangedSignal(int)));
-			connect(unlockedItem, SIGNAL(copyUsernameSignal(int)), this, SLOT(copyUsernameSignal(int)));
-			connect(unlockedItem, SIGNAL(copyPasswordSignal(int)), this, SLOT(copyPasswordSignal(int)));
+		QObject *unlocked = loader->findChild<QObject *>("unlockedItem");
+		if (unlocked) {
+			connect(unlocked, SIGNAL(lockSignal()), this, SLOT(lockSignal()));
+			connect(unlocked, SIGNAL(copyUsernameSignal(int)), this, SLOT(copyUsernameSignal(int)));
+			connect(unlocked, SIGNAL(copyPasswordSignal(int)), this, SLOT(copyPasswordSignal(int)));
+			connect(unlocked, SIGNAL(cancelButtonSignal()), this, SLOT(cancelButtonSignal()));
+			connect(unlocked, SIGNAL(clearClipboardSignal()), this, SLOT(clearClipboardSignal()));
 			if (m_entriesUnreadable) {
-				callQml(unlockedItem, "showNote",
-					QString("%1 entries couldn't be read and are not shown. They were left "
-						"untouched on the Signet.").arg(m_entriesUnreadable));
+				callQml(unlocked, "showNote",
+					QString("%1 %2 couldn't be read and %3 not shown. They were left untouched on the Signet.")
+					.arg(m_entriesUnreadable)
+					.arg(m_entriesUnreadable == 1 ? "entry" : "entries")
+					.arg(m_entriesUnreadable == 1 ? "is" : "are"), true);
 			}
+		}
+		} break;
+	case SignetApplication::STATE_UNINITIALIZED: {
+		QObject *item = loader->findChild<QObject *>("uninitializedItem");
+		if (item) {
+			connect(item, SIGNAL(retrySignal()), this, SLOT(retrySignal()));
 		}
 		} break;
 	default:
@@ -367,20 +401,47 @@ void SignetDeviceManager::cancelTouchSignal()
 	m_keyBuilder->cancel();
 }
 
+void SignetDeviceManager::cancelButtonSignal()
+{
+	// The Signet stops waiting and answers BUTTON_PRESS_CANCELED.
+	if (m_signetdevCmdToken != -1) {
+		m_buttonCanceled = true;
+		::signetdev_cancel_button_wait();
+	}
+}
+
+void SignetDeviceManager::retrySignal()
+{
+	if (m_signetdevCmdToken != -1) {
+		return;
+	}
+	enterDeviceState(SignetApplication::STATE_CONNECTING);
+	::signetdev_startup(nullptr, &m_signetdevCmdToken);
+}
+
+// The Signet counts down the seconds it waits for its button.
+void SignetDeviceManager::signetdevTimerEvent(int seconds)
+{
+	if (m_deviceState == SignetApplication::STATE_LOGGED_OUT) {
+		callQml(loginComponent(), "setButtonSeconds", seconds);
+	} else if (m_deviceState == SignetApplication::STATE_LOGGED_IN) {
+		callQml(unlockedItem(), "setButtonSeconds", seconds);
+	}
+}
+
 void SignetDeviceManager::keyBuilderTouchNeeded(int slot)
 {
 	callQml(loginComponent(), "showTouchPrompt",
-		QString("Hold your YubiKey flat against the back of the phone now (slot %1), near the NFC "
-			"reader, until this message closes.\n\nIf it is plugged in over USB instead, touch "
-			"it when it blinks.\n\nThe app stops waiting after about 30 seconds.").arg(slot));
+		QString("Hold it flat against the back of the phone, near the top, until the phone buzzes "
+			"(slot %1). Keep the Signet plugged in. If the YubiKey is plugged in over USB instead, "
+			"touch it when it blinks.").arg(slot), false);
 }
 
 void SignetDeviceManager::keyBuilderTouchAgain(int slot)
 {
 	callQml(loginComponent(), "showTouchPrompt",
-		QString("That answer came back too quickly to be a fresh tap. Maybe the key was already "
-			"lying on the phone.\n\nTake the YubiKey away from the phone, then hold it there "
-			"again (slot %1).").arg(slot));
+		QString("That answer came too quickly to be a fresh tap: maybe the key was already lying on "
+			"the phone. Take the YubiKey away, then hold it to the phone again (slot %1).").arg(slot), true);
 }
 
 void SignetDeviceManager::keyBuilderFinished(int status)
@@ -388,7 +449,13 @@ void SignetDeviceManager::keyBuilderFinished(int status)
 	QObject *login = loginComponent();
 	callQml(login, "hideTouchPrompt");
 	if (status != HwKey::STATUS_OK) {
-		callQml(login, "loginFailed", HwKey::statusMessage((HwKey::Status)status, m_hwKeySlot));
+		// NFC was switched off, or the phone has none: the unlock screen
+		// shows its NFC card for these.
+		QString kind = status == HwKey::STATUS_NFC_OFF ? "nfc" : status == HwKey::STATUS_NO_NFC ? "nonfc" : "";
+		if (m_ui && !kind.isEmpty()) {
+			m_ui->refresh();
+		}
+		callQml(login, "loginFailed", HwKey::statusMessage((HwKey::Status)status, m_hwKeySlot), kind);
 		return;
 	}
 	QByteArray key = m_keyBuilder->takeKey();
@@ -397,8 +464,10 @@ void SignetDeviceManager::keyBuilderFinished(int status)
 		callQml(login, "loginFailed", HwKey::statusMessage(HwKey::STATUS_ERROR));
 		return;
 	}
-	callQml(login, "setBusy", true, QString("Press the button on your Signet."));
+	callQml(login, "setBusy", true, QString("Waiting for the Signet\u2026"));
+	callQml(login, "showButtonPrompt");
 	m_lockWhenUnlocked = false;
+	m_buttonCanceled = false;
 	::signetdev_login(nullptr, &m_signetdevCmdToken, (u8 *)key.data(), (unsigned int)key.length(), 0);
 	HwKey::wipe(key);
 }
@@ -407,47 +476,46 @@ void SignetDeviceManager::lockSignal()
 {
 	m_idleTimer.stop();
 	PhoneSecurity::clearClipboard();
+	m_lockReason = LOCK_BUTTON;
+	if (m_copyUid != -1 && m_signetdevCmdToken != -1) {
+		// Still waiting for the button to copy a password: stop that first.
+		m_copyUid = -1;
+		::signetdev_cancel_button_wait();
+	}
 	::signetdev_logout(nullptr, &m_signetdevCmdToken);
 }
 
-void SignetDeviceManager::filterTextChangedSignal(QString text)
+void SignetDeviceManager::copyUsernameSignal(int uid)
 {
-	m_filterEntry = text;
-	filterEntries(m_filterGroup, m_filterEntry);
+	account *a = findAccount(uid);
+	if (!a) {
+		return;
+	}
+	QString user = a->userName.isEmpty() ? a->email : a->userName;
+	if (user.isEmpty()) {
+		return;
+	}
+	// Like the desktop app: cleared again after 30 seconds.
+	PhoneSecurity::copySecret(user);
+	callQml(unlockedItem(), "usernameCopied", uid, a->getTitle());
 }
 
-void SignetDeviceManager::filterGroupChangedSignal(int index)
+void SignetDeviceManager::copyPasswordSignal(int uid)
 {
-	if (index < 0 || index >= m_groupsSorted.size()) {
-		m_filterGroup = QString();
-	} else {
-		m_filterGroup = m_groupsSorted.at(index);
+	account *a = findAccount(uid);
+	if (!a || m_signetdevCmdToken != -1) {
+		// Another command (another copy) is still running.
+		return;
 	}
-	if (m_filterGroup == QString("Unsorted")) {
-		m_filterGroup = QString();
-	}
-	filterEntries(m_filterGroup, m_filterEntry);
+	m_copyUid = uid;
+	m_buttonCanceled = false;
+	callQml(unlockedItem(), "showButtonPrompt", uid, a->getTitle());
+	::signetdev_read_uid(nullptr, &m_signetdevCmdToken, a->id, 0);
 }
 
-void SignetDeviceManager::copyUsernameSignal(int index)
+void SignetDeviceManager::clearClipboardSignal()
 {
-	if (index >= 0 && index < m_entriesFiltered.size()) {
-		account *a = (account *)m_entriesFiltered.at(index);
-		// Like the desktop app: cleared again after 30 seconds.
-		PhoneSecurity::copySecret(a->userName);
-		QObject *loader = findQMLObject("mainLoader");
-		callQml(loader ? loader->findChild<QObject *>("unlockedItem") : nullptr, "showNote",
-			QString("Username copied. It will be cleared from the clipboard in %1 seconds.")
-			.arg(PhoneSecurity::clipboardClearSeconds));
-	}
-}
-
-void SignetDeviceManager::copyPasswordSignal(int index)
-{
-	if (index >= 0 && index < m_entriesFiltered.size()) {
-		account *a = (account *)m_entriesFiltered.at(index);
-		::signetdev_read_uid(nullptr, &m_signetdevCmdToken, a->id, 0);
-	}
+	PhoneSecurity::clearClipboard();
 }
 
 void SignetDeviceManager::enterDeviceState(int state)
@@ -482,8 +550,6 @@ void SignetDeviceManager::enterDeviceState(int state)
 	case SignetApplication::STATE_LOGGED_IN: {
 		m_sinceLastUse.restart();
 		m_idleTimer.start();
-		m_qmlEngine.rootContext()->setContextProperty("entryModel", m_model);
-		m_qmlEngine.rootContext()->setContextProperty("groupModel", m_groupModel);
 		setLoaderSource("unlocked.qml");
 	}
 	break;
@@ -585,10 +651,13 @@ void SignetDeviceManager::signetdevCmdResp(signetdevCmdRespInfo info)
 			::signetdev_logout(nullptr, &m_signetdevCmdToken);
 		} else if (code == OKAY) {
 			enterDeviceState(SignetApplication::STATE_LOGGED_IN_LOADING_ACCOUNTS);
+		} else if (code == BUTTON_PRESS_CANCELED && m_buttonCanceled) {
+			callQml(loginComponent(), "loginFailed", QString("Canceled. The Signet is still locked."));
 		} else if (code == BUTTON_PRESS_CANCELED || code == BUTTON_PRESS_TIMEOUT) {
 			callQml(loginComponent(), "loginFailed",
-				QString("The Signet's button wasn't pressed. Try again."));
+				QString("The Signet\u2019s button wasn\u2019t pressed in time. Try again."));
 		}
+		m_buttonCanceled = false;
 		break;
 	case SIGNETDEV_CMD_LOGOUT:
 		if (code == OKAY) {
@@ -629,14 +698,6 @@ void SignetDeviceManager::signetdevReadAllUIdsResp(signetdevCmdRespInfo info, in
 			esdbEntry *entry = m_acctTypeModule.decodeEntry(id, tmp.revision, nullptr, &b);
 			if (entry && !b.readError) {
 				m_entries.push_back(entry);
-				QString group = entry->getPath();
-				if (!group.size()) {
-					group = "Unsorted";
-				}
-				if (!m_groups.contains(group)) {
-					m_groups.insert(group);
-					m_groupsSorted.append(group);
-				}
 			} else {
 				delete entry;
 				m_entriesUnreadable++;
@@ -650,14 +711,8 @@ void SignetDeviceManager::signetdevReadAllUIdsResp(signetdevCmdRespInfo info, in
 	}
 	if (!info.messages_remaining) {
 		m_signetdevCmdToken = -1;
-		std::sort(m_groupsSorted.begin(), m_groupsSorted.end(), [](const QString &i, const QString &j) {
-			return QString::compare(i, j, Qt::CaseInsensitive) < 0;
-		});
-		m_groupModel->layoutChanged();
-		m_filterGroup = QString();
-		m_filterEntry = QString();
+		showEntries();
 		enterDeviceState(SignetApplication::STATE_LOGGED_IN);
-		filterEntries(QString(), QString());
 	}
 }
 
@@ -667,11 +722,21 @@ void SignetDeviceManager::signetdevReadUIdResp(signetdevCmdRespInfo info, QByteA
 		return;
 	}
 	m_signetdevCmdToken = -1;
-	QObject *loader = findQMLObject("mainLoader");
-	QObject *unlockedItem = loader ? loader->findChild<QObject *>("unlockedItem") : nullptr;
+	int uid = m_copyUid;
+	m_copyUid = -1;
+	bool canceled = m_buttonCanceled;
+	m_buttonCanceled = false;
+	QObject *unlocked = unlockedItem();
 	if (info.resp_code != OKAY) {
-		if (info.resp_code == BUTTON_PRESS_CANCELED || info.resp_code == BUTTON_PRESS_TIMEOUT) {
-			callQml(unlockedItem, "showNote", QString("The Signet's button wasn't pressed, so nothing was copied."));
+		HwKey::wipe(data);
+		if (canceled && info.resp_code == BUTTON_PRESS_CANCELED) {
+			callQml(unlocked, "hideButtonPrompt");
+		} else if (info.resp_code == BUTTON_PRESS_CANCELED || info.resp_code == BUTTON_PRESS_TIMEOUT) {
+			account *a = findAccount(uid);
+			callQml(unlocked, "notPressed", uid, a ? a->getTitle() : QString());
+		} else {
+			callQml(unlocked, "hideButtonPrompt");
+			callQml(unlocked, "showNote", QString("The Signet couldn\u2019t read that account, so nothing was copied."), true);
 		}
 		return;
 	}
@@ -687,11 +752,10 @@ void SignetDeviceManager::signetdevReadUIdResp(signetdevCmdRespInfo info, QByteA
 	if (entry && !b.readError) {
 		account *a = (account *)entry;
 		PhoneSecurity::copySecret(a->password);
-		callQml(unlockedItem, "showNote",
-			QString("Password copied. It will be cleared from the clipboard in %1 seconds.")
-			.arg(PhoneSecurity::clipboardClearSeconds));
+		callQml(unlocked, "passwordCopied", uid, PhoneSecurity::clipboardClearSeconds);
 	} else {
-		callQml(unlockedItem, "showNote", QString("That entry couldn't be read, so nothing was copied."));
+		callQml(unlocked, "hideButtonPrompt");
+		callQml(unlocked, "showNote", QString("That account couldn\u2019t be read, so nothing was copied."), true);
 	}
 	if (entry) {
 		// Don't leave the password in memory.

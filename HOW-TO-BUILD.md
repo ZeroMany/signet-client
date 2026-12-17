@@ -93,3 +93,20 @@ known-answer test checks that both give exactly the same login keys.
 
 The automatic builds run these tests on Windows, Linux and Mac (and on
 Linux a second time with `qt_crypto`).
+
+### Testing the Android app's screens on a computer
+
+The phone app's screens (`client/android/*.qml`) can be tried without a
+phone or a Signet. These tests open every screen in every state, in the
+dark and the light theme, with pretend accounts, and fail on any mistake in
+the screens. On Linux (Ubuntu: `qtdeclarative5-dev`,
+`qml-module-qtquick-controls2`, `qml-module-qtquick-layouts` and `xvfb`):
+
+	$ mkdir build-screens && cd build-screens
+	$ qmake ../client/tests/phone-ui/phone_ui_tests.pro CONFIG+=release
+	$ make
+	$ xvfb-run -a ./phone_ui_tests
+
+`./phone_ui_tests --shots DIR` saves a picture of every screen in `DIR`
+instead. The automatic Android build does both, and its
+`signet-android-screens` download holds the pictures.

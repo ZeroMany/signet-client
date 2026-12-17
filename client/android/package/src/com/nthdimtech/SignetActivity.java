@@ -1,10 +1,12 @@
 package com.nthdimtech;
 
+import android.app.Activity;
 import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.res.Configuration;
 import android.hardware.usb.UsbConstants;
 import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbDeviceConnection;
@@ -14,8 +16,13 @@ import android.hardware.usb.UsbManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
+import android.provider.Settings;
 import android.util.Log;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowManager;
 
+import org.qtproject.qt5.android.QtNative;
 import org.qtproject.qt5.android.bindings.QtActivity;
 
 /*
@@ -122,6 +129,10 @@ public class SignetActivity extends QtActivity {
 
 	@Override
 	public void onCreate(Bundle savedInstanceState) {
+		// Block screenshots, screen recording and the recent-apps picture
+		// before anything is drawn. The C++ side lifts this if the user
+		// allows screenshots in Settings (setScreenshotsBlocked).
+		getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
 		super.onCreate(savedInstanceState);
 		mHandler = new Handler();
 		mManager = (UsbManager) getSystemService(Context.USB_SERVICE);
@@ -170,6 +181,90 @@ public class SignetActivity extends QtActivity {
 		}
 		closeDevice();
 		super.onDestroy();
+	}
+
+	// The phone's dark mode (Android 10 and later), for the System theme.
+	// Called from the C++ side (client/android/phoneui.cpp).
+	public static boolean isNightMode() {
+		Activity activity = QtNative.activity();
+		if (activity == null) {
+			return true;
+		}
+		int mode = activity.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+		return mode != Configuration.UI_MODE_NIGHT_NO;
+	}
+
+	// Paints Android's status bar and navigation bar in the app's window
+	// color, with dark icons on the light theme.
+	public static void setBarColors(final int color, final boolean light) {
+		final Activity activity = QtNative.activity();
+		if (activity == null) {
+			return;
+		}
+		activity.runOnUiThread(new Runnable() {
+			@Override
+			public void run() {
+				Window window = activity.getWindow();
+				window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
+				window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+				window.setStatusBarColor(color);
+				window.setNavigationBarColor(color);
+				View decor = window.getDecorView();
+				int flags = decor.getSystemUiVisibility();
+				// View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR (Android 6) and
+				// SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR (Android 8).
+				int lightBars = 0x2000 | (Build.VERSION.SDK_INT >= 26 ? 0x10 : 0);
+				flags = light ? (flags | lightBars) : (flags & ~lightBars);
+				decor.setSystemUiVisibility(flags);
+			}
+		});
+	}
+
+	// Turns screenshot blocking on or off (Settings > Block screenshots).
+	// With it on, screenshots and screen recordings of the app come out
+	// black and the recent-apps list shows a blank card.
+	public static void setScreenshotsBlocked(final boolean blocked) {
+		final Activity activity = QtNative.activity();
+		if (activity == null) {
+			return;
+		}
+		activity.runOnUiThread(new Runnable() {
+			@Override
+			public void run() {
+				Window window = activity.getWindow();
+				if (blocked) {
+					window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+				} else {
+					window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+				}
+			}
+		});
+	}
+
+	// Opens Android's NFC switch: a small panel over the app on Android 10
+	// and later, else the NFC settings page.
+	public static void openNfcSettings() {
+		final Activity activity = QtNative.activity();
+		if (activity == null) {
+			return;
+		}
+		activity.runOnUiThread(new Runnable() {
+			@Override
+			public void run() {
+				String[] actions = Build.VERSION.SDK_INT >= 29 ?
+					new String[] { "android.settings.panel.action.NFC", Settings.ACTION_NFC_SETTINGS,
+						       Settings.ACTION_WIRELESS_SETTINGS } :
+					new String[] { Settings.ACTION_NFC_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS };
+				for (String action : actions) {
+					try {
+						activity.startActivity(new Intent(action));
+						return;
+					} catch (Exception e) {
+						Log.d(TAG, "Can't open " + action + ": " + e);
+					}
+				}
+			}
+		});
 	}
 
 	// Look for a Signet that was plugged in before the app started.

@@ -1,17 +1,38 @@
-import QtQuick 2.9
-import QtQuick.Window 2.2
-import QtQuick.Controls 2.2
-import "components" as Components
+import QtQuick 2.12
+import "components"
 
-Column {
-    padding: 10
-    spacing: 10
-    Components.Banner {
-        id: banner
+// A Signet is plugged in and the app is talking to it.
+Item {
+    PreHeader {
+        id: header
+        anchors.top: parent.top
     }
-    Label {
-        padding: 10
-        anchors.horizontalCenter: parent.horizontalCenter
-        text: "Trying to connect to device..."
+    Column {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: 32
+        anchors.rightMargin: 32
+        anchors.verticalCenter: parent.verticalCenter
+        anchors.verticalCenterOffset: -40
+        spacing: 18
+
+        Spinner {
+            anchors.horizontalCenter: parent.horizontalCenter
+        }
+        SgText {
+            width: parent.width
+            horizontalAlignment: Text.AlignHCenter
+            text: "Connecting to your Signet"
+            font.pixelSize: 20
+            font.weight: Font.Bold
+        }
+        SgText {
+            width: parent.width
+            horizontalAlignment: Text.AlignHCenter
+            text: "If Android asks whether Signet may use the USB device, tap Allow."
+            color: Theme.soft
+            lineHeight: 22
+            lineHeightMode: Text.FixedHeight
+        }
     }
 }
