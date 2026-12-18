@@ -227,11 +227,11 @@ EntryForm::ChoiceBox *PanelDialog::addUnlockTime(QLabel **help)
 		"1: quickest, weakest",
 		"2",
 		"3",
-		"4: a second or two (recommended)",
+		"4: balanced (recommended)",
 		"5",
 		"6",
 		"7",
-		"8: a minute or more, strongest",
+		"8: slowest, strongest",
 	};
 	for (int i = 0; i < 8; i++) {
 		box->addChoice(levels[i], QString::number(i + 1));

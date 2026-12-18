@@ -102,6 +102,10 @@ void apply(QMessageBox *box)
 		// No platform icons on the buttons (Fusion adds a tick and a cross).
 		b->setIcon(QIcon());
 		b->setCursor(Qt::PointingHandCursor);
+		// Wide enough for its text in the app's button style, which
+		// the box doesn't count when it lays the buttons out.
+		b->ensurePolished();
+		b->setMinimumWidth(b->sizeHint().width());
 	}
 }
 

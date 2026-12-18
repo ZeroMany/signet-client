@@ -974,8 +974,8 @@ void SettingsPage::portableToggled(bool on)
 		box.setInformativeText("Backups go in " + QDir::toNativeSeparators(oldDefault) + ". Save new ones in " +
 				       QDir::toNativeSeparators(newDefault) + " instead? Backups you already have stay "
 				       "where they are.");
-		box.button(QMessageBox::Yes)->setText("Move new backups");
-		box.button(QMessageBox::No)->setText("Keep the old folder");
+		box.button(QMessageBox::Yes)->setText("Move them");
+		box.button(QMessageBox::No)->setText("Keep as is");
 		box.setDefaultButton(QMessageBox::Yes);
 		if (box.exec() == QMessageBox::Yes) {
 			s->localBackupPath = newDefault;
