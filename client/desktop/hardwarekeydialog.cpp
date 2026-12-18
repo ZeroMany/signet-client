@@ -23,7 +23,7 @@ const char TITLE[] = "YubiKey";
 enum { DO_REFRESH, DO_REPLACE, DO_DISABLE };
 }
 
-HardwareKeyDialog::HardwareKeyDialog(QWidget *parent, bool refresh) :
+HardwareKeyDialog::HardwareKeyDialog(QWidget *parent) :
 	PanelDialog(TITLE, "lock", QString(), parent),
 	m_enabledNow(false),
 	m_slotNow(0),
@@ -85,7 +85,8 @@ HardwareKeyDialog::HardwareKeyDialog(QWidget *parent, bool refresh) :
 	m_actionBox = beginSection("What to do");
 	m_action = new PageUi::Segmented(QStringList() << "Refresh the challenge" << "Switch key or slot" << "Turn off",
 				 "What to do");
-	m_action->setCurrent(refresh ? DO_REFRESH : DO_REPLACE);
+	// Refreshing is what this window is used for most, so it comes first.
+	m_action->setCurrent(DO_REFRESH);
 	m_actionBox->layout()->addWidget(m_action);
 	m_actionNote = addText(QString());
 	m_refreshCheckRow = new QWidget();

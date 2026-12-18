@@ -326,7 +326,6 @@ public slots:
 	void backupDeviceUi();
 	void restoreDeviceUi();
 	void wipeDeviceUi();
-	void refreshChallengeUi();
 	void setChallengeRefreshDays(int days);
 	void refreshDevicePage();
 	void confirmAccepted();

@@ -31,8 +31,8 @@ class HardwareKeyDialog : public PanelDialog
 {
 	Q_OBJECT
 public:
-	// `refresh` preselects "Refresh the challenge" (Settings, Refresh now).
-	explicit HardwareKeyDialog(QWidget *parent = nullptr, bool refresh = false);
+	// Opens on "Refresh the challenge", the choice used most.
+	explicit HardwareKeyDialog(QWidget *parent = nullptr);
 	~HardwareKeyDialog() override;
 signals:
 	void abort();

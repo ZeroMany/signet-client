@@ -1551,9 +1551,6 @@ QList<QAction *> MainWindow::lockedDeviceActions() const
 
 void MainWindow::updateLockedCorner()
 {
-	if (m_cornerDevice) {
-		m_cornerDevice->setVisible(!lockedDeviceActions().isEmpty());
-	}
 	if (m_cornerSettings) {
 		m_cornerSettings->setEnabled(m_fileMenu->isEnabled());
 	}
@@ -1566,13 +1563,19 @@ void MainWindow::showLockedDeviceMenu()
 	}
 	QMenu *menu = new QMenu(this);
 	menu->setAttribute(Qt::WA_DeleteOnClose);
-	for (QAction *a : lockedDeviceActions()) {
+	QList<QAction *> actions = lockedDeviceActions();
+	for (QAction *a : actions) {
 		menu->addAction(a);
 	}
-	if (menu->isEmpty()) {
-		delete menu;
-		return;
+	if (!actions.isEmpty()) {
+		menu->addSeparator();
 	}
+	// Closing the window only hides it in the tray; Exit closes the app
+	// completely, the same as Ctrl Q. The menu is always there, so the
+	// app can be closed from every locked page.
+	QAction *exitAction = menu->addAction("Exit\t" + QKeySequence(Qt::CTRL | Qt::Key_Q).toString(QKeySequence::NativeText));
+	exitAction->setToolTip("Closes the app completely, tray icon included");
+	connect(exitAction, &QAction::triggered, this, &MainWindow::quit);
 	QPoint below = m_cornerDevice->mapToGlobal(QPoint(0, m_cornerDevice->height() + Theme::px(4)));
 	menu->popup(below);
 }
@@ -1731,7 +1734,8 @@ void MainWindow::enterDeviceState(int state)
 		connect(device, SIGNAL(restore()), this, SLOT(restoreDeviceUi()));
 		connect(device, SIGNAL(changePassword()), this, SLOT(changePasswordUi()));
 		connect(device, SIGNAL(manageYubiKey()), this, SLOT(hardwareKeyUi()));
-		connect(device, SIGNAL(refreshChallenge()), this, SLOT(refreshChallengeUi()));
+		// The YubiKey window opens on Refresh the challenge.
+		connect(device, SIGNAL(refreshChallenge()), this, SLOT(hardwareKeyUi()));
 		connect(device, SIGNAL(challengeDaysChanged(int)), this, SLOT(setChallengeRefreshDays(int)));
 		connect(device, SIGNAL(importKeePass()), this, SLOT(importKeePassUI()));
 #ifdef Q_OS_UNIX
@@ -2369,16 +2373,6 @@ bool MainWindow::passDatabaseFound() const
 #else
 	return false;
 #endif
-}
-
-void MainWindow::refreshChallengeUi()
-{
-	HardwareKeyDialog *d = new HardwareKeyDialog(this, true);
-	connect(d, SIGNAL(abort()), this, SLOT(abort()));
-	connect(d, SIGNAL(saltChanged()), this, SLOT(noteChallengeRefreshed()));
-	connect(d, SIGNAL(finished(int)), this, SLOT(refreshDevicePage()));
-	connect(d, SIGNAL(finished(int)), d, SLOT(deleteLater()));
-	d->show();
 }
 
 void MainWindow::setChallengeRefreshDays(int days)
