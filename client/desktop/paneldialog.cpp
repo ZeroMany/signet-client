@@ -1,4 +1,6 @@
 #include "paneldialog.h"
+#include "hwkey/loginkey.h"
+#include "hwkey/passwordstrength.h"
 
 #include <QProgressBar>
 
@@ -199,6 +201,63 @@ void PanelDialog::styleBars()
 	for (QProgressBar *bar : m_bars) {
 		bar->setStyleSheet(css);
 	}
+	for (QProgressBar *bar : m_meters) {
+		int v = bar->value();
+		QColor color = v <= 25 ? c.danger : (v <= 50 ? c.warning : c.success);
+		bar->setStyleSheet(QString("QProgressBar { background: %1; border: none; border-radius: %2px; } "
+					   "QProgressBar::chunk { background: %3; border-radius: %2px; }")
+				   .arg(c.midlight.name()).arg(Theme::px(3)).arg(color.name()));
+	}
+}
+
+QWidget *PanelDialog::addStrengthMeter(QLineEdit *edit)
+{
+	QWidget *meter = new QWidget();
+	QVBoxLayout *l = new QVBoxLayout(meter);
+	l->setContentsMargins(0, Theme::px(2), 0, 0);
+	l->setSpacing(Theme::px(5));
+	QProgressBar *bar = new QProgressBar();
+	bar->setRange(0, 100);
+	bar->setTextVisible(false);
+	bar->setFixedHeight(Theme::px(6));
+	bar->setAccessibleName("Password strength");
+	l->addWidget(bar);
+	QLabel *text = makeLabel(QString(), 12, 400, Theme::colors().textSoft);
+	l->addWidget(text);
+	m_target->addWidget(meter);
+	m_meters.append(bar);
+	meter->hide();
+	auto update = [this, meter, bar, text, edit]() {
+		QString password = edit->text();
+		if (password.isEmpty()) {
+			meter->hide();
+			return;
+		}
+		HwKey::PasswordStrength r = HwKey::ratePassword(password);
+		HwKey::wipe(password);
+		bar->setValue(25 * ((int)r.rating + 1));
+		QString line = "Strength: " + r.label + ".";
+		if (!r.advice.isEmpty()) {
+			line += " " + r.advice;
+		}
+		text->setText(line);
+		bar->setAccessibleDescription(r.label);
+		styleBars();
+		meter->show();
+	};
+	connect(edit, &QLineEdit::textChanged, meter, update);
+	return meter;
+}
+
+bool PanelDialog::checkPasswordStrength(const QString &password, QLabel *error)
+{
+	HwKey::PasswordStrength r = HwKey::ratePassword(password);
+	if (r.acceptable()) {
+		return true;
+	}
+	setError(error, "That master password would be too quick to guess, so it can\u2019t be used. Use 5 or 6 "
+		 "random, unrelated words instead.");
+	return false;
 }
 
 void PanelDialog::addSpacing(int px)
@@ -220,28 +279,33 @@ ToggleSwitch *PanelDialog::addToggle(const QString &text)
 	return toggle;
 }
 
-EntryForm::ChoiceBox *PanelDialog::addUnlockTime(QLabel **help)
+EntryForm::ChoiceBox *PanelDialog::addUnlockTime(QLabel **help, int currentLevel)
 {
 	EntryForm::ChoiceBox *box = new EntryForm::ChoiceBox("Unlock time");
-	const char *levels[] = {
-		"1: quickest, weakest",
-		"2",
-		"3",
-		"4: balanced (recommended)",
-		"5",
-		"6",
-		"7",
-		"8: slowest, strongest",
-	};
-	for (int i = 0; i < 8; i++) {
-		box->addChoice(levels[i], QString::number(i + 1));
+	// Unlock time L scrambles the password with scrypt N = 2^(11 + L).
+	// Levels 1 to 3 (below N = 2^15) are no longer offered: the app
+	// refuses them, because they make the password far too quick to guess.
+	const int lowest = HwKey::MIN_LOG2N - 11;
+	const int recommended = HwKey::RECOMMENDED_LOG2N - 11;
+	for (int level = lowest; level <= 8; level++) {
+		QString text = QString::number(level);
+		if (level == lowest) {
+			text += ": quickest";
+		} else if (level == recommended) {
+			text += ": balanced (recommended)";
+		} else if (level == 8) {
+			text += ": slowest, strongest";
+		}
+		box->addChoice(text, QString::number(level));
 	}
-	box->setCurrentData("4");
+	// Never offer less than the Signet has now.
+	box->setCurrentData(QString::number(qBound(recommended, currentLevel, 8)));
 	QLabel *label = addLabel("Unlock time");
 	label->setBuddy(box);
 	m_target->addWidget(box);
-	QLabel *text = addText("How long the Signet takes to open the vault. Longer is harder to "
-			       "break into: 4 protects against most threats.");
+	QLabel *text = addText(QString("How long it takes to open the vault. Longer is harder to break into: "
+				       "%1 meets today\u2019s guidance, and a phone takes a little longer than a "
+				       "computer.").arg(recommended));
 	if (help) {
 		*help = text;
 	}

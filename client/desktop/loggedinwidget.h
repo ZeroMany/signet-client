@@ -159,7 +159,7 @@ public:
 
 	// Settings, opened from the sidebar. With backups, it scrolls to
 	// Automatic backups.
-	void showSettingsPage(bool backups = false);
+	void showSettingsPage();
 	bool settingsPageShown() const;
 
 	// The action bars say what they did, for the note at the bottom.

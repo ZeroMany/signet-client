@@ -43,7 +43,8 @@ enum Status {
 	// Android only (NFC):
 	STATUS_NO_NFC,               // the phone has no NFC
 	STATUS_NFC_OFF,              // NFC is switched off in the phone's settings
-	STATUS_NOT_A_YUBIKEY         // something was held to the phone, but no YubiKey answered
+	STATUS_NOT_A_YUBIKEY,        // something was held to the phone, but no YubiKey answered
+	STATUS_WEAK_SETTINGS         // the device asks for weaker password scrambling than the app allows
 };
 
 // A message for the user explaining what went wrong and what to do.

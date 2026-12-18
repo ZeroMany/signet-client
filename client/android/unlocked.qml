@@ -168,7 +168,7 @@ Item {
         anchors.fill: parent
         visible: !settingsOpen
 
-        // Signet HC, Unlocked, Settings, Lock
+        // Signet, Unlocked, Settings, Lock
         RowLayout {
             id: topBar
             anchors.top: parent.top

@@ -201,10 +201,13 @@ void PhoneUi::setWatchNfc(bool watch)
 
 QString PhoneUi::versionText() const
 {
-	// As SignetApplication::versionText(), from version.pri: "1.0 Alpha 10".
+	// As SignetApplication::versionText(), from version.pri: "1.0 Beta 1".
 	QString text = QString::number(SIGNET_VERSION_MAJOR) + "." + QString::number(SIGNET_VERSION_MINOR);
 	if (SIGNET_VERSION_ALPHA > 0) {
 		return text + " Alpha " + QString::number(SIGNET_VERSION_ALPHA);
+	}
+	if (SIGNET_VERSION_BETA > 0) {
+		return text + " Beta " + QString::number(SIGNET_VERSION_BETA);
 	}
 	return text + "." + QString::number(SIGNET_VERSION_PATCH);
 }

@@ -123,9 +123,7 @@ public:
 	static QString folderText(const QString &path);
 signals:
 	void backupNow();
-	void backupElsewhere();
 	void restore();
-	void backupSettings();
 	void changePassword();
 	void manageYubiKey();
 	void refreshChallenge();
@@ -159,13 +157,6 @@ private:
 	QLabel *m_backupText;
 	ThemeButton *m_backupButton;
 	ThemeButton *m_restoreButton;
-	QLabel *m_localState;
-	QLabel *m_localText;
-	QLabel *m_removableTitle;
-	QLabel *m_removableState;
-	QLabel *m_removableText;
-	LinkButton *m_settingsLink;
-	LinkButton *m_elsewhereLink;
 
 	QLabel *m_yubiKeyBadge;
 	QLabel *m_yubiKeyText;

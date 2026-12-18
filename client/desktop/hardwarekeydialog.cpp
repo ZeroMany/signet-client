@@ -230,7 +230,8 @@ void HardwareKeyDialog::showError(int status)
 	int slot = (action == ACTION_DISABLE || action == ACTION_REFRESH) ? m_slotNow :
 		m_slot->currentData().toInt();
 	SignetApplication::messageBoxError(
-		status == HwKey::STATUS_BAD_SETTINGS ? QMessageBox::Critical : QMessageBox::Warning,
+		(status == HwKey::STATUS_BAD_SETTINGS || status == HwKey::STATUS_WEAK_SETTINGS) ?
+		QMessageBox::Critical : QMessageBox::Warning,
 		TITLE, HwKey::statusMessage((HwKey::Status)status, slot), this);
 }
 
@@ -242,16 +243,9 @@ void HardwareKeyDialog::apply()
 	HwKey::ScryptParams scrypt;
 	HwKey::Config cfg;
 	QByteArray hashfn = app->getHashfn();
-	bool legacy = !hashfn.isEmpty() && hashfn.at(0) == HwKey::HASHFN_SCRYPT_LEGACY;
 	if (!HwKey::parseHashfn(hashfn, scrypt, cfg)) {
-		if (!legacy) {
-			showError(HwKey::STATUS_BAD_SETTINGS);
-			return;
-		}
-		// Very old settings: move to today's default work level.
-		scrypt.log2N = 15;
-		scrypt.r = 8;
-		scrypt.p = 1;
+		showError(HwKey::hashfnTooWeak(hashfn) ? HwKey::STATUS_WEAK_SETTINGS : HwKey::STATUS_BAD_SETTINGS);
+		return;
 	}
 
 	if (m_password->text().isEmpty()) {

@@ -14,19 +14,11 @@ extern "C" {
 typedef QVector<struct signetdev_key> keyboardLayout;
 
 struct localSettings {
-	bool localBackups;
+	// The folder of the last backup. "Back up now" starts there.
 	QString localBackupPath;
-	int localBackupInterval;
-	bool removableBackups;
-	QString removableBackupPath;
-	QString removableBackupVolume;
-	int removableBackupInterval;
-	QDateTime lastRemoveableBackup;
-	// The last backup made by this app: when, to which file, and whether
-	// it went to the USB drive of the automatic backups.
+	// The last backup made by this app: when, and to which file.
 	QDateTime lastBackup;
 	QString lastBackupFile;
-	bool lastBackupRemovable;
 	QMap<QString, keyboardLayout> keyboardLayouts;
 	QString activeKeyboardLayout;
 	QByteArray windowGeometry;

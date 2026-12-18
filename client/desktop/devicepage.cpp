@@ -373,7 +373,8 @@ private:
 	bool m_ok;
 };
 
-// "Automatic: this computer" with On or Off, and a line about it.
+// A box set into the panel with a title and some text: where to keep
+// backups.
 class InfoTile : public QWidget
 {
 public:
@@ -468,7 +469,8 @@ DevicePage::DevicePage(MainWindow *mainWindow, QWidget *parent) :
 	m_backupText = makeLabel(QString(), 13, 400, c.textSoft);
 	bwords->addWidget(m_backupText);
 	btop->addLayout(bwords, 1);
-	m_backupButton = new ThemeButton("Back up now", ThemeButton::Primary);
+	m_backupButton = new ThemeButton("Back up now\u2026", ThemeButton::Primary);
+	m_backupButton->setToolTip("Choose where to save a backup of this Signet, like a USB drive");
 	m_backupButton->setIconName("download");
 	m_backupButton->setMetrics(42, 11, 14, 18);
 	connect(m_backupButton, SIGNAL(clicked()), this, SIGNAL(backupNow()));
@@ -484,25 +486,25 @@ DevicePage::DevicePage(MainWindow *mainWindow, QWidget *parent) :
 	m_backupCard->hide();
 	bl->addWidget(m_backupCard);
 
-	ResponsiveRow *tiles = new ResponsiveRow(260, 12, 12);
-	QLabel *localTitle = nullptr;
-	tiles->addWidget(new InfoTile(&localTitle, &m_localState, &m_localText));
-	localTitle->setText("Automatic: this computer");
-	tiles->addWidget(new InfoTile(&m_removableTitle, &m_removableState, &m_removableText));
-	bl->addWidget(tiles);
-
-	QHBoxLayout *links = new QHBoxLayout();
-	links->setSpacing(Theme::px(28));
-	m_settingsLink = new LinkButton("Change backup settings");
-	connect(m_settingsLink, SIGNAL(clicked()), this, SIGNAL(backupSettings()));
-	links->addWidget(m_settingsLink);
-	m_elsewhereLink = new LinkButton("Back up to another folder\u2026");
-	m_elsewhereLink->setSoft(true);
-	m_elsewhereLink->setToolTip("Choose where to save this backup, like a USB drive");
-	connect(m_elsewhereLink, SIGNAL(clicked()), this, SIGNAL(backupElsewhere()));
-	links->addWidget(m_elsewhereLink);
-	links->addStretch(1);
-	bl->addLayout(links);
+	// What to watch out for with backup files (security review, N10).
+	QLabel *adviceTitle = nullptr;
+	QLabel *adviceState = nullptr;
+	QLabel *adviceText = nullptr;
+	InfoTile *advice = new InfoTile(&adviceTitle, &adviceState, &adviceText);
+	adviceTitle->setText("Keep backups somewhere safe");
+	adviceState->hide();
+	adviceText->setText(
+		"A backup holds your whole vault. It is encrypted, but anyone who gets a copy can try to guess "
+		"your master password on their own computer, as often as they like.\n\n"
+		"\u2022 Don\u2019t save backups in a folder that syncs to the cloud. On Windows, OneDrive often "
+		"syncs Documents; iCloud Drive, Dropbox and Google Drive do the same. A USB drive you keep "
+		"unplugged, somewhere safe, is best.\n\n"
+		"\u2022 The app never deletes old backups. Delete the ones you no longer need, above all any "
+		"made before you turned on the YubiKey (they open with the password alone) or before you "
+		"last refreshed its challenge.\n\n"
+		"\u2022 Turn on disk encryption (BitLocker on Windows, FileVault on a Mac, LUKS on Linux) on "
+		"the computer or drive that holds them.");
+	bl->addWidget(advice);
 	l->addWidget(backups);
 
 	// A row of a panel: a title (and a badge), a line of text, a button on
@@ -699,7 +701,7 @@ DevicePage::DevicePage(MainWindow *mainWindow, QWidget *parent) :
 	l->addWidget(danger);
 	l->addStretch(1);
 
-	m_actionButtons << m_backupButton << m_restoreButton << m_settingsLink << m_elsewhereLink;
+	m_actionButtons << m_backupButton << m_restoreButton;
 
 	m_scroll->setWidget(content);
 	// setWidget() turns this on; the page paints its own background.
@@ -739,7 +741,8 @@ void DevicePage::refresh()
 	localSettings *s = m_mainWindow->getSettings();
 	QDate today = QDate::currentDate();
 
-	QString device = m_mainWindow->deviceType() == SIGNETDEV_DEVICE_HC ? "Signet HC" : "Signet";
+	// The Signet HC is shown as plain "Signet" too.
+	QString device = "Signet";
 	if (m_entryCount >= 0) {
 		m_subtitle->setText(QString("%1, connected by USB \u00B7 %2 %3 \u00B7 unlocked")
 				    .arg(device).arg(m_entryCount).arg(m_entryCount == 1 ? "entry" : "entries"));
@@ -753,16 +756,8 @@ void DevicePage::refresh()
 	bool supported = m_mainWindow->backupRestoreSupported();
 	QString where;
 	QDateTime last = m_mainWindow->lastBackup(&where);
-	int interval = 0;
-	if (s->localBackups) {
-		interval = s->localBackupInterval;
-	}
-	if (s->removableBackups && (interval <= 0 || s->removableBackupInterval < interval)) {
-		interval = s->removableBackupInterval;
-	}
-	if (interval <= 0) {
-		interval = 30;
-	}
+	// Shown as up to date for 30 days after a backup.
+	const int interval = 30;
 	bool upToDate = supported && last.isValid() && last.date().daysTo(today) < interval;
 	static_cast<StatusCircle *>(m_backupState)->setOk(upToDate);
 	if (last.isValid()) {
@@ -779,42 +774,6 @@ void DevicePage::refresh()
 		m_backupText->setText(dateText(last) + (where.isEmpty() ? QString() : ", to " + where));
 	}
 	m_backupState->setAccessibleName(m_backupTitle->text());
-
-	int localDays = qMax(1, s->localBackupInterval);
-	m_localState->setText(s->localBackups ? "On" : "Off");
-	Theme::styleLabel(m_localState, 12, 600, s->localBackups ? c.success : c.textSoft);
-	if (s->localBackups) {
-		QDateTime localLast = m_mainWindow->lastLocalBackup();
-		int left = localLast.isValid() ? localDays - localLast.date().daysTo(today) : 0;
-		QString next;
-		if (left <= 0) {
-			next = "One is due, so you\u2019re asked the next time you unlock.";
-		} else if (left == 1) {
-			next = "The next one is due tomorrow, right after you unlock.";
-		} else {
-			next = QString("The next one is due in %1, right after you unlock.").arg(daysText(left));
-		}
-		m_localText->setText(QString("Every %1. ").arg(daysText(localDays)) + next);
-	} else {
-		m_localText->setText(QString("When on, you\u2019re asked to back up every %1, right after you unlock.")
-				     .arg(daysText(localDays)));
-	}
-
-	int removableDays = qMax(1, s->removableBackupInterval);
-	if (s->removableBackupVolume.isEmpty()) {
-		m_removableTitle->setText("Automatic: a USB drive");
-	} else {
-		m_removableTitle->setText("Automatic: USB drive named " + s->removableBackupVolume);
-	}
-	m_removableState->setText(s->removableBackups ? "On" : "Off");
-	Theme::styleLabel(m_removableState, 12, 600, s->removableBackups ? c.success : c.textSoft);
-	if (s->removableBackups) {
-		m_removableText->setText(QString("Every %1. When one is due, you\u2019re asked to plug in the drive right "
-						 "after you unlock.").arg(daysText(removableDays)));
-	} else {
-		m_removableText->setText(QString("When on, you\u2019re asked every %1 to plug in the drive and back up "
-						 "to it.").arg(daysText(removableDays)));
-	}
 
 	//
 	// How you unlock
@@ -876,7 +835,6 @@ void DevicePage::setBusy(bool busy)
 	bool supported = m_mainWindow->backupRestoreSupported();
 	m_backupButton->setEnabled(!busy && supported);
 	m_restoreButton->setEnabled(!busy && supported);
-	m_elsewhereLink->setEnabled(!busy && supported);
 	if (changed) {
 		emit busyChanged(busy);
 	}

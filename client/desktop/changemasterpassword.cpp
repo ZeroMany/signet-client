@@ -45,16 +45,18 @@ ChangeMasterPassword::ChangeMasterPassword(QWidget *parent) :
 	m_oldPasswordWarningMessage = addError();
 	addSpacing(9);
 	m_newPasswordEdit = addInput("New password", true);
+	addStrengthMeter(m_newPasswordEdit);
 	addSpacing(9);
 	m_newPasswordRepeatEdit = addInput("New password again", true);
 	m_newPasswordWarningMessage = addError();
 	addSpacing(9);
 
-	m_authSecurityLevel = addUnlockTime(&m_securityLevelComment);
 	{
 		HwKey::ScryptParams scrypt;
 		HwKey::Config cfg;
-		if (HwKey::parseHashfn(SignetApplication::get()->getHashfn(), scrypt, cfg) && cfg.required) {
+		bool known = HwKey::parseHashfn(SignetApplication::get()->getHashfn(), scrypt, cfg);
+		m_authSecurityLevel = addUnlockTime(&m_securityLevelComment, known ? (int)scrypt.log2N - 11 : 0);
+		if (known && cfg.required) {
 			addSpacing(9);
 			addText(QString("Your YubiKey (slot %1) stays switched on. You\u2019ll touch it "
 				"twice: once to confirm the current password, once to lock the vault with the new one.")
@@ -106,7 +108,8 @@ void ChangeMasterPassword::keysReady(int status)
 		m_securityLevelComment->show();
 		if (status != HwKey::STATUS_CANCELED) {
 			SignetApplication::messageBoxError(
-				status == HwKey::STATUS_BAD_SETTINGS ? QMessageBox::Critical : QMessageBox::Warning,
+				(status == HwKey::STATUS_BAD_SETTINGS || status == HwKey::STATUS_WEAK_SETTINGS) ?
+				QMessageBox::Critical : QMessageBox::Warning,
 				"Change master password", HwKey::statusMessage((HwKey::Status)status), this);
 		}
 		return;
@@ -151,13 +154,17 @@ void ChangeMasterPassword::changePasswordUi()
 		setError(m_newPasswordWarningMessage, "The new passwords don\u2019t match. Type them again.");
 		return;
 	}
+	if (!checkPasswordStrength(m_newPasswordEdit->text(), m_newPasswordWarningMessage)) {
+		m_newPasswordEdit->setFocus();
+		return;
+	}
 	SignetApplication *app = SignetApplication::get();
 	HwKey::ScryptParams oldScrypt;
 	HwKey::Config cfg;
-	if (!HwKey::parseHashfn(app->getHashfn(), oldScrypt, cfg) &&
-	    !(app->getHashfn().size() > 0 && app->getHashfn().at(0) == HwKey::HASHFN_SCRYPT_LEGACY)) {
+	if (!HwKey::parseHashfn(app->getHashfn(), oldScrypt, cfg)) {
 		SignetApplication::messageBoxError(QMessageBox::Critical, "Change master password",
-			HwKey::statusMessage(HwKey::STATUS_BAD_SETTINGS), this);
+			HwKey::statusMessage(HwKey::hashfnTooWeak(app->getHashfn()) ?
+					     HwKey::STATUS_WEAK_SETTINGS : HwKey::STATUS_BAD_SETTINGS), this);
 		return;
 	}
 

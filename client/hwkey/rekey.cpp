@@ -170,7 +170,13 @@ void Rekey::builderFinished(int status)
 			emit finished(STATUS_OK);
 			return;
 		}
-		m_challenge = challengeForSalt(m_newSalt);
+		// New settings always use the newest recipe: a challenge made
+		// from the new salt and the newly scrambled password.
+		m_challenge = challengeForPassword(m_newSalt, m_newPasswordKey);
+		if (m_challenge.size() != CHALLENGE_SIZE) {
+			fail(STATUS_ERROR);
+			return;
+		}
 		m_step = STEP_NEW_KEY;
 		// After an earlier touch, give the finger time to lift first, so
 		// the key doesn't answer at once and look as if it needs no touch.
@@ -183,7 +189,8 @@ void Rekey::builderFinished(int status)
 			// Ask again with different padding. If the answer is the same,
 			// the slot ignores padding; otherwise it reads all 64 bytes.
 			m_step = STEP_NEW_KEY_AGAIN;
-			QByteArray other = challengeForSalt(m_newSalt, alternatePadByte(m_challenge));
+			QByteArray other = challengeForPassword(m_newSalt, m_newPasswordKey,
+								alternatePadByte(m_challenge));
 			m_builder->startTouch(m_req.newSlot, other, retryPauseMs());
 			return;
 		}
@@ -253,6 +260,7 @@ void Rekey::finishNewKey()
 	cfg.required = true;
 	cfg.slot = m_req.newSlot;
 	cfg.padMode = m_padMode;
+	cfg.challenge = CHALLENGE_FROM_PASSWORD; // matches m_challenge
 	m_newHashfn = buildHashfn(m_req.newScrypt, cfg);
 	m_step = STEP_DONE;
 	clearSecrets();

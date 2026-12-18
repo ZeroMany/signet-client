@@ -79,10 +79,19 @@ public:
 	// Restyles the text boxes for the theme.
 	void styleInputs();
 
-	// "Unlock time": how hard the keys are to work out, 1 to 8 (4 is
+	// "Unlock time": how hard the keys are to work out, 4 to 8 (6 is
 	// recommended), with the line that explains it under it. The data
-	// is the level, "1" to "8".
-	EntryForm::ChoiceBox *addUnlockTime(QLabel **help = nullptr);
+	// is the level, "4" to "8". It starts at 6, or at currentLevel (the
+	// Signet's level now) when that is higher.
+	EntryForm::ChoiceBox *addUnlockTime(QLabel **help = nullptr, int currentLevel = 0);
+
+	// A strength meter for a new master password: a bar and a line
+	// saying "Too weak", "Fair", "Good" or "Strong" with advice, kept up
+	// to date as `edit` changes. Hidden while the box is empty.
+	QWidget *addStrengthMeter(QLineEdit *edit);
+	// True if the password may be used as a master password. If not,
+	// shows why in `error`.
+	static bool checkPasswordStrength(const QString &password, QLabel *error);
 
 	// Shows the error under a field, or hides it with empty text.
 	static void setError(QLabel *error, const QString &text);
@@ -102,6 +111,7 @@ private:
 	ThemeButton *m_primary;
 	QList<QLineEdit *> m_inputs;
 	QList<QProgressBar *> m_bars;
+	QList<QProgressBar *> m_meters; // strength bars, colored by rating
 	void styleBars();
 };
 

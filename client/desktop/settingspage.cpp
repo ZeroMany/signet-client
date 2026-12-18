@@ -182,48 +182,6 @@ private:
 	QList<Swatch *> m_swatches;
 };
 
-// A number box that only takes the mouse wheel once it has the focus, so
-// scrolling the page doesn't change it.
-class NumberBox : public QSpinBox
-{
-public:
-	explicit NumberBox(QWidget *parent = nullptr) : QSpinBox(parent)
-	{
-		setButtonSymbols(QAbstractSpinBox::NoButtons);
-		setAlignment(Qt::AlignCenter);
-		setFocusPolicy(Qt::StrongFocus);
-		setFixedSize(Theme::px(64), Theme::px(32));
-	}
-protected:
-	void wheelEvent(QWheelEvent *event) override
-	{
-		if (!hasFocus()) {
-			event->ignore();
-			return;
-		}
-		QSpinBox::wheelEvent(event);
-	}
-};
-
-// The gray box under a switch with its details (folder, days).
-class SubBox : public QWidget
-{
-public:
-	explicit SubBox(QWidget *parent = nullptr) : QWidget(parent)
-	{
-	}
-protected:
-	void paintEvent(QPaintEvent *event) override
-	{
-		Q_UNUSED(event);
-		QPainter p(this);
-		p.setRenderHint(QPainter::Antialiasing);
-		p.setPen(Qt::NoPen);
-		p.setBrush(Theme::colors().inset);
-		p.drawRoundedRect(QRectF(rect()), Theme::px(12), Theme::px(12));
-	}
-};
-
 QString lockText(int minutes)
 {
 	if (minutes <= 0) {
@@ -295,18 +253,6 @@ SettingRow *addFact(QVBoxLayout *into, const QString &title, const QString &text
 	l->addWidget(rowWords(title, text), 1);
 	into->addWidget(row);
 	return row;
-}
-
-QHBoxLayout *everyDays(QSpinBox *box)
-{
-	const Theme::Palette &c = Theme::colors();
-	QHBoxLayout *l = new QHBoxLayout();
-	l->setSpacing(Theme::px(10));
-	l->addWidget(makeLabel("Every", 13, 400, c.buttonText, false));
-	l->addWidget(box);
-	l->addWidget(makeLabel("days", 13, 400, c.buttonText, false));
-	l->addStretch(1);
-	return l;
 }
 
 }
@@ -434,6 +380,9 @@ SettingsPage::SettingsPage(MainWindow *mainWindow, QWidget *parent) :
 	m_lockChoice->setTrailingIcon("chevron");
 	connect(m_lockChoice, SIGNAL(clicked()), this, SLOT(showLockMenu()));
 	addRow(lc, rowWords("Lock after", "When you haven\u2019t used Signet for this long."), m_lockChoice, false, 200);
+	addFact(lc, "Locks with the computer",
+		"Your Signet also locks when you lock the computer, switch to another user or it goes to sleep.",
+		false);
 	addFact(lc, "Copied passwords clear themselves",
 		QString("After %1 seconds, and they\u2019re marked so clipboard history and sync leave them out.")
 		.arg(SafeActions::clipboardClearSeconds), false);
@@ -442,91 +391,6 @@ SettingsPage::SettingsPage(MainWindow *mainWindow, QWidget *parent) :
 	ll->addWidget(lock);
 	ll->addStretch(1);
 
-	//
-	// Automatic backups
-	//
-	Panel *backups = new Panel();
-	m_backupsPanel = backups;
-	QVBoxLayout *bk = new QVBoxLayout(backups);
-	bk->setContentsMargins(0, 0, 0, 0);
-	bk->setSpacing(0);
-	bk->addWidget(panelTitle("Automatic backups"));
-
-	QWidget *localPart = new QWidget();
-	QVBoxLayout *lp = new QVBoxLayout(localPart);
-	lp->setContentsMargins(0, 0, 0, 0);
-	lp->setSpacing(Theme::px(12));
-	m_localSwitch = new ToggleSwitch("Back up to this computer");
-	connect(m_localSwitch, SIGNAL(toggled(bool)), this, SLOT(localToggled(bool)));
-	QHBoxLayout *lh = new QHBoxLayout();
-	lh->setSpacing(Theme::px(16));
-	lh->addWidget(rowWords("Back up to this computer", "Right after you unlock, when one is due."), 1);
-	lh->addWidget(m_localSwitch, 0, Qt::AlignVCenter);
-	lp->addLayout(lh);
-	m_localBox = new SubBox();
-	QVBoxLayout *lb = new QVBoxLayout(m_localBox);
-	lb->setContentsMargins(Theme::px(14), Theme::px(12), Theme::px(14), Theme::px(12));
-	lb->setSpacing(Theme::px(10));
-	QHBoxLayout *folderRow = new QHBoxLayout();
-	folderRow->setSpacing(Theme::px(10));
-	m_localFolder = makeLabel(QString(), 13, 400, c.buttonText);
-	folderRow->addWidget(m_localFolder, 1);
-	ThemeButton *changeFolder = new ThemeButton("Change folder\u2026", ThemeButton::Outline);
-	changeFolder->setMetrics(32, 9, 12, 11);
-	connect(changeFolder, SIGNAL(clicked()), this, SLOT(changeLocalFolder()));
-	folderRow->addWidget(changeFolder, 0, Qt::AlignVCenter);
-	lb->addLayout(folderRow);
-	m_localDays = new NumberBox();
-	m_localDays->setRange(1, 60);
-	m_localDays->setAccessibleName("Back up to this computer every this many days");
-	connect(m_localDays, SIGNAL(valueChanged(int)), this, SLOT(localDaysChanged(int)));
-	m_fields.append(m_localDays);
-	lb->addLayout(everyDays(m_localDays));
-	lp->addWidget(m_localBox);
-	addRow(bk, localPart, nullptr, false);
-
-	QWidget *usbPart = new QWidget();
-	QVBoxLayout *up = new QVBoxLayout(usbPart);
-	up->setContentsMargins(0, 0, 0, 0);
-	up->setSpacing(Theme::px(12));
-	m_removableSwitch = new ToggleSwitch("Back up to a USB drive");
-	connect(m_removableSwitch, SIGNAL(toggled(bool)), this, SLOT(removableToggled(bool)));
-	QHBoxLayout *uh = new QHBoxLayout();
-	uh->setSpacing(Theme::px(16));
-	uh->addWidget(rowWords("Back up to a USB drive", "Right after you unlock, when one is due, you\u2019re asked "
-			       "to plug in the drive named below."), 1);
-	uh->addWidget(m_removableSwitch, 0, Qt::AlignVCenter);
-	up->addLayout(uh);
-	m_removableBox = new SubBox();
-	QGridLayout *ub = new QGridLayout(m_removableBox);
-	ub->setContentsMargins(Theme::px(14), Theme::px(12), Theme::px(14), Theme::px(12));
-	ub->setHorizontalSpacing(Theme::px(10));
-	ub->setVerticalSpacing(Theme::px(10));
-	auto field = [&](const QString &label, QLineEdit **out, int column) {
-		QVBoxLayout *fl = new QVBoxLayout();
-		fl->setSpacing(Theme::px(5));
-		QLabel *name = makeLabel(label, 12, 400, c.textSoft, false);
-		fl->addWidget(name);
-		QLineEdit *edit = new QLineEdit();
-		edit->setFixedHeight(Theme::px(34));
-		edit->setAccessibleName(label);
-		connect(edit, SIGNAL(editingFinished()), this, SLOT(removableFieldsEdited()));
-		fl->addWidget(edit);
-		m_fields.append(edit);
-		ub->addLayout(fl, 0, column);
-		*out = edit;
-	};
-	field("Drive name", &m_driveName, 0);
-	field("Folder on the drive", &m_driveFolder, 1);
-	m_removableDays = new NumberBox();
-	m_removableDays->setRange(1, 60);
-	m_removableDays->setAccessibleName("Back up to the USB drive every this many days");
-	connect(m_removableDays, SIGNAL(valueChanged(int)), this, SLOT(removableDaysChanged(int)));
-	m_fields.append(m_removableDays);
-	ub->addLayout(everyDays(m_removableDays), 1, 0, 1, 2);
-	up->addWidget(m_removableBox);
-	addRow(bk, usbPart, nullptr, true);
-	rl->addWidget(backups);
 
 	//
 	// Typing
@@ -664,25 +528,6 @@ void SettingsPage::refresh()
 	m_lockChoice->setText(lockText(s->autoLockMinutes));
 	m_lockChoice->setAccessibleName("Lock after: " + lockText(s->autoLockMinutes));
 
-	// Automatic backups
-	{
-		QSignalBlocker b1(m_localSwitch), b2(m_localDays), b3(m_removableSwitch), b4(m_removableDays);
-		m_localSwitch->setChecked(s->localBackups);
-		m_localDays->setValue(qBound(1, s->localBackupInterval, 60));
-		m_removableSwitch->setChecked(s->removableBackups);
-		m_removableDays->setValue(qBound(1, s->removableBackupInterval, 60));
-	}
-	m_localBox->setVisible(s->localBackups);
-	m_localFolder->setText(DevicePage::folderText(s->localBackupPath));
-	m_localFolder->setToolTip(QDir::toNativeSeparators(s->localBackupPath));
-	m_removableBox->setVisible(s->removableBackups);
-	if (!m_driveName->hasFocus()) {
-		m_driveName->setText(s->removableBackupVolume);
-	}
-	if (!m_driveFolder->hasFocus()) {
-		m_driveFolder->setText(s->removableBackupPath);
-	}
-
 	// Typing
 	bool configured = !s->keyboardLayouts.isEmpty();
 	if (configured) {
@@ -719,14 +564,6 @@ void SettingsPage::refresh()
 		m_portableText->setText("Keep the settings in the same folder as the Signet program, for example on a "
 					"USB stick. Now in " + QDir::toNativeSeparators(AppDirs::configDir()) + ".");
 	}
-}
-
-void SettingsPage::showBackups()
-{
-	QTimer::singleShot(0, this, [this]() {
-		m_scroll->ensureWidgetVisible(m_backupsPanel, 0, Theme::px(24));
-		m_localSwitch->setFocus(Qt::OtherFocusReason);
-	});
 }
 
 void SettingsPage::pickAccent(int index)
@@ -839,60 +676,6 @@ void SettingsPage::showLockMenu()
 		m_mainWindow->restartAutoLockTimer();
 		refresh();
 	}
-}
-
-void SettingsPage::localToggled(bool on)
-{
-	m_mainWindow->getSettings()->localBackups = on;
-	save();
-	refresh();
-}
-
-void SettingsPage::removableToggled(bool on)
-{
-	m_mainWindow->getSettings()->removableBackups = on;
-	save();
-	refresh();
-	if (on && m_driveName->text().trimmed().isEmpty()) {
-		m_driveName->setFocus();
-	}
-}
-
-void SettingsPage::changeLocalFolder()
-{
-	localSettings *s = m_mainWindow->getSettings();
-	QString dir = QFileDialog::getExistingDirectory(this, "Folder for backups on this computer", s->localBackupPath);
-	if (dir.isEmpty()) {
-		return;
-	}
-	s->localBackupPath = QDir::cleanPath(dir);
-	save();
-	refresh();
-}
-
-void SettingsPage::localDaysChanged(int days)
-{
-	m_mainWindow->getSettings()->localBackupInterval = days;
-	save();
-}
-
-void SettingsPage::removableDaysChanged(int days)
-{
-	m_mainWindow->getSettings()->removableBackupInterval = days;
-	save();
-}
-
-void SettingsPage::removableFieldsEdited()
-{
-	localSettings *s = m_mainWindow->getSettings();
-	QString volume = m_driveName->text().trimmed();
-	QString folder = m_driveFolder->text().trimmed();
-	if (volume == s->removableBackupVolume && folder == s->removableBackupPath) {
-		return;
-	}
-	s->removableBackupVolume = volume;
-	s->removableBackupPath = folder;
-	save();
 }
 
 void SettingsPage::setUpKeyboard()
