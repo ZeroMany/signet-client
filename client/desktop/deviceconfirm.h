@@ -41,8 +41,10 @@ public:
 	void setEntryCount(int count);
 	// "Your last backup was 3 days ago.", with "Back up first" if it can.
 	void setLastBackup(const QDateTime &when, bool canBackUp);
-	// The backup to restore: its name and when it was saved.
-	void setRestoreFile(const QString &name, const QDateTime &saved);
+	// The backup to restore: its name, when it was saved and, for a
+	// sealed backup, a sentence on how it was opened.
+	void setRestoreFile(const QString &name, const QDateTime &saved,
+			    const QString &sealNote = QString());
 	// "Locking your Signet first", while it locks.
 	void showLocking();
 	// The press, in the card. The returned widget stays hidden.
@@ -71,6 +73,7 @@ private:
 	int m_entryCount;
 	QString m_restoreName;
 	QDateTime m_restoreSaved;
+	QString m_restoreSealNote;
 
 	QWidget *m_card;
 	QLabel *m_heading;

@@ -211,6 +211,9 @@ private:
 	DatabaseImportController *m_dbImportController;
 	int m_backupBlock;
 	QFile *m_backupFile;
+	// Sealed backups: the blocks wait here and are sealed at the end.
+	bool m_backupSealing;
+	QByteArray m_backupPlain;
 	// Where the backup goes, for "Saving to Documents > SignetBackups".
 	QString m_backupWhere;
 	zipFile m_backupZipFile;
@@ -220,7 +223,8 @@ private:
 	QWidget *m_restoreWidget;
 	QProgressBar *m_restoreProgress;
 	int m_restoreBlock;
-	QFile *m_restoreFile;
+	// The backup being restored, read whole (and opened, if sealed).
+	QIODevice *m_restoreFile;
 
 	QTimer m_resetTimer;
 
@@ -275,6 +279,11 @@ public:
 	}
 	void endButtonWait();
 	ButtonWaitWidget *beginButtonWait(QString action, bool longPress);
+private:
+	void writeSealedBackup();
+	// Restoring: reads a backup file, opening it first if it's sealed.
+	// The data, or empty if it couldn't be read or opened (already said).
+	QByteArray readBackupFile(const QString &fileName, QString *sealNote);
 private slots:
 	void keySettingsChanged();
 	void autoLockTimeout();
@@ -328,6 +337,8 @@ public slots:
 	void logoutUi();
 	void changePasswordUi();
 	void hardwareKeyUi();
+	// Seal backups (see backupseal.h) for Device and backups.
+	void sealBackupsUi();
 	// Reset (or set up, if the Signet is empty): asks first, then the
 	// new master password.
 	void eraseDeviceUi();

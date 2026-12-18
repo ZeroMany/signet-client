@@ -340,10 +340,11 @@ void DeviceConfirm::setEntryCount(int count)
 	updateTexts();
 }
 
-void DeviceConfirm::setRestoreFile(const QString &name, const QDateTime &saved)
+void DeviceConfirm::setRestoreFile(const QString &name, const QDateTime &saved, const QString &sealNote)
 {
 	m_restoreName = name;
 	m_restoreSaved = saved;
+	m_restoreSealNote = sealNote;
 	updateTexts();
 }
 
@@ -375,9 +376,10 @@ void DeviceConfirm::updateTexts()
 	case Restore:
 		m_heading->setText("Restore this backup?");
 		m_desc->setText(QString("Restoring replaces %1 on this Signet with the ones in %2%3. Anything "
-					"added or changed since then is lost.")
+					"added or changed since then is lost.%4")
 				.arg(entries).arg(m_restoreName.isEmpty() ? QString("the backup") : m_restoreName)
-				.arg(m_restoreSaved.isValid() ? ", saved " + DevicePage::dateText(m_restoreSaved) : QString()));
+				.arg(m_restoreSaved.isValid() ? ", saved " + DevicePage::dateText(m_restoreSaved) : QString())
+				.arg(m_restoreSealNote.isEmpty() ? QString() : " " + m_restoreSealNote));
 		break;
 	}
 	m_card->setAccessibleName(m_heading->text());

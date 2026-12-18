@@ -21,6 +21,7 @@
 #include "hwkey/yubikeyhid.h"
 #include "hwkey/yubikeyapdu.h"
 #include "desktop/unlockmemory.h"
+#include "desktop/backupseal.h"
 
 #ifdef QT_NETWORK_LIB
 #error "The YubiKey feature and its tests must not use the network module"
@@ -1673,6 +1674,131 @@ private slots:
 		}
 		// The note holds no salt, only a short fingerprint of it.
 		QCOMPARE(known.first().id.size(), 16);
+	}
+
+	// ---- Sealed backups (fix A1) ----
+
+	void sealX25519KnownAnswers()
+	{
+		// RFC 7748, section 6.1.
+		QByteArray a = QByteArray::fromHex("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a");
+		QByteArray b = QByteArray::fromHex("5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb");
+		QCOMPARE(BackupSeal::padlockFor(a).toHex(),
+			 QByteArray("8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a"));
+		QCOMPARE(BackupSeal::padlockFor(b).toHex(),
+			 QByteArray("de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f"));
+	}
+
+	void sealWithCodeRoundTrip()
+	{
+		QByteArray key = BackupSeal::newCodeKey();
+		BackupSeal::Padlock p;
+		p.mode = BackupSeal::MODE_CODE;
+		p.publicKey = BackupSeal::padlockFor(key);
+		QByteArray plain = randomBytes(5000);
+		QByteArray sealed = BackupSeal::seal(plain, p);
+		QCOMPARE(sealed.size(), plain.size() + BackupSeal::HEADER_SIZE + BackupSeal::TAG_SIZE);
+		QVERIFY(BackupSeal::isSealed(sealed));
+		QVERIFY(!BackupSeal::isSealed(plain));
+		QVERIFY(!sealed.contains(plain.left(64)));
+
+		BackupSeal::Header h;
+		QVERIFY(BackupSeal::readHeader(sealed, &h));
+		QCOMPARE((int)h.mode, (int)BackupSeal::MODE_CODE);
+		QCOMPARE(h.fingerprint, BackupSeal::fingerprint(p.publicKey));
+
+		QByteArray back;
+		QVERIFY(BackupSeal::open(sealed, key, &back));
+		QCOMPARE(back, plain);
+
+		// Each backup has its own one-time key.
+		QByteArray again = BackupSeal::seal(plain, p);
+		QVERIFY(again.mid(52, 32) != sealed.mid(52, 32));
+		QVERIFY(BackupSeal::open(again, key, &back));
+	}
+
+	void sealRefusesTheWrongKeyAndAnyChange()
+	{
+		QByteArray key = BackupSeal::newCodeKey();
+		BackupSeal::Padlock p;
+		p.mode = BackupSeal::MODE_CODE;
+		p.publicKey = BackupSeal::padlockFor(key);
+		QByteArray sealed = BackupSeal::seal(randomBytes(2048), p);
+		QByteArray back;
+		QVERIFY(!BackupSeal::open(sealed, BackupSeal::newCodeKey(), &back));
+		QVERIFY(back.isEmpty());
+		// One byte changed anywhere: in the header, in the middle, in the tag.
+		for (int at : QList<int>{9, 12, 60, 90, (int)BackupSeal::HEADER_SIZE, (int)sealed.size() / 2, (int)sealed.size() - 1}) {
+			QByteArray bad = sealed;
+			bad[at] = char(bad[at] ^ 1);
+			QVERIFY2(!BackupSeal::open(bad, key, &back), qPrintable(QString::number(at)));
+			QVERIFY(back.isEmpty());
+		}
+		QVERIFY(!BackupSeal::open(sealed.left(sealed.size() - 1), key, &back));
+		// A padlock that isn't a real key is refused.
+		BackupSeal::Padlock broken = p;
+		broken.publicKey = QByteArray(32, 0);
+		QVERIFY(BackupSeal::seal(randomBytes(64), broken).isEmpty());
+	}
+
+	void sealBackupCodeText()
+	{
+		QByteArray key = BackupSeal::newCodeKey();
+		QString text = BackupSeal::codeText(key);
+		QCOMPARE(text.size(), 55 + 10);
+		QCOMPARE(text.count('-'), 10);
+		QByteArray back;
+		QVERIFY(BackupSeal::parseCode(text, &back));
+		QCOMPARE(back, key);
+		// Typed by hand: lower case, spaces, O for 0, l for 1.
+		QString typed = text.toLower().replace('-', ' ').replace('0', 'o').replace('1', 'l');
+		QVERIFY(BackupSeal::parseCode(typed, &back));
+		QCOMPARE(back, key);
+		// One letter wrong, or one missing.
+		QString wrong = text;
+		wrong[3] = wrong[3] == QLatin1Char('A') ? QLatin1Char('B') : QLatin1Char('A');
+		QVERIFY(!BackupSeal::parseCode(wrong, &back));
+		QVERIFY(!BackupSeal::parseCode(text.left(text.size() - 1), &back));
+		QVERIFY(!BackupSeal::parseCode(QString(), &back));
+	}
+
+	void sealWithYubiKey()
+	{
+		QByteArray sealSalt = BackupSeal::newSealSalt();
+		QByteArray challenge = BackupSeal::challenge(sealSalt);
+		QCOMPARE(challenge.size(), (int)CHALLENGE_SIZE);
+		// Never the challenge an unlock would use.
+		QVERIFY(challenge != challengeForSalt(sealSalt));
+		QCOMPARE(BackupSeal::challenge(sealSalt), challenge);
+
+		// The YubiKey's answer, and the same from the recovery secret.
+		QByteArray answer = softwareResponse(m_secret, challenge, PAD_VARIABLE);
+		QByteArray key = BackupSeal::keyFromResponse(answer, sealSalt);
+		QCOMPARE(key.size(), 32);
+		BackupSeal::Padlock p;
+		p.mode = BackupSeal::MODE_YUBIKEY;
+		p.publicKey = BackupSeal::padlockFor(key);
+		p.sealSalt = sealSalt;
+		p.slot = 2;
+		p.padMode = PAD_VARIABLE;
+		QByteArray plain = randomBytes(4096);
+		QByteArray sealed = BackupSeal::seal(plain, p);
+		BackupSeal::Header h;
+		QVERIFY(BackupSeal::readHeader(sealed, &h));
+		QCOMPARE((int)h.mode, (int)BackupSeal::MODE_YUBIKEY);
+		QCOMPARE(h.slot, 2);
+		QCOMPARE(h.padMode, (int)PAD_VARIABLE);
+		QCOMPARE(h.sealSalt, sealSalt);
+
+		QByteArray again = BackupSeal::keyFromResponse(
+			softwareResponse(m_secret, BackupSeal::challenge(h.sealSalt), h.padMode), h.sealSalt);
+		QByteArray back;
+		QVERIFY(BackupSeal::open(sealed, again, &back));
+		QCOMPARE(back, plain);
+		// Another YubiKey's answer doesn't open it.
+		QByteArray other = BackupSeal::keyFromResponse(
+			softwareResponse(randomBytes(20), challenge, PAD_VARIABLE), sealSalt);
+		QVERIFY(!BackupSeal::open(sealed, other, &back));
 	}
 };
 

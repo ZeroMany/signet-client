@@ -6,7 +6,9 @@
 #include <QMap>
 #include <QString>
 #include <QDateTime>
+#include <QJsonObject>
 
+#include "backupseal.h"
 #include "unlockmemory.h"
 
 extern "C" {
@@ -46,6 +48,13 @@ struct localSettings {
 	bool compactList;
 	// How each Signet seen here unlocks, newest first (see unlockmemory.h).
 	QList<UnlockMemory::Signet> knownSignets;
+	// Sealed backups (see backupseal.h): the padlock new backups are
+	// sealed with. Mode MODE_OFF: not sealed.
+	BackupSeal::Padlock backupSeal;
+	// The "sealBackups" setting as found, when it couldn't be read. It is
+	// saved back unchanged until sealing is set up again, and backups ask
+	// before they are made unsealed.
+	QJsonObject backupSealDamaged;
 };
 
 #endif // LOCALSETTINGS_H

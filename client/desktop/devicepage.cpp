@@ -7,6 +7,7 @@
 #include "theme.h"
 #include "themebutton.h"
 #include "pagewidgets.h"
+#include "sealbackups.h"
 #include "unlockpage.h"
 #include "hwkey/loginkey.h"
 
@@ -486,6 +487,31 @@ DevicePage::DevicePage(MainWindow *mainWindow, QWidget *parent) :
 	m_backupCard->hide();
 	bl->addWidget(m_backupCard);
 
+	// Seal backups: how new backup files are sealed (security review, A1).
+	QWidget *sealRow = new QWidget();
+	QHBoxLayout *sealLayout = new QHBoxLayout(sealRow);
+	sealLayout->setContentsMargins(0, 0, 0, 0);
+	sealLayout->setSpacing(Theme::px(14));
+	QVBoxLayout *sealWords = new QVBoxLayout();
+	sealWords->setSpacing(Theme::px(3));
+	QHBoxLayout *sealTitleRow = new QHBoxLayout();
+	sealTitleRow->setSpacing(Theme::px(8));
+	QLabel *sealTitle = makeLabel("Seal backups", 14, 600, c.text, false);
+	sealTitleRow->addWidget(sealTitle);
+	m_sealBadge = new QLabel();
+	m_sealBadge->setFixedHeight(Theme::px(22));
+	sealTitleRow->addWidget(m_sealBadge, 0, Qt::AlignVCenter);
+	sealTitleRow->addStretch(1);
+	sealWords->addLayout(sealTitleRow);
+	m_sealText = makeLabel(QString(), 13, 400, c.textSoft);
+	sealWords->addWidget(m_sealText);
+	sealLayout->addLayout(sealWords, 1);
+	m_sealButton = rowButton("Set up\u2026");
+	connect(m_sealButton, SIGNAL(clicked()), this, SIGNAL(sealBackups()));
+	sealLayout->addWidget(m_sealButton, 0, Qt::AlignVCenter);
+	m_actionButtons.append(m_sealButton);
+	bl->addWidget(sealRow);
+
 	// What to watch out for with backup files (security review, N10).
 	QLabel *adviceTitle = nullptr;
 	QLabel *adviceState = nullptr;
@@ -774,6 +800,27 @@ void DevicePage::refresh()
 		m_backupText->setText(dateText(last) + (where.isEmpty() ? QString() : ", to " + where));
 	}
 	m_backupState->setAccessibleName(m_backupTitle->text());
+
+	bool sealWarn = false;
+	bool sealOn = s->backupSeal.mode != BackupSeal::MODE_OFF;
+	QString sealState = SealBackupsDialog::stateText(s->backupSeal, !s->backupSealDamaged.isEmpty(), &sealWarn);
+	if (!sealOn && !sealWarn) {
+		sealState = "Lock new backup files to your YubiKey or a backup code, so a copy is no use on its own.";
+	}
+	m_sealText->setText(sealState);
+	Theme::styleLabel(m_sealText, 13, 400, sealWarn ? c.warning : c.textSoft);
+	if (sealWarn) {
+		m_sealBadge->setText("Set up again");
+		styleBadge(m_sealBadge, c.warning);
+	} else if (sealOn) {
+		m_sealBadge->setText(s->backupSeal.mode == BackupSeal::MODE_YUBIKEY ? "On \u00B7 YubiKey" : "On \u00B7 code");
+		styleBadge(m_sealBadge, c.success);
+	} else {
+		m_sealBadge->setText("Off");
+		styleBadge(m_sealBadge, c.textSoft);
+	}
+	m_sealButton->setText(sealOn || sealWarn ? "Change\u2026" : "Set up\u2026");
+	m_sealButton->setToolTip("Seal new backups with your YubiKey or a backup code");
 
 	//
 	// How you unlock

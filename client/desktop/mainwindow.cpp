@@ -15,6 +15,7 @@
 #include <QClipboard>
 #include <QDir>
 #include <QMenuBar>
+#include <QBuffer>
 #include <QFile>
 #include <QFileDialog>
 #include <QMenu>
@@ -25,6 +26,8 @@
 #include <QJsonDocument>
 #include <QStandardPaths>
 #include "appdirs.h"
+#include "backupseal.h"
+#include "sealbackups.h"
 #include "unlockmemory.h"
 #include "systemlockwatcher.h"
 #include "challengerefresh.h"
@@ -123,6 +126,7 @@ MainWindow::MainWindow(QWidget *parent) :
 	m_buttonWaitPage(nullptr),
 	m_backupProgress(nullptr),
 	m_backupFile(nullptr),
+	m_backupSealing(false),
 	m_backupPrevState(SignetApplication::STATE_INVALID),
 	m_restoreWidget(nullptr),
 	m_restoreBlock(0),
@@ -461,7 +465,12 @@ void MainWindow::signetdevReadBlockResp(signetdevCmdRespInfo info, QByteArray bl
 	switch (code) {
 	case OKAY: {
 		int rc;
-		rc = m_backupFile->write(block);
+		if (m_backupSealing) {
+			m_backupPlain.append(block);
+			rc = block.size();
+		} else {
+			rc = m_backupFile->write(block);
+		}
 		if (rc == -1) {
 			QMessageBox * box = SignetApplication::messageBox(QMessageBox::Critical, "Back up your Signet", "The backup didn\u2019t finish",
 				"Signet couldn\u2019t write to the backup file, so it was removed. Check that the drive isn\u2019t full, then try again.", this);
@@ -470,6 +479,7 @@ void MainWindow::signetdevReadBlockResp(signetdevCmdRespInfo info, QByteArray bl
 			m_backupFile->remove();
 			delete m_backupFile;
 			m_backupFile = nullptr;
+			BackupSeal::wipe(m_backupPlain);
 			::signetdev_end_device_backup(nullptr, &m_signetdevCmdToken);
 			return;
 		}
@@ -492,12 +502,14 @@ void MainWindow::signetdevReadBlockResp(signetdevCmdRespInfo info, QByteArray bl
 		m_backupFile->remove();
 		delete m_backupFile;
 		m_backupFile = nullptr;
+		BackupSeal::wipe(m_backupPlain);
 		break;
 	default:
 		m_backupFile->close();
 		m_backupFile->remove();
 		delete m_backupFile;
 		m_backupFile = nullptr;
+		BackupSeal::wipe(m_backupPlain);
 		abort();
 		return;
 	}
@@ -571,6 +583,19 @@ void MainWindow::signetdevCmdResp(signetdevCmdRespInfo info)
 		}
 		break;
 	case SIGNETDEV_CMD_END_DEVICE_BACKUP: {
+		if (m_backupFile && m_backupSealing) {
+			// Seals the blocks kept in memory and writes them out. On
+			// failure the file is removed.
+			if (code == OKAY) {
+				writeSealedBackup();
+			} else {
+				m_backupFile->close();
+				m_backupFile->remove();
+				delete m_backupFile;
+				m_backupFile = nullptr;
+			}
+		}
+		BackupSeal::wipe(m_backupPlain);
 		// The file is still open only if every block was written.
 		bool saved = (m_backupFile != nullptr);
 		QString path;
@@ -645,6 +670,25 @@ void MainWindow::signetdevCmdResp(signetdevCmdRespInfo info)
 	if (do_abort) {
 		abort();
 	}
+}
+
+void MainWindow::writeSealedBackup()
+{
+	QByteArray sealed = BackupSeal::seal(m_backupPlain, m_settings.backupSeal);
+	BackupSeal::wipe(m_backupPlain);
+	if (!sealed.isEmpty() && m_backupFile->write(sealed) == sealed.size() && m_backupFile->flush()) {
+		return;
+	}
+	m_backupFile->close();
+	m_backupFile->remove();
+	delete m_backupFile;
+	m_backupFile = nullptr;
+	SignetApplication::messageBox(QMessageBox::Critical, "Back up your Signet", "The backup didn\u2019t finish",
+		sealed.isEmpty() ?
+		QString("Signet couldn\u2019t seal the backup, so nothing was saved. Set up Seal backups again under "
+			"Device and backups, then try again.") :
+		QString("Signet couldn\u2019t write to the backup file, so it was removed. Check that the drive "
+			"isn\u2019t full, then try again."), this);
 }
 
 void MainWindow::restoreError()
@@ -1256,6 +1300,21 @@ void MainWindow::saveSettings()
 	obj.insert("theme", QJsonValue(m_settings.theme));
 	obj.insert("compactList", QJsonValue(m_settings.compactList));
 	obj.insert("knownSignets", UnlockMemory::toJson(m_settings.knownSignets));
+	if (m_settings.backupSeal.mode != BackupSeal::MODE_OFF) {
+		// Only the padlock: it seals backups but can't open them.
+		const BackupSeal::Padlock &seal = m_settings.backupSeal;
+		QJsonObject s;
+		s.insert("mode", seal.mode == BackupSeal::MODE_YUBIKEY ? "yubikey" : "code");
+		s.insert("padlock", QString::fromLatin1(seal.publicKey.toBase64()));
+		if (seal.mode == BackupSeal::MODE_YUBIKEY) {
+			s.insert("sealSalt", QString::fromLatin1(seal.sealSalt.toBase64()));
+			s.insert("slot", seal.slot);
+			s.insert("padMode", seal.padMode);
+		}
+		obj.insert("sealBackups", s);
+	} else if (!m_settings.backupSealDamaged.isEmpty()) {
+		obj.insert("sealBackups", m_settings.backupSealDamaged);
+	}
 
 	QJsonObject keyboardLayouts;
 	for (QMap<QString, keyboardLayout>::iterator v = m_settings.keyboardLayouts.begin();
@@ -1398,6 +1457,30 @@ void MainWindow::loadSettings()
 	QJsonValue compactList = obj.value("compactList");
 	m_settings.compactList = compactList.isBool() && compactList.toBool();
 	m_settings.knownSignets = UnlockMemory::fromJson(obj.value("knownSignets").toArray());
+	m_settings.backupSeal = BackupSeal::Padlock();
+	m_settings.backupSealDamaged = QJsonObject();
+	QJsonObject seal = obj.value("sealBackups").toObject();
+	if (!seal.isEmpty()) {
+		BackupSeal::Padlock p;
+		QString mode = seal.value("mode").toString();
+		p.mode = mode == "yubikey" ? BackupSeal::MODE_YUBIKEY :
+			 mode == "code" ? BackupSeal::MODE_CODE : BackupSeal::MODE_OFF;
+		p.publicKey = QByteArray::fromBase64(seal.value("padlock").toString().toLatin1());
+		p.sealSalt = QByteArray::fromBase64(seal.value("sealSalt").toString().toLatin1());
+		p.slot = seal.value("slot").toInt();
+		p.padMode = seal.value("padMode").toInt();
+		bool ok = p.publicKey.size() == BackupSeal::KEY_SIZE &&
+			  (p.mode == BackupSeal::MODE_CODE ||
+			   (p.mode == BackupSeal::MODE_YUBIKEY && p.sealSalt.size() == BackupSeal::SEAL_SALT_SIZE &&
+			    (p.slot == 1 || p.slot == 2) &&
+			    (p.padMode == HwKey::PAD_VARIABLE || p.padMode == HwKey::PAD_FIXED64)));
+		if (ok) {
+			m_settings.backupSeal = p;
+		} else {
+			// Damaged: say so rather than quietly making unsealed backups.
+			m_settings.backupSealDamaged = seal;
+		}
+	}
 	m_settings.pinnedEntries.clear();
 	QJsonValue pinnedEntries = obj.value("pinnedEntries");
 	if (pinnedEntries.isArray()) {
@@ -1800,6 +1883,7 @@ void MainWindow::enterDeviceState(int state)
 		connect(device, SIGNAL(restore()), this, SLOT(restoreDeviceUi()));
 		connect(device, SIGNAL(changePassword()), this, SLOT(changePasswordUi()));
 		connect(device, SIGNAL(manageYubiKey()), this, SLOT(hardwareKeyUi()));
+		connect(device, SIGNAL(sealBackups()), this, SLOT(sealBackupsUi()));
 		// The YubiKey window opens on Refresh the challenge.
 		connect(device, SIGNAL(refreshChallenge()), this, SLOT(hardwareKeyUi()));
 		connect(device, SIGNAL(challengeDaysChanged(int)), this, SLOT(setChallengeRefreshDays(int)));
@@ -1828,7 +1912,8 @@ void MainWindow::enterDeviceState(int state)
 		m_fileMenu->setDisabled(true);
 		m_loggedInWidget->showDevicePage();
 		m_backupProgress = m_loggedInWidget->devicePage()->startWork(DevicePage::Backup, "Backing up",
-			"Saving to " + m_backupWhere + ". Keep the Signet plugged in.");
+			QString(m_backupSealing ? "Saving a sealed backup to " : "Saving to ") + m_backupWhere +
+			". Keep the Signet plugged in.");
 	}
 	break;
 	case SignetApplication::STATE_EXPORTING: {
@@ -2329,7 +2414,7 @@ void MainWindow::confirmBackupFirst()
 void MainWindow::backupDevice(QString fileName)
 {
 	m_backupFile = new QFile(fileName);
-	bool result = m_backupFile->open(QFile::ReadWrite);
+	bool result = m_backupFile->open(QFile::ReadWrite | QFile::Truncate);
 	if (!result) {
 		delete m_backupFile;
 		m_backupFile = nullptr;
@@ -2342,6 +2427,10 @@ void MainWindow::backupDevice(QString fileName)
 	m_backupFile->setPermissions(QFile::ReadOwner | QFile::WriteOwner);
 	QFileInfo fi(m_backupFile->fileName());
 	m_backupWhere = DevicePage::folderText(fi.absolutePath());
+	// Sealed backups are kept in memory and sealed in one go at the end,
+	// so nothing unsealed reaches the disk.
+	m_backupSealing = m_settings.backupSeal.mode != BackupSeal::MODE_OFF;
+	BackupSeal::wipe(m_backupPlain);
 	if (m_loggedIn && m_loggedInWidget) {
 		m_loggedInWidget->showDevicePage();
 		m_pendingActivity = DevicePage::Backup;
@@ -2357,11 +2446,27 @@ void MainWindow::backupNowUi()
 	// each backup goes somewhere chosen on purpose (see the advice on
 	// Device and backups). A second backup on the same day gets "-2" and
 	// so on.
+	if (!m_settings.backupSealDamaged.isEmpty()) {
+		QMessageBox ask(QMessageBox::Warning, "Back up your Signet", "Make this backup without sealing?",
+				QMessageBox::NoButton, this);
+		ask.setInformativeText("Signet can\u2019t read the Seal backups setting in its config.json, so it "
+				       "can\u2019t seal this backup. To fix it, set sealing up again under Device and "
+				       "backups, Seal backups.");
+		QPushButton *unsealed = ask.addButton("Back up without sealing", QMessageBox::AcceptRole);
+		QPushButton *cancel = ask.addButton(QMessageBox::Cancel);
+		ask.setDefaultButton(cancel);
+		ask.exec();
+		if (ask.clickedButton() != unsealed) {
+			return;
+		}
+	}
 	QString folder = m_settings.localBackupPath;
 	if (!QDir(folder).exists()) {
 		folder = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
 	}
-	QString base = folder + "/" + backupFileBaseName();
+	// "-sealed" in the name shows which files are sealed.
+	QString base = folder + "/" + backupFileBaseName() +
+		       (m_settings.backupSeal.mode != BackupSeal::MODE_OFF ? "-sealed" : "");
 	QString fileName = base + "." + backupSuffix();
 	for (int n = 2; QFile::exists(fileName); n++) {
 		fileName = base + "-" + QString::number(n) + "." + backupSuffix();
@@ -2597,6 +2702,50 @@ void MainWindow::importCSVUI()
 	startImport(importer);
 }
 
+QByteArray MainWindow::readBackupFile(const QString &fileName, QString *sealNote)
+{
+	QFile file(fileName);
+	// Far bigger than any Signet backup; keeps a wrong pick from filling memory.
+	const qint64 maxSize = 64 * 1024 * 1024;
+	if (!file.open(QFile::ReadOnly) || file.size() > maxSize) {
+		SignetApplication::messageBox(QMessageBox::Warning, "Restore from a backup", "Couldn\u2019t open the backup file",
+			file.isOpen() ? QString("The file is far too big for a Signet backup. Choose another file.") :
+			QString("Check that the file is still there and that you can read it."), this);
+		return QByteArray();
+	}
+	QByteArray data = file.readAll();
+	file.close();
+	if (!BackupSeal::isSealed(data)) {
+		if (m_settings.backupSeal.mode != BackupSeal::MODE_OFF) {
+			*sealNote = "It isn\u2019t sealed.";
+		}
+		return data;
+	}
+	BackupSeal::Header header;
+	if (!BackupSeal::readHeader(data, &header)) {
+		SignetApplication::messageBox(QMessageBox::Warning, "Restore from a backup", "Couldn\u2019t open the backup file",
+			"It\u2019s a sealed backup, but it\u2019s damaged or was sealed by a newer version of Signet. "
+			"Nothing was restored.", this);
+		return QByteArray();
+	}
+	// Opened in memory: nothing is written to the Signet, or to the
+	// disk, unless the whole file checks out.
+	OpenSealedBackupDialog d(data, this);
+	if (d.exec() != QDialog::Accepted) {
+		return QByteArray();
+	}
+	*sealNote = "It was " + OpenSealedBackupDialog::sealedWith(header) + " and opened fine.";
+	return d.takePlain();
+}
+
+void MainWindow::sealBackupsUi()
+{
+	SealBackupsDialog *d = new SealBackupsDialog(this);
+	connect(d, SIGNAL(changed()), this, SLOT(refreshDevicePage()));
+	connect(d, SIGNAL(finished(int)), d, SLOT(deleteLater()));
+	d->show();
+}
+
 void MainWindow::restoreDeviceUi()
 {
 	QFileDialog *fd = new QFileDialog(this, "Choose a backup to restore");
@@ -2617,22 +2766,25 @@ void MainWindow::restoreDeviceUi()
 	if (sl.empty()) {
 		return;
 	}
-	m_restoreFile = new QFile(sl.first());
-	bool result = m_restoreFile->open(QFile::ReadOnly);
-	if (!result) {
-		delete m_restoreFile;
-		m_restoreFile = nullptr;
-		SignetApplication::messageBox(QMessageBox::Warning, "Restore from a backup", "Couldn\u2019t open the backup file",
-			"Check that the file is still there and that you can read it.", this);
+	QString sealNote;
+	QByteArray data = readBackupFile(sl.first(), &sealNote);
+	if (data.isEmpty()) {
 		return;
 	}
-	if (m_restoreFile->size() != ::signetdev_device_block_size() * (::signetdev_device_num_data_blocks() + ::signetdev_device_num_root_blocks())) {
-		delete m_restoreFile;
-		m_restoreFile = nullptr;
+	if (data.size() != ::signetdev_device_block_size() * (::signetdev_device_num_data_blocks() + ::signetdev_device_num_root_blocks())) {
+		BackupSeal::wipe(data);
 		SignetApplication::messageBox(QMessageBox::Warning, "Restore from a backup", "This isn\u2019t a backup of this Signet",
 			"The file is the wrong size for a Signet backup, so nothing was restored. Choose another file.", this);
 		return;
 	}
+	if (m_restoreFile) {
+		delete m_restoreFile;
+	}
+	QBuffer *buffer = new QBuffer();
+	buffer->setData(data);
+	BackupSeal::wipe(data);
+	buffer->open(QIODevice::ReadOnly);
+	m_restoreFile = buffer;
 
 	if (m_deviceState == SignetApplication::STATE_UNINITIALIZED) {
 		// Nothing on it to lose.
@@ -2644,6 +2796,6 @@ void MainWindow::restoreDeviceUi()
 	QFileInfo fi(sl.first());
 	showConfirm(DeviceConfirm::Restore);
 	if (m_confirm) {
-		m_confirm->setRestoreFile(fi.fileName(), fi.lastModified());
+		m_confirm->setRestoreFile(fi.fileName(), fi.lastModified(), sealNote);
 	}
 }

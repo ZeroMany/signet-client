@@ -23,6 +23,7 @@ CLIENT = $$PWD/../..
 SOURCES += tst_hwkey.cpp \
         $$CLIENT/hwkey/loginkey.cpp \
         $$CLIENT/desktop/unlockmemory.cpp \
+        $$CLIENT/desktop/backupseal.cpp \
         $$CLIENT/../scrypt/crypto_scrypt.c \
         $$CLIENT/../scrypt/insecure_memzero.c \
         $$CLIENT/../scrypt/sha256.c \

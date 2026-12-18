@@ -402,6 +402,12 @@ void HardwareKeyDialog::signetdevCmdResp(signetdevCmdRespInfo info)
 				"Backups made before today can still be opened with the password alone, so store "
 				"or delete them with that in mind.\n\nKeep the slot's secret or your backup "
 				"YubiKey somewhere safe and separate from your Signet.");
+		MainWindow *mw = SignetApplication::get()->mainWindow();
+		if (m_pendingAction != ACTION_REFRESH && mw &&
+		    mw->getSettings()->backupSeal.mode == BackupSeal::MODE_YUBIKEY) {
+			msg += "\n\nNew backups are still sealed with the YubiKey set up before. To seal them "
+			       "differently, set sealing up again under Device and backups, Seal backups.";
+		}
 		QMessageBox *box = SignetApplication::messageBoxError(QMessageBox::Information, TITLE, msg, this);
 		connect(box, SIGNAL(finished(int)), this, SLOT(close()));
 	} break;
