@@ -20,14 +20,14 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # Qt 5.15.2 is the newest Qt 5 with free Android downloads. Its C++ code
-  # needs Android NDK r21. The Java/packaging side uses a newer Gradle and
-  # Android Gradle plugin (client/android/package) so the app can target
-  # Android 14 (API 34).
-  QT_VERSION: '5.15.2'
-  NDK_VERSION: '21.4.7075529'
-  ANDROID_PLATFORM: android-34
-  BUILD_TOOLS: '34.0.0'
+  # Qt 6.12, a long-term support release. It runs on Android 9 and later
+  # and is made for Android 17 (API 37). These are the NDK, SDK platform
+  # and build tools that Qt 6.12 is built and tested with (Qt's
+  # "Configure development environment" page).
+  QT_VERSION: '6.12.1'
+  NDK_VERSION: '30.0.16248370'
+  ANDROID_PLATFORM: android-37
+  BUILD_TOOLS: '37.0.0'
 
 jobs:
   apk:
@@ -42,21 +42,29 @@ jobs:
         run: |
           SDKMANAGER="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKMANAGER" --licenses > /dev/null || true
-          "$SDKMANAGER" --install "ndk;$NDK_VERSION" "platforms;$ANDROID_PLATFORM" "build-tools;$BUILD_TOOLS" > /dev/null
+          # Android 17's SDK can be listed as android-37 or android-37.0.
+          "$SDKMANAGER" --list > sdk-list.txt
+          grep -o "platforms;android-3[0-9][.0-9a-zA-Z-]*" sdk-list.txt | sort -u
+          PLATFORM=$(grep -o "platforms;$ANDROID_PLATFORM[.0-9]*" sdk-list.txt | sort -u | head -1 | cut -d';' -f2)
+          test -n "$PLATFORM"
+          "$SDKMANAGER" --install "ndk;$NDK_VERSION" "platforms;$PLATFORM" "build-tools;$BUILD_TOOLS" > /dev/null
+          echo "ANDROID_PLATFORM=$PLATFORM" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=$ANDROID_SDK_ROOT/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
 
-      # Java 17, which Gradle 7.6 and the Android Gradle plugin 7.4 need.
+      # Java 21, which Qt 6.12 asks for (Gradle 9 and the Android Gradle
+      # plugin 9 need at least 17).
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
+      # Qt for Android, plus the desktop Qt whose tools (like
+      # androiddeployqt) build it.
       - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
         with:
           version: ${{ env.QT_VERSION }}
-          host: linux
           target: android
-          arch: android
+          arch: android_arm64_v8a
           cache: true
 
       - name: Build
@@ -70,7 +78,9 @@ jobs:
         run: |
           cd build
           make install INSTALL_ROOT=android-build
-          androiddeployqt --input android-signet-deployment-settings.json \
+          # Qt 6 keeps androiddeployqt with the desktop Qt.
+          ADQ=$(command -v androiddeployqt || echo "$QT_HOST_PATH/bin/androiddeployqt")
+          "$ADQ" --input android-signet-deployment-settings.json \
             --output android-build \
             --android-platform $ANDROID_PLATFORM \
             --jdk "$JAVA_HOME" \
@@ -84,6 +94,23 @@ jobs:
           echo "version.pri: $want"
           grep -o 'android:versionName="[^"]*"' build/android-build/AndroidManifest.xml
           grep -qF "android:versionName=\"$want\"" build/android-build/AndroidManifest.xml
+
+      # Newer phones (some with Android 15 and later) use 16 KB memory
+      # pages, and only load an app's code if it's laid out for them.
+      - name: Check the app runs on phones with 16 KB memory pages
+        run: |
+          "$ANDROID_SDK_ROOT/build-tools/$BUILD_TOOLS/zipalign" -c -P 16 4 signet-android.apk
+          READELF=$(ls "$ANDROID_NDK_ROOT"/toolchains/llvm/prebuilt/*/bin/llvm-readelf)
+          mkdir apk-libs && unzip -q -o signet-android.apk 'lib/*' -d apk-libs
+          bad=0
+          for so in apk-libs/lib/*/*.so; do
+            align=$("$READELF" -lW "$so" | awk '$1 == "LOAD" { print $NF }' | sort -u)
+            for a in $align; do
+              if [ $((a)) -lt 16384 ]; then echo "$so: $a"; bad=1; fi
+            done
+          done
+          echo "Checked $(ls apk-libs/lib/*/*.so | wc -l) libraries"
+          exit $bad
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -102,14 +129,16 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install Qt and a virtual screen
+      # The same Qt as the app, for the computer.
+      - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: ${{ env.QT_VERSION }}
+          cache: true
+
+      - name: Install a virtual screen
         run: |
           sudo apt-get update
-          sudo apt-get install -y qtbase5-dev qt5-qmake qtdeclarative5-dev \
-            qtquickcontrols2-5-dev libqt5svg5-dev qml-module-qtquick2 \
-            qml-module-qtquick-window2 qml-module-qtquick-layouts \
-            qml-module-qtquick-controls2 qml-module-qtquick-templates2 \
-            xvfb fonts-roboto
+          sudo apt-get install -y xvfb fonts-roboto libxcb-cursor0
 
       - name: Build the screen tests
         run: |

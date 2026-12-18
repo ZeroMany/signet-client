@@ -1,5 +1,5 @@
 import QtQuick 2.12
-import QtQuick.Controls 2.12
+import QtQuick.Controls.Basic
 import "."
 
 // An on/off switch in the accent color, 52 by 32 like Android's own.

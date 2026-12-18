@@ -17,7 +17,6 @@ import android.util.Log;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-import org.qtproject.qt5.android.QtNative;
 
 /*
  * Reaches a YubiKey plugged in over USB, for phones or USB hubs where the
@@ -91,7 +90,7 @@ public class YubiKeyUsb {
 	// Doesn't ask for permission or open it. The unlock screen then
 	// doesn't warn about NFC being off.
 	public static boolean isPluggedIn() {
-		Activity activity = QtNative.activity();
+		Activity activity = SignetActivity.current();
 		if (activity == null) {
 			return false;
 		}
@@ -111,7 +110,7 @@ public class YubiKeyUsb {
 	// OPEN_DENIED if a key is there but the user didn't allow it.
 	public static int open() {
 		close();
-		Activity activity = QtNative.activity();
+		Activity activity = SignetActivity.current();
 		if (activity == null) {
 			return OPEN_NO_KEY;
 		}

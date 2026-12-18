@@ -5,8 +5,9 @@
 #include <QSettings>
 
 #ifdef Q_OS_ANDROID
-#include <QAndroidJniEnvironment>
-#include <QAndroidJniObject>
+#include <QJniEnvironment>
+#include <QJniObject>
+#include <QStyleHints>
 #endif
 
 namespace {
@@ -38,7 +39,7 @@ const char *USB_CLASS = "com/nthdimtech/YubiKeyUsb";
 
 void clearException()
 {
-	QAndroidJniEnvironment env;
+	QJniEnvironment env;
 	if (env->ExceptionCheck()) {
 		env->ExceptionClear();
 	}
@@ -48,7 +49,7 @@ void clearException()
 bool phoneIsDark()
 {
 #ifdef Q_OS_ANDROID
-	jboolean dark = QAndroidJniObject::callStaticMethod<jboolean>(ACTIVITY_CLASS, "isNightMode", "()Z");
+	jboolean dark = QJniObject::callStaticMethod<jboolean>(ACTIVITY_CLASS, "isNightMode", "()Z");
 	clearException();
 	return dark;
 #else
@@ -60,12 +61,12 @@ int phoneNfcState()
 {
 #ifdef Q_OS_ANDROID
 	// A YubiKey plugged in over USB (through a hub) works without NFC.
-	jboolean usb = QAndroidJniObject::callStaticMethod<jboolean>(USB_CLASS, "isPluggedIn", "()Z");
+	jboolean usb = QJniObject::callStaticMethod<jboolean>(USB_CLASS, "isPluggedIn", "()Z");
 	clearException();
 	if (usb) {
 		return PhoneUi::NfcReady;
 	}
-	jint state = QAndroidJniObject::callStaticMethod<jint>(NFC_CLASS, "state", "()I");
+	jint state = QJniObject::callStaticMethod<jint>(NFC_CLASS, "state", "()I");
 	clearException();
 	// Same numbers as YubiKeyNfc.START_*.
 	switch (state) {
@@ -233,7 +234,7 @@ void PhoneUi::setTestState(int nfcState, bool systemDark)
 void PhoneUi::openNfcSettings()
 {
 #ifdef Q_OS_ANDROID
-	QAndroidJniObject::callStaticMethod<void>(ACTIVITY_CLASS, "openNfcSettings", "()V");
+	QJniObject::callStaticMethod<void>(ACTIVITY_CLASS, "openNfcSettings", "()V");
 	clearException();
 #endif
 }
@@ -267,8 +268,11 @@ void PhoneUi::applySystemBars()
 {
 #ifdef Q_OS_ANDROID
 	bool isLight = light();
+	// Tell Qt the app's look too. Otherwise Qt sets the bars' icons to the
+	// phone's own dark mode whenever that changes.
+	QGuiApplication::styleHints()->setColorScheme(isLight ? Qt::ColorScheme::Light : Qt::ColorScheme::Dark);
 	jint color = (jint)(isLight ? LIGHT_WINDOW : DARK_WINDOW);
-	QAndroidJniObject::callStaticMethod<void>(ACTIVITY_CLASS, "setBarColors", "(IZ)V", color, (jboolean)isLight);
+	QJniObject::callStaticMethod<void>(ACTIVITY_CLASS, "setBarColors", "(IZ)V", color, (jboolean)isLight);
 	clearException();
 #else
 	Q_UNUSED(DARK_WINDOW);
@@ -281,8 +285,8 @@ void PhoneUi::applySystemBars()
 void PhoneUi::applyScreenshotBlock()
 {
 #ifdef Q_OS_ANDROID
-	QAndroidJniObject::callStaticMethod<void>(ACTIVITY_CLASS, "setScreenshotsBlocked", "(Z)V",
-						  (jboolean)m_blockScreenshots);
+	QJniObject::callStaticMethod<void>(ACTIVITY_CLASS, "setScreenshotsBlocked", "(Z)V",
+					   (jboolean)m_blockScreenshots);
 	clearException();
 #endif
 }

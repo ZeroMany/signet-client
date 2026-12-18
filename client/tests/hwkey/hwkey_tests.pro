@@ -15,12 +15,8 @@ CONFIG += console testcase
 CONFIG -= app_bundle
 TARGET = hwkey_tests
 TEMPLATE = app
-# Qt 6 (the desktop apps) needs C++17; Qt 5 (the Android app) builds with C++11.
-greaterThan(QT_MAJOR_VERSION, 5) {
+# Qt 6 needs C++17.
 CONFIG += c++17
-} else {
-QMAKE_CXXFLAGS += -std=c++11
-}
 
 CLIENT = $$PWD/../..
 

@@ -502,7 +502,7 @@ int main(int argc, char *argv[])
 		qputenv("QT_QPA_PLATFORM", "offscreen");
 	}
 	if (qEnvironmentVariableIsEmpty("QT_QUICK_BACKEND")) {
-		QQuickWindow::setSceneGraphBackend(QSGRendererInterface::Software);
+		QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
 	}
 	QGuiApplication app(argc, argv);
 	QStringList args = app.arguments();

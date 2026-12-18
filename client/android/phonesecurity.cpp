@@ -1,7 +1,7 @@
 #include "phonesecurity.h"
 
-#include <QAndroidJniEnvironment>
-#include <QAndroidJniObject>
+#include <QJniEnvironment>
+#include <QJniObject>
 
 #include <sys/prctl.h>
 #include <sys/resource.h>
@@ -14,11 +14,11 @@ const char CLIPBOARD_CLASS[] = "com/nthdimtech/SignetClipboard";
 
 void copy(const QString &text, bool secret)
 {
-	QAndroidJniObject jtext = QAndroidJniObject::fromString(text);
-	QAndroidJniObject::callStaticMethod<void>(CLIPBOARD_CLASS, "copy", "(Ljava/lang/String;ZI)V",
-						  jtext.object<jstring>(), (jboolean)secret,
-						  (jint)(secret ? clipboardClearSeconds * 1000 : 0));
-	QAndroidJniEnvironment env;
+	QJniObject jtext = QJniObject::fromString(text);
+	QJniObject::callStaticMethod<void>(CLIPBOARD_CLASS, "copy", "(Ljava/lang/String;ZI)V",
+					   jtext.object<jstring>(), (jboolean)secret,
+					   (jint)(secret ? clipboardClearSeconds * 1000 : 0));
+	QJniEnvironment env;
 	if (env->ExceptionCheck()) {
 		env->ExceptionClear();
 	}
@@ -38,8 +38,8 @@ void copySecret(const QString &text)
 
 void clearClipboard()
 {
-	QAndroidJniObject::callStaticMethod<void>(CLIPBOARD_CLASS, "clearSecret", "()V");
-	QAndroidJniEnvironment env;
+	QJniObject::callStaticMethod<void>(CLIPBOARD_CLASS, "clearSecret", "()V");
+	QJniEnvironment env;
 	if (env->ExceptionCheck()) {
 		env->ExceptionClear();
 	}

@@ -1,5 +1,6 @@
-The Windows, Linux and Mac apps are built with Qt 6. The Android app is still
-built with Qt 5.15 (see `.github/workflows/android.yml`).
+Every app (Windows, Linux, Mac and Android) is built with Qt 6. The Android
+app uses Qt 6.12 and runs on Android 9 and later (see
+`.github/workflows/android.yml`).
 
 ### Automatic builds
 
@@ -107,11 +108,14 @@ Linux a second time with `qt_crypto`).
 The phone app's screens (`client/android/*.qml`) can be tried without a
 phone or a Signet. These tests open every screen in every state, in the
 dark and the light theme, with pretend accounts, and fail on any mistake in
-the screens. Like the Android app, they're built with Qt 5. On Linux (Ubuntu: `qtdeclarative5-dev`,
-`qml-module-qtquick-controls2`, `qml-module-qtquick-layouts` and `xvfb`):
+the screens. They need Qt 6, like the Android app (the automatic build uses
+the same Qt 6.12). On Ubuntu 24.04: `qt6-declarative-dev`, `qt6-svg-dev`,
+`qml6-module-qtquick-controls`, `qml6-module-qtquick-layouts`,
+`qml6-module-qtquick-window`, `qml6-module-qtquick-templates`,
+`qml6-module-qtqml-workerscript` and `xvfb`):
 
 	$ mkdir build-screens && cd build-screens
-	$ qmake ../client/tests/phone-ui/phone_ui_tests.pro CONFIG+=release
+	$ qmake6 ../client/tests/phone-ui/phone_ui_tests.pro CONFIG+=release
 	$ make
 	$ xvfb-run -a ./phone_ui_tests
 

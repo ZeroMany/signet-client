@@ -20,10 +20,10 @@ import android.provider.Settings;
 import android.util.Log;
 import android.view.View;
 import android.view.Window;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 
-import org.qtproject.qt5.android.QtNative;
-import org.qtproject.qt5.android.bindings.QtActivity;
+import org.qtproject.qt.android.bindings.QtActivity;
 
 /*
  * The app's main screen. Qt draws everything; this class only adds USB
@@ -47,6 +47,10 @@ public class SignetActivity extends QtActivity {
 	// PendingIntent.FLAG_MUTABLE (Android 12+). The system adds the
 	// device to the permission reply, so the intent must stay mutable.
 	private static final int FLAG_MUTABLE = 0x02000000;
+
+	// The open screen, for the static methods the C++ side calls (Qt 6
+	// keeps its own reference to it private).
+	private static volatile SignetActivity sCurrent;
 
 	private UsbManager mManager;
 	private PendingIntent mPermissionIntent;
@@ -76,6 +80,11 @@ public class SignetActivity extends QtActivity {
 			}
 		}
 	};
+
+	// The app's screen, or null while there is none.
+	static Activity current() {
+		return sCurrent;
+	}
 
 	private static boolean isSignet(UsbDevice device) {
 		return isOriginal(device) || isHC(device);
@@ -133,6 +142,8 @@ public class SignetActivity extends QtActivity {
 		// before anything is drawn. The C++ side lifts this if the user
 		// allows screenshots in Settings (setScreenshotsBlocked).
 		getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+		// Set before Qt starts the C++ side, which asks for it at once.
+		sCurrent = this;
 		super.onCreate(savedInstanceState);
 		mHandler = new Handler();
 		mManager = (UsbManager) getSystemService(Context.USB_SERVICE);
@@ -181,12 +192,15 @@ public class SignetActivity extends QtActivity {
 		}
 		closeDevice();
 		super.onDestroy();
+		if (sCurrent == this) {
+			sCurrent = null;
+		}
 	}
 
 	// The phone's dark mode (Android 10 and later), for the System theme.
 	// Called from the C++ side (client/android/phoneui.cpp).
 	public static boolean isNightMode() {
-		Activity activity = QtNative.activity();
+		Activity activity = current();
 		if (activity == null) {
 			return true;
 		}
@@ -197,7 +211,7 @@ public class SignetActivity extends QtActivity {
 	// Paints Android's status bar and navigation bar in the app's window
 	// color, with dark icons on the light theme.
 	public static void setBarColors(final int color, final boolean light) {
-		final Activity activity = QtNative.activity();
+		final Activity activity = current();
 		if (activity == null) {
 			return;
 		}
@@ -205,26 +219,51 @@ public class SignetActivity extends QtActivity {
 			@Override
 			public void run() {
 				Window window = activity.getWindow();
-				window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
-				window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
-				window.setStatusBarColor(color);
-				window.setNavigationBarColor(color);
 				View decor = window.getDecorView();
-				int flags = decor.getSystemUiVisibility();
-				// View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR (Android 6) and
-				// SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR (Android 8).
-				int lightBars = 0x2000 | (Build.VERSION.SDK_INT >= 26 ? 0x10 : 0);
-				flags = light ? (flags | lightBars) : (flags & ~lightBars);
-				decor.setSystemUiVisibility(flags);
+				// From Android 15 the bars are see-through and show the
+				// window's own background, so that gets the color too.
+				// (Qt keeps the app's screens clear of the bars.)
+				decor.setBackgroundColor(color);
+				if (Build.VERSION.SDK_INT < 35) {
+					setOldBarColors(window, color);
+				}
+				if (Build.VERSION.SDK_INT >= 30) {
+					WindowInsetsController bars = window.getInsetsController();
+					if (bars != null) {
+						int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS |
+							WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+						bars.setSystemBarsAppearance(light ? mask : 0, mask);
+					}
+				} else {
+					setOldBarIcons(decor, light);
+				}
 			}
 		});
+	}
+
+	// Android 14 and older paint the bars in the color they're given.
+	@SuppressWarnings("deprecation")
+	private static void setOldBarColors(Window window, int color) {
+		window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS |
+				  WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
+		window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+		window.setStatusBarColor(color);
+		window.setNavigationBarColor(color);
+	}
+
+	// Dark or light icons in the bars on Android 9 and 10.
+	@SuppressWarnings("deprecation")
+	private static void setOldBarIcons(View decor, boolean light) {
+		int lightBars = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+		int flags = decor.getSystemUiVisibility();
+		decor.setSystemUiVisibility(light ? (flags | lightBars) : (flags & ~lightBars));
 	}
 
 	// Turns screenshot blocking on or off (Settings > Block screenshots).
 	// With it on, screenshots and screen recordings of the app come out
 	// black and the recent-apps list shows a blank card.
 	public static void setScreenshotsBlocked(final boolean blocked) {
-		final Activity activity = QtNative.activity();
+		final Activity activity = current();
 		if (activity == null) {
 			return;
 		}
@@ -244,7 +283,7 @@ public class SignetActivity extends QtActivity {
 	// Opens Android's NFC switch: a small panel over the app on Android 10
 	// and later, else the NFC settings page.
 	public static void openNfcSettings() {
-		final Activity activity = QtNative.activity();
+		final Activity activity = current();
 		if (activity == null) {
 			return;
 		}

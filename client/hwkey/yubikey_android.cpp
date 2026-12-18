@@ -18,8 +18,8 @@
 #include "yubikeyhid.h"
 #include "loginkey.h"
 
-#include <QAndroidJniEnvironment>
-#include <QAndroidJniObject>
+#include <QJniEnvironment>
+#include <QJniObject>
 #include <QElapsedTimer>
 #include <QThread>
 
@@ -43,7 +43,7 @@ bool canceled(const QAtomicInt *cancel)
 	return cancel && cancel->loadAcquire() != 0;
 }
 
-void clearException(QAndroidJniEnvironment &env)
+void clearException(QJniEnvironment &env)
 {
 	if (env->ExceptionCheck()) {
 		env->ExceptionDescribe();
@@ -51,17 +51,18 @@ void clearException(QAndroidJniEnvironment &env)
 	}
 }
 
-jbyteArray toJava(QAndroidJniEnvironment &env, const QByteArray &data)
+jbyteArray toJava(QJniEnvironment &env, const QByteArray &data)
 {
-	jbyteArray a = env->NewByteArray(data.size());
+	jsize n = (jsize)data.size();
+	jbyteArray a = env->NewByteArray(n);
 	if (a) {
-		env->SetByteArrayRegion(a, 0, data.size(), (const jbyte *)data.constData());
+		env->SetByteArrayRegion(a, 0, n, (const jbyte *)data.constData());
 	}
 	return a;
 }
 
 // Overwrites a Java byte array before letting it go.
-void wipeJava(QAndroidJniEnvironment &env, jbyteArray a)
+void wipeJava(QJniEnvironment &env, jbyteArray a)
 {
 	if (!a) {
 		return;
@@ -82,20 +83,20 @@ public:
 	bool transmit(const QByteArray &apdu, QByteArray &reply) override
 	{
 		reply.clear();
-		QAndroidJniEnvironment env;
+		QJniEnvironment env;
 		jbyteArray in = toJava(env, apdu);
 		if (!in) {
 			clearException(env);
 			return false;
 		}
-		QAndroidJniObject out = QAndroidJniObject::callStaticObjectMethod(
+		QJniObject out = QJniObject::callStaticObjectMethod(
 			NFC_CLASS, "transceive", "([B)[B", in);
 		clearException(env);
 		wipeJava(env, in);
 		if (!out.isValid()) {
 			return false; // the key left the phone
 		}
-		jbyteArray arr = (jbyteArray)out.object();
+		jbyteArray arr = out.object<jbyteArray>();
 		jsize n = env->GetArrayLength(arr);
 		reply = QByteArray((int)n, 0);
 		env->GetByteArrayRegion(arr, 0, n, (jbyte *)reply.data());
@@ -114,19 +115,19 @@ class AndroidOtpDevice : public OtpHidDevice
 public:
 	~AndroidOtpDevice() override
 	{
-		QAndroidJniObject::callStaticMethod<void>(USB_CLASS, "close", "()V");
-		QAndroidJniEnvironment env;
+		QJniObject::callStaticMethod<void>(USB_CLASS, "close", "()V");
+		QJniEnvironment env;
 		clearException(env);
 	}
 	bool getFeature(unsigned char report[8]) override
 	{
-		QAndroidJniEnvironment env;
+		QJniEnvironment env;
 		jbyteArray a = env->NewByteArray(8);
 		if (!a) {
 			clearException(env);
 			return false;
 		}
-		jboolean ok = QAndroidJniObject::callStaticMethod<jboolean>(USB_CLASS, "getFeature", "([B)Z", a);
+		jboolean ok = QJniObject::callStaticMethod<jboolean>(USB_CLASS, "getFeature", "([B)Z", a);
 		clearException(env);
 		if (ok) {
 			env->GetByteArrayRegion(a, 0, 8, (jbyte *)report);
@@ -136,14 +137,14 @@ public:
 	}
 	bool setFeature(const unsigned char report[8]) override
 	{
-		QAndroidJniEnvironment env;
+		QJniEnvironment env;
 		jbyteArray a = env->NewByteArray(8);
 		if (!a) {
 			clearException(env);
 			return false;
 		}
 		env->SetByteArrayRegion(a, 0, 8, (const jbyte *)report);
-		jboolean ok = QAndroidJniObject::callStaticMethod<jboolean>(USB_CLASS, "setFeature", "([B)Z", a);
+		jboolean ok = QJniObject::callStaticMethod<jboolean>(USB_CLASS, "setFeature", "([B)Z", a);
 		clearException(env);
 		wipeJava(env, a);
 		return ok;
@@ -156,8 +157,8 @@ public:
 // YubiKey at a time; that is all we need.
 Status openOtpHidDevices(QList<OtpHidDevice *> &devices)
 {
-	jint rv = QAndroidJniObject::callStaticMethod<jint>(USB_CLASS, "open", "()I");
-	QAndroidJniEnvironment env;
+	jint rv = QJniObject::callStaticMethod<jint>(USB_CLASS, "open", "()I");
+	QJniEnvironment env;
 	if (env->ExceptionCheck()) {
 		clearException(env);
 		return STATUS_NO_KEY;
@@ -187,9 +188,9 @@ Status NfcYubiKey::challengeResponse(int slot, const QByteArray &challenge, QByt
 		return STATUS_ERROR;
 	}
 
-	jint started = QAndroidJniObject::callStaticMethod<jint>(NFC_CLASS, "start", "()I");
+	jint started = QJniObject::callStaticMethod<jint>(NFC_CLASS, "start", "()I");
 	{
-		QAndroidJniEnvironment env;
+		QJniEnvironment env;
 		if (env->ExceptionCheck()) {
 			clearException(env);
 			return STATUS_NO_NFC;
@@ -211,9 +212,9 @@ Status NfcYubiKey::challengeResponse(int slot, const QByteArray &challenge, QByt
 			result = STATUS_CANCELED;
 			break;
 		}
-		jboolean here = QAndroidJniObject::callStaticMethod<jboolean>(NFC_CLASS, "waitForTag", "(I)Z", (jint)100);
+		jboolean here = QJniObject::callStaticMethod<jboolean>(NFC_CLASS, "waitForTag", "(I)Z", (jint)100);
 		{
-			QAndroidJniEnvironment env;
+			QJniEnvironment env;
 			clearException(env);
 		}
 		if (!here) {
@@ -221,9 +222,9 @@ Status NfcYubiKey::challengeResponse(int slot, const QByteArray &challenge, QByt
 		}
 		NfcCard card;
 		Status s = otpApduChallenge(card, slot, challenge, response, serial);
-		QAndroidJniObject::callStaticMethod<void>(NFC_CLASS, "releaseTag", "()V");
+		QJniObject::callStaticMethod<void>(NFC_CLASS, "releaseTag", "()V");
 		{
-			QAndroidJniEnvironment env;
+			QJniEnvironment env;
 			clearException(env);
 		}
 		if (s == STATUS_NO_KEY) {
@@ -241,9 +242,9 @@ Status NfcYubiKey::challengeResponse(int slot, const QByteArray &challenge, QByt
 		result = s;
 		break;
 	}
-	QAndroidJniObject::callStaticMethod<void>(NFC_CLASS, "stop", "()V");
+	QJniObject::callStaticMethod<void>(NFC_CLASS, "stop", "()V");
 	{
-		QAndroidJniEnvironment env;
+		QJniEnvironment env;
 		clearException(env);
 	}
 	if (result != STATUS_OK) {

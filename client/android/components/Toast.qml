@@ -1,5 +1,5 @@
 import QtQuick 2.12
-import QtQuick.Controls 2.12
+import QtQuick.Controls.Basic
 import "."
 
 // A note at the bottom of the screen: "Password copied", "Nothing was

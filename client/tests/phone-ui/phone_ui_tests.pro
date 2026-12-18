@@ -12,7 +12,7 @@ CONFIG += console testcase
 CONFIG -= app_bundle
 TARGET = phone_ui_tests
 TEMPLATE = app
-QMAKE_CXXFLAGS += -std=c++11
+CONFIG += c++17
 
 CLIENT = $$PWD/../..
 include($$CLIENT/version.pri)
