@@ -64,7 +64,8 @@
 #include "keyboardlayouttester.h"
 
 #include "signetapplication.h"
-#include "settingsdialog.h"
+#include "keyboardlayouttester.h"
+#include "settingspage.h"
 #include "import/keepassunlockdialog.h"
 #include "import/databaseimportcontroller.h"
 #include "import/keepassimporter.h"
@@ -235,31 +236,31 @@ MainWindow::MainWindow(QWidget *parent) :
 			 this, SLOT(logoutUi()));
 	addAction(m_logoutAction);
 
-	m_backupAction = m_deviceMenu->addAction("&Backup to file");
+	m_backupAction = m_deviceMenu->addAction("&Back up to a file\u2026");
 	QObject::connect(m_backupAction, SIGNAL(triggered(bool)),
 			 this, SLOT(backupDeviceUi()));
 
-	m_restoreAction = m_deviceMenu->addAction("Restore from file");
+	m_restoreAction = m_deviceMenu->addAction("Restore from a backup file\u2026");
 	QObject::connect(m_restoreAction, SIGNAL(triggered(bool)),
 			 this, SLOT(restoreDeviceUi()));
 
-	m_passwordSlots = m_deviceMenu->addAction("Password slots");
+	m_passwordSlots = m_deviceMenu->addAction("Password slots\u2026");
 	QObject::connect(m_passwordSlots, SIGNAL(triggered(bool)),
 			 this, SLOT(passwordSlotsUi()));
 
-	m_changePasswordAction = m_deviceMenu->addAction("Change master password");
+	m_changePasswordAction = m_deviceMenu->addAction("Change master password\u2026");
 	QObject::connect(m_changePasswordAction, SIGNAL(triggered(bool)),
 			 this, SLOT(changePasswordUi()));
 
-	m_hardwareKeyAction = m_deviceMenu->addAction("YubiKey...");
+	m_hardwareKeyAction = m_deviceMenu->addAction("YubiKey\u2026");
 	QObject::connect(m_hardwareKeyAction, SIGNAL(triggered(bool)),
 			 this, SLOT(hardwareKeyUi()));
 
-	m_eraseDeviceAction = m_deviceMenu->addAction("Reset");
+	m_eraseDeviceAction = m_deviceMenu->addAction("Reset\u2026");
 	QObject::connect(m_eraseDeviceAction, SIGNAL(triggered(bool)),
 			 this, SLOT(eraseDeviceUi()));
 
-	m_wipeDeviceAction = m_deviceMenu->addAction("Wipe");
+	m_wipeDeviceAction = m_deviceMenu->addAction("Wipe\u2026");
 	QObject::connect(m_wipeDeviceAction, SIGNAL(triggered(bool)),
 			 this, SLOT(wipeDeviceUi()));
 
@@ -341,15 +342,12 @@ QWidget *MainWindow::centered(QWidget *w, int maxWidth)
 void MainWindow::updateMenuBar()
 {
 #ifndef Q_OS_MACOS
-	// While the Signet is unlocked the sidebar has what the menus have.
-	bool unlockedView = m_loggedIn && m_loggedInWidget &&
-			    (m_deviceState == SignetApplication::STATE_LOGGED_IN ||
-			     m_deviceState == SignetApplication::STATE_LOGGED_IN_LOADING_ACCOUNTS ||
-			     m_deviceState == SignetApplication::STATE_BACKING_UP ||
-			     m_deviceState == SignetApplication::STATE_EXPORTING);
+	// No menu bar on Windows and Linux: unlocked, the sidebar has what
+	// the menus have, and locked, the corner of the page does.
 	if (menuBar()) {
-		menuBar()->setVisible(!unlockedView);
+		menuBar()->setVisible(false);
 	}
+	updateLockedCorner();
 #endif
 }
 
@@ -458,7 +456,8 @@ void MainWindow::signetdevReadBlockResp(signetdevCmdRespInfo info, QByteArray bl
 		int rc;
 		rc = m_backupFile->write(block);
 		if (rc == -1) {
-			QMessageBox * box = SignetApplication::messageBoxError(QMessageBox::Critical, "Backup database to file", "Failed to write to backup file", this);
+			QMessageBox * box = SignetApplication::messageBox(QMessageBox::Critical, "Back up your Signet", "The backup didn\u2019t finish",
+				"Signet couldn\u2019t write to the backup file, so it was removed. Check that the drive isn\u2019t full, then try again.", this);
 			connect(box, SIGNAL(finished(int)), this, SLOT(backupError()));
 			m_backupFile->close();
 			m_backupFile->remove();
@@ -538,7 +537,8 @@ void MainWindow::signetdevCmdResp(signetdevCmdRespInfo info)
 				if (sz == ::signetdev_device_block_size()) {
 					::signetdev_write_block(nullptr, &m_signetdevCmdToken, m_restoreBlock, block.data());
 				} else {
-					QMessageBox *box = SignetApplication::messageBoxError(QMessageBox::Critical, "Restore device", "Failed to read from source file", this);
+					QMessageBox *box = SignetApplication::messageBox(QMessageBox::Critical, "Restore from a backup", "The restore didn\u2019t finish",
+						"Signet couldn\u2019t read the backup file.", this);
 					connect(box, SIGNAL(finished(int)), this, SLOT(restoreError()));
 				}
 			} else {
@@ -602,7 +602,8 @@ void MainWindow::signetdevCmdResp(signetdevCmdRespInfo info)
 			if (sz == ::signetdev_device_block_size()) {
 				::signetdev_write_block(nullptr, &m_signetdevCmdToken, m_restoreBlock, block.data());
 			} else {
-				QMessageBox *box = SignetApplication::messageBoxError(QMessageBox::Critical, "Restore device", "Failed to read from source file", this);
+				QMessageBox *box = SignetApplication::messageBox(QMessageBox::Critical, "Restore from a backup", "The restore didn\u2019t finish",
+						"Signet couldn\u2019t read the backup file.", this);
 				connect(box, SIGNAL(finished(int)), this, SLOT(restoreError()));
 			}
 		} else {
@@ -1146,10 +1147,10 @@ void MainWindow::saveSettings()
 	QString configFileName = AppDirs::configDir() + "/config.json";
 	QFile configFile(configFileName);
 	if (!configFile.open(QFile::WriteOnly)) {
-		auto box = SignetApplication::get()->messageBoxError(QMessageBox::Warning, "Couldn't write settings",
-									"Failed to write settings file at " + configFileName,
-									this);
-		box->exec();
+		QMessageBox box(QMessageBox::Warning, "Settings", "Couldn\u2019t save the settings", QMessageBox::Ok, this);
+		box.setInformativeText("Signet couldn\u2019t write " + QDir::toNativeSeparators(configFileName) +
+				       ". Check that the folder exists and isn\u2019t read-only.");
+		box.exec();
 		return;
 	}
 	QJsonDocument doc;
@@ -1266,13 +1267,17 @@ void MainWindow::autoBackupCheck()
 				needToCreate = true;
 			}
 			if (needToCreate) {
-				QMessageBox *box = new QMessageBox(QMessageBox::Warning,
-								   "Backup database",
-								   "No local database backups have been made in the last " +
-								   QString::number(m_settings.localBackupInterval) +
-								   " days. Create a new backup?",
-								   QMessageBox::Yes | QMessageBox::No,
-								   this);
+				int days = m_settings.localBackupInterval;
+				QMessageBox *box = new QMessageBox(QMessageBox::Question, "Back up your Signet",
+								   "Back up your Signet now?",
+								   QMessageBox::Yes | QMessageBox::No, this);
+				box->setInformativeText(QString("There\u2019s no backup on this computer from the last %1 %2. "
+								"It goes in %3.")
+							.arg(days).arg(days == 1 ? "day" : "days")
+							.arg(QDir::toNativeSeparators(m_settings.localBackupPath)));
+				box->button(QMessageBox::Yes)->setText("Back up now");
+				box->button(QMessageBox::No)->setText("Not now");
+				box->setDefaultButton(QMessageBox::Yes);
 				int rc = box->exec();
 				box->deleteLater();
 				if (rc == QMessageBox::Yes) {
@@ -1286,15 +1291,17 @@ void MainWindow::autoBackupCheck()
 	if (m_settings.removableBackups) {
 		if (!m_settings.lastRemoveableBackup.isValid() ||
 		    m_settings.lastRemoveableBackup.daysTo(currentTime) > m_settings.removableBackupInterval) {
-			QMessageBox *box = new QMessageBox(QMessageBox::Warning,
-							   "Backup database",
-							   "No database backups have been made to removable volume " +
-							   m_settings.removableBackupVolume +
-							   " in the last " +
-							   QString::number(m_settings.removableBackupInterval) +
-							   " days. Create a new backup?",
-							   QMessageBox::Yes | QMessageBox::No,
-							   this);
+			int days = m_settings.removableBackupInterval;
+			QMessageBox *box = new QMessageBox(QMessageBox::Question, "Back up your Signet",
+							   "Back up your Signet to your USB drive?",
+							   QMessageBox::Yes | QMessageBox::No, this);
+			box->setInformativeText(QString("There\u2019s no backup on the drive named \u201c%1\u201d from the "
+							"last %2 %3.")
+						.arg(m_settings.removableBackupVolume).arg(days)
+						.arg(days == 1 ? "day" : "days"));
+			box->button(QMessageBox::Yes)->setText("Back up now");
+			box->button(QMessageBox::No)->setText("Not now");
+			box->setDefaultButton(QMessageBox::Yes);
 			connect(box, SIGNAL(finished(int)), this, SLOT(backupDatabasePromptDialogFinished(int)));
 			box->setWindowModality(Qt::WindowModal);
 			box->setAttribute(Qt::WA_DeleteOnClose);
@@ -1309,12 +1316,13 @@ void MainWindow::backupDatabasePromptDialogFinished(int rc)
 #if (QT_VERSION >= QT_VERSION_CHECK(5, 4, 0))
 	QDateTime currentTime = QDateTime::currentDateTime();
 	if (rc == QMessageBox::Yes) {
-		QMessageBox *box = new QMessageBox(QMessageBox::Information,
-						   "Load volume",
-						   "Insert and open volume " + m_settings.removableBackupVolume +
-						   " then click 'Ok' to start backup",
-						   QMessageBox::Ok | QMessageBox::Cancel,
-						   this);
+		QMessageBox *box = new QMessageBox(QMessageBox::Information, "Back up your Signet",
+						   "Plug in your USB drive",
+						   QMessageBox::Ok | QMessageBox::Cancel, this);
+		box->setInformativeText(QString("Plug in the drive named \u201c%1\u201d and wait until this computer "
+						"opens it, then press Back up.").arg(m_settings.removableBackupVolume));
+		box->button(QMessageBox::Ok)->setText("Back up");
+		box->setDefaultButton(QMessageBox::Ok);
 		int rc = box->exec();
 		box->deleteLater();
 		QStorageInfo storageInfo;
@@ -1337,7 +1345,7 @@ void MainWindow::backupDatabasePromptDialogFinished(int rc)
 					QString dirName = backupPathDir.dirName();
 					if (backupPathDir.cdUp()) {
 						backupPathDir.mkdir(dirName);
-						backupPathDir.setPath(m_settings.localBackupPath);
+						backupPathDir.setPath(backupPath);
 					}
 				}
 				if (backupPathDir.exists()) {
@@ -1345,25 +1353,17 @@ void MainWindow::backupDatabasePromptDialogFinished(int rc)
 					m_backupToRemovable = true;
 					backupDevice(backupFileName);
 				} else {
-					QMessageBox *box = new QMessageBox(QMessageBox::Warning,
-									   "Backup database",
-									   "Failed to create backup path",
-									   QMessageBox::Ok,
-									   this);
-					box->setWindowModality(Qt::WindowModal);
-					box->setAttribute(Qt::WA_DeleteOnClose);
-					box->show();
+					SignetApplication::messageBox(QMessageBox::Warning, "Back up your Signet",
+						"Couldn\u2019t make the backup folder",
+						QString("Signet couldn\u2019t make the folder %1 on the drive. Check that the drive isn\u2019t "
+							"full or locked, or choose another folder in Settings.")
+							.arg(QDir::toNativeSeparators(backupPath)), this);
 				}
 			} else {
-				QMessageBox *box = new QMessageBox(QMessageBox::Warning,
-								   "Backup database",
-								   "No open volume named " + m_settings.removableBackupVolume +
-								   " found",
-								   QMessageBox::Ok,
-								   this);
-				box->setWindowModality(Qt::WindowModal);
-				box->setAttribute(Qt::WA_DeleteOnClose);
-				box->show();
+				SignetApplication::messageBox(QMessageBox::Warning, "Back up your Signet",
+					"The USB drive isn\u2019t there",
+					QString("No drive named \u201c%1\u201d is plugged in, so nothing was backed up. The name "
+						"must match the one in Settings.").arg(m_settings.removableBackupVolume), this);
 			}
 		}
 	}
@@ -1574,42 +1574,41 @@ void MainWindow::loadSettings()
 		::signetdev_set_keymap(keyboardLayout.data(), keyboardLayout.size());
 	}
 
-	if (!configFile.exists()) {
-		QMessageBox *box = new QMessageBox(QMessageBox::Information, "Machine not configured",
-						   "Would you like to configure Signet for this system now?\n\n"
-						   "If you don't configure your system backups will not be enabled and Signet "
-						   "will use a standard English(US) keyboard which may prevent Signet from typing data "
-						   "correctly if you use a different keyboard layout.\n\n"
-						   "You can configure Signet later from "
-#ifdef Q_OS_MACOS
-						   "'Preferences'",
-#else
-						   "the 'File->Settings' menu option",
-#endif
-						   QMessageBox::No | QMessageBox::Yes,
+	bool firstRun = !configFile.exists();
+	if (firstRun) {
+		QMessageBox *box = new QMessageBox(QMessageBox::Information, "Set up Signet",
+						   "Set up Signet on this computer?", QMessageBox::Yes | QMessageBox::No,
 						   this);
+		box->setInformativeText("Turn on automatic backups and check the keyboard layout. Until then, "
+					"nothing is backed up, and the Signet types as if this computer had an "
+					"English (US) keyboard. You can also do this later in Settings.");
+		box->button(QMessageBox::Yes)->setText("Set up now");
+		box->button(QMessageBox::No)->setText("Later");
+		box->setDefaultButton(QMessageBox::Yes);
 		int rc = box->exec();
 		box->deleteLater();
 		if (rc == QMessageBox::Yes) {
-			SettingsDialog *config = new SettingsDialog(this, true);
+			SettingsWindow *config = new SettingsWindow(this, true);
 			config->exec();
 			config->deleteLater();
 		}
 		saveSettings();
 	}
 
+	// The first start already asked about the keyboard layout.
 	QLocale inputLocale = QApplication::inputMethod()->locale();
-	if ((inputLocale.language() != QLocale::English ||
+	if (!firstRun && (inputLocale.language() != QLocale::English ||
 		 inputLocale.country() != QLocale::UnitedStates)
 		&& inputLocale != QLocale::c() &&
 		!m_settings.keyboardLayouts.size()) {
-		QMessageBox *box = new QMessageBox(QMessageBox::Information, "Keyboard layout not configured",
-						   "Configure your keyboard layout?\n\n"
-						   "By default Signet uses a standard English(US) keyboard layout but your "
-						   "input locale is not English(US). If you don't configure your keyboard layout Signet "
-						   "may not function correctly.",
-						   QMessageBox::No | QMessageBox::Yes,
+		QMessageBox *box = new QMessageBox(QMessageBox::Information, "Keyboard layout",
+						   "Set up the keyboard layout?", QMessageBox::Yes | QMessageBox::No,
 						   this);
+		box->setInformativeText("This computer seems to use a keyboard layout other than English (US). "
+					"Until you set it up, the Signet may type some characters wrong.");
+		box->button(QMessageBox::Yes)->setText("Set up");
+		box->button(QMessageBox::No)->setText("Not now");
+		box->setDefaultButton(QMessageBox::Yes);
 		connect(box, SIGNAL(finished(int)), this, SLOT(keyboardLayoutNotConfiguredDialogFinished(int)));
 		box->setWindowModality(Qt::WindowModal);
 		box->setAttribute(Qt::WA_DeleteOnClose);
@@ -1667,6 +1666,83 @@ void MainWindow::setCentralPage(QWidget *w)
 	QStackedWidget *stack = new QStackedWidget();
 	stack->addWidget(w);
 	setCentralWidget(stack);
+#ifndef Q_OS_MACOS
+	// Windows and Linux have no menu bar: the locked pages carry what it
+	// had in their top right corner.
+	if (UnlockPage *page = qobject_cast<UnlockPage *>(w)) {
+		page->setCorner(makeLockedCorner());
+		updateLockedCorner();
+	}
+#endif
+}
+
+QWidget *MainWindow::makeLockedCorner()
+{
+	QWidget *corner = new QWidget();
+	QHBoxLayout *row = new QHBoxLayout(corner);
+	row->setContentsMargins(0, 0, 0, 0);
+	row->setSpacing(Theme::px(4));
+	auto cornerButton = [row](const QString &text, const QString &icon) {
+		ThemeButton *b = new ThemeButton(text, ThemeButton::Plain);
+		b->setIconName(icon);
+		b->setMetrics(34, 9, 13, 12);
+		b->setFocusPolicy(Qt::TabFocus);
+		row->addWidget(b);
+		return b;
+	};
+	m_cornerDevice = cornerButton("Signet", "device");
+	m_cornerDevice->setTrailingIcon("chevron");
+	m_cornerDevice->setAccessibleName("Signet menu");
+	connect(m_cornerDevice, &QAbstractButton::clicked, this, &MainWindow::showLockedDeviceMenu);
+	m_cornerSettings = cornerButton("Settings", "settings");
+	connect(m_cornerSettings, SIGNAL(clicked()), this, SLOT(openSettingsUi()));
+	ThemeButton *about = cornerButton("About", "info");
+	about->setAccessibleName("About Signet");
+	connect(about, SIGNAL(clicked()), this, SLOT(aboutUi()));
+	return corner;
+}
+
+QList<QAction *> MainWindow::lockedDeviceActions() const
+{
+	QList<QAction *> actions;
+	if (!m_deviceMenu->isEnabled()) {
+		return actions;
+	}
+	for (QAction *a : m_deviceMenu->actions()) {
+		// Lock is for the unlocked window, where it's in the sidebar.
+		if (a != m_logoutAction && a->isVisible() && !a->isSeparator()) {
+			actions.append(a);
+		}
+	}
+	return actions;
+}
+
+void MainWindow::updateLockedCorner()
+{
+	if (m_cornerDevice) {
+		m_cornerDevice->setVisible(!lockedDeviceActions().isEmpty());
+	}
+	if (m_cornerSettings) {
+		m_cornerSettings->setEnabled(m_fileMenu->isEnabled());
+	}
+}
+
+void MainWindow::showLockedDeviceMenu()
+{
+	if (!m_cornerDevice) {
+		return;
+	}
+	QMenu *menu = new QMenu(this);
+	menu->setAttribute(Qt::WA_DeleteOnClose);
+	for (QAction *a : lockedDeviceActions()) {
+		menu->addAction(a);
+	}
+	if (menu->isEmpty()) {
+		delete menu;
+		return;
+	}
+	QPoint below = m_cornerDevice->mapToGlobal(QPoint(0, m_cornerDevice->height() + Theme::px(4)));
+	menu->popup(below);
 }
 
 QStringList MainWindow::unlockStepsForDevice() const
@@ -1894,7 +1970,7 @@ void MainWindow::enterDeviceState(int state)
 			m_restoreAction->setVisible(true);
 		}
 		m_eraseDeviceAction->setVisible(true);
-		m_eraseDeviceAction->setText("Initialize");
+		m_eraseDeviceAction->setText("Set it up as new\u2026");
 
 		m_logoutAction->setDisabled(true);
 		m_backupAction->setVisible(false);
@@ -1944,7 +2020,7 @@ void MainWindow::enterDeviceState(int state)
 		m_changePasswordAction->setVisible(true);
 		m_hardwareKeyAction->setVisible(true);
 		m_eraseDeviceAction->setVisible(true);
-		m_eraseDeviceAction->setText("Reinitialize");
+		m_eraseDeviceAction->setText("Reset\u2026");
 		m_passwordSlots->setVisible(false);
 		m_backupAction->setVisible(false);
 		m_logoutAction->setDisabled(true);
@@ -2021,7 +2097,8 @@ void MainWindow::enterDeviceState(int state)
 
 	bool fileActionsEnabled = (m_deviceState == SignetApplication::STATE_LOGGED_IN);
 	m_exportMenu->menuAction()->setVisible(fileActionsEnabled);
-	m_settingsAction->setVisible(fileActionsEnabled);
+	// Settings works locked too, in a window of its own.
+	m_settingsAction->setVisible(m_deviceState != SignetApplication::STATE_BOOTLOADER);
 	m_importMenu->setDisabled(m_deviceState == SignetApplication::STATE_BOOTLOADER);
 	m_importKeePassAction->setEnabled(fileActionsEnabled);
 #ifdef Q_OS_UNIX
@@ -2065,11 +2142,18 @@ void MainWindow::openSettingsUi()
 		m_loggedInWidget->showSettingsPage();
 		return;
 	}
-	SettingsDialog *config = new SettingsDialog(this, false);
-	config->setWindowModality(Qt::WindowModal);
-	config->setAttribute(Qt::WA_DeleteOnClose);
-	connect(config, SIGNAL(finished(int)), this, SLOT(settingDialogFinished(int)));
-	config->show();
+	// Locked, or before the Signet is plugged in: the same page, in a
+	// window of its own.
+	if (m_settingsWindow) {
+		m_settingsWindow->raise();
+		m_settingsWindow->activateWindow();
+		return;
+	}
+	m_settingsWindow = new SettingsWindow(this);
+	m_settingsWindow->setWindowModality(Qt::WindowModal);
+	m_settingsWindow->setAttribute(Qt::WA_DeleteOnClose);
+	connect(m_settingsWindow, SIGNAL(finished(int)), this, SLOT(settingDialogFinished(int)));
+	m_settingsWindow->show();
 }
 
 void MainWindow::openBackupSettings()
@@ -2078,15 +2162,18 @@ void MainWindow::openBackupSettings()
 		m_loggedInWidget->showSettingsPage(true);
 	} else {
 		openSettingsUi();
+		if (m_settingsWindow) {
+			m_settingsWindow->page()->showBackups();
+		}
 	}
 }
 
 void MainWindow::settingDialogFinished(int rc)
 {
-	if (!rc) {
-		saveSettings();
-		restartAutoLockTimer();
-	}
+	Q_UNUSED(rc);
+	// Every change was saved as it was made; this is for the timer.
+	saveSettings();
+	restartAutoLockTimer();
 	refreshDevicePage();
 }
 
@@ -2112,7 +2199,9 @@ void MainWindow::resetDeviceUi()
 
 void MainWindow::abort()
 {
-	QMessageBox *box = SignetApplication::messageBoxError(QMessageBox::Critical, "Signet", "Unexpected device error. Press okay to exit.", this);
+	QMessageBox *box = SignetApplication::messageBox(QMessageBox::Critical, "Signet", "Something went wrong with the Signet",
+							  "It stopped answering as expected, so Signet will close. Unplug it, plug it back in, and open Signet again.", this);
+	box->button(QMessageBox::Ok)->setText("Close Signet");
 	connect(box, SIGNAL(finished(int)), this, SLOT(quit()));
 }
 
@@ -2510,7 +2599,7 @@ void MainWindow::backupDeviceUi()
 		}
 	}
 
-	QFileDialog * fd = new QFileDialog(this, "Backup device to file");
+	QFileDialog * fd = new QFileDialog(this, "Back up to another folder");
 	QStringList filters;
 	filters.append(backupFilter());
 	filters.append("*");
@@ -2535,17 +2624,17 @@ void MainWindow::backupDeviceUi()
 
 void MainWindow::exportCSVUi()
 {
-	QMessageBox warning(QMessageBox::Warning, "Export to CSV archive",
-		"The export file will contain all your passwords in plain, unencrypted text. "
-		"Anyone who can open the file can read them.\n\n"
-		"Save it somewhere private (not a folder synced to OneDrive, iCloud or similar) "
-		"and delete it as soon as you no longer need it.",
+	QMessageBox warning(QMessageBox::Warning, "Export to CSV", "Export your passwords to a file anyone can read?",
 		QMessageBox::Ok | QMessageBox::Cancel, this);
+	warning.setInformativeText("The file holds all your passwords as plain, unencrypted text. Save it "
+				   "somewhere private (not a folder synced to OneDrive, iCloud or similar) and "
+				   "delete it as soon as you\u2019re done with it.");
+	warning.button(QMessageBox::Ok)->setText("Choose where to save");
 	warning.setDefaultButton(QMessageBox::Cancel);
 	if (warning.exec() != QMessageBox::Ok) {
 		return;
 	}
-	QFileDialog *fd = new QFileDialog(this, "Export device to CSV archive");
+	QFileDialog *fd = new QFileDialog(this, "Export to CSV");
 	QStringList filters;
 	filters.append("*.zip");
 	filters.append("*");
@@ -2577,7 +2666,8 @@ void MainWindow::exportCSVUi()
 	}
 	m_backupZipFile = zipOpen(QFile::encodeName(sl.first()).constData(), APPEND_STATUS_CREATE);
 	if (!m_backupZipFile) {
-		SignetApplication::messageBoxError(QMessageBox::Warning, "Export to CSV archive", "Failed to create CSV archive", this);
+		SignetApplication::messageBox(QMessageBox::Warning, "Export to CSV", "Couldn\u2019t make the file",
+			"Signet couldn\u2019t create the CSV archive there. Choose another folder, then try again.", this);
 		return;
 	}
 	m_exportFileName = sl.first();
@@ -2664,7 +2754,7 @@ void MainWindow::importCSVUI()
 
 void MainWindow::restoreDeviceUi()
 {
-	QFileDialog *fd = new QFileDialog(this, "Restore device from file");
+	QFileDialog *fd = new QFileDialog(this, "Choose a backup to restore");
 	QStringList filters;
 	filters.append(backupFilter());
 	filters.append("*");
@@ -2687,13 +2777,15 @@ void MainWindow::restoreDeviceUi()
 	if (!result) {
 		delete m_restoreFile;
 		m_restoreFile = nullptr;
-		SignetApplication::messageBoxError(QMessageBox::Warning, "Restore device from file", "Failed to open backup file", this);
+		SignetApplication::messageBox(QMessageBox::Warning, "Restore from a backup", "Couldn\u2019t open the backup file",
+			"Check that the file is still there and that you can read it.", this);
 		return;
 	}
 	if (m_restoreFile->size() != ::signetdev_device_block_size() * (::signetdev_device_num_data_blocks() + ::signetdev_device_num_root_blocks())) {
 		delete m_restoreFile;
 		m_restoreFile = nullptr;
-		SignetApplication::messageBoxError(QMessageBox::Warning, "Restore device from file", "Backup file has wrong size", this);
+		SignetApplication::messageBox(QMessageBox::Warning, "Restore from a backup", "This isn\u2019t a backup of this Signet",
+			"The file is the wrong size for a Signet backup, so nothing was restored. Choose another file.", this);
 		return;
 	}
 

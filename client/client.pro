@@ -323,7 +323,6 @@ HEADERS += import/keepassunlockdialog.h \
 SOURCES += desktop/main.cpp \
         desktop/mainwindow.cpp \
         desktop/systemtray.cpp \
-        desktop/settingsdialog.cpp \
         desktop/keyboardlayouttester.cpp \
         desktop/about.cpp \
         desktop/resetdevice.cpp \
@@ -358,7 +357,6 @@ SOURCES += desktop/main.cpp \
 
 HEADERS +=  desktop/mainwindow.h \
         desktop/localsettings.h \
-        desktop/settingsdialog.h \
         desktop/keyboardlayouttester.h \
         desktop/about.h \
         desktop/systemtray.h \

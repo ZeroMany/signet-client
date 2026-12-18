@@ -1,6 +1,7 @@
 #ifndef SETTINGSPAGE_H
 #define SETTINGSPAGE_H
 
+#include <QDialog>
 #include <QList>
 #include <QPointer>
 #include <QWidget>
@@ -36,6 +37,10 @@ public:
 	// "Brass", "Tangerine", ... for the accent colors, in the order of
 	// Theme::accentChoices().
 	static QStringList accentNames();
+	// In its own window, while the Signet is locked or on the first
+	// start: the header doesn't link to Device and backups, which is
+	// only there once the Signet is unlocked.
+	void setStandalone(bool standalone);
 signals:
 	void deviceRequested();
 	void listSpacingChanged(bool compact);
@@ -67,6 +72,7 @@ private:
 	void updateIconPackText();
 	void restyleFields();
 	MainWindow *m_mainWindow;
+	bool m_standalone;
 	QScrollArea *m_scroll;
 	QLabel *m_headerText;
 
@@ -99,6 +105,26 @@ private:
 	PageUi::ToggleSwitch *m_tray;
 	PageUi::ToggleSwitch *m_portable;
 	QLabel *m_portableText;
+};
+
+//
+// The Settings page in a window of its own, with Done at the bottom.
+// For the first start of the app on a computer and while the Signet is
+// locked; once it's unlocked, Settings is a page in the main window.
+//
+class SettingsWindow : public QDialog
+{
+	Q_OBJECT
+public:
+	explicit SettingsWindow(MainWindow *mainWindow, bool firstRun = false);
+	SettingsPage *page() const
+	{
+		return m_page;
+	}
+protected:
+	void paintEvent(QPaintEvent *event) override;
+private:
+	SettingsPage *m_page;
 };
 
 #endif // SETTINGSPAGE_H

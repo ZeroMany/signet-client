@@ -408,6 +408,19 @@ QMessageBox *SignetApplication::messageBoxError(QMessageBox::Icon icon, const QS
 	return box;
 }
 
+QMessageBox *SignetApplication::messageBox(QMessageBox::Icon icon, const QString &title, const QString &headline,
+					       const QString &detail, QWidget *parent)
+{
+	QMessageBox *box = new QMessageBox(icon, title, headline, QMessageBox::Ok, parent);
+	if (!detail.isEmpty()) {
+		box->setInformativeText(detail);
+	}
+	box->setWindowModality(Qt::WindowModal);
+	box->setAttribute(Qt::WA_DeleteOnClose);
+	box->show();
+	return box;
+}
+
 QMessageBox *SignetApplication::messageBoxWarn(const QString &title, const QString &text, QWidget *parent)
 {
 	QMessageBox *box = new QMessageBox(QMessageBox::Warning, title, text, QMessageBox::Ok, parent);
@@ -433,7 +446,7 @@ void SignetApplication::trayActivated(QSystemTrayIcon::ActivationReason reason)
 	switch(reason) {
 	case QSystemTrayIcon::Context: {
 		QMenu *popup = new QMenu();
-		QAction *open_action = popup->addAction("&Open");
+		QAction *open_action = popup->addAction("&Open Signet");
 		QAction *quit_action = popup->addAction("Lock and e&xit");
 		connect(open_action, SIGNAL(triggered(bool)), m_main_window, SLOT(open()));
 		connect(quit_action, SIGNAL(triggered(bool)), m_main_window, SLOT(quit()));

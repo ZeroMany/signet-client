@@ -180,6 +180,9 @@ public:
 	// without use." 0 minutes: it doesn't lock by itself.
 	static QString footerText(int autoLockMinutes);
 	static void setFooterMinutes(int autoLockMinutes);
+	// A few buttons in the top right corner, over the page: Settings,
+	// the Signet's menu and About while it's locked. The page owns it.
+	void setCorner(QWidget *corner);
 
 	// Text in the card, in the design's sizes.
 	static QLabel *titleLabel(const QString &text, Qt::Alignment align = Qt::AlignHCenter);
@@ -187,9 +190,12 @@ public:
 	static QLabel *smallLabel(const QString &text, Qt::Alignment align = Qt::AlignHCenter);
 protected:
 	void paintEvent(QPaintEvent *event) override;
+	void resizeEvent(QResizeEvent *event) override;
 private:
+	void placeCorner();
 	QVBoxLayout *m_body;
 	QLabel *m_footer;
+	QWidget *m_corner;
 };
 
 // A page with a drawing, a title, a line of text and, if wanted, a

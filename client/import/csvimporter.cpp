@@ -41,7 +41,7 @@ struct csvData {
 
 void CSVImporter::start()
 {
-	QFileDialog fd(m_parent, "CSV Import");
+	QFileDialog fd(m_parent, "Import from CSV");
 	QStringList filters;
 	filters.append("CSV archive (*.zip)");
 	filters.append("CSV file (*.csv *.txt)");
@@ -77,8 +77,8 @@ void CSVImporter::start()
 			unzFile unzFile = unzOpen(fn.toLatin1().data());
 			if (unzFile == nullptr) {
 				SignetApplication::messageBoxError(QMessageBox::Warning,
-						"CSV Import",
-						"Failed to open zip file",
+						"Import from CSV",
+						"Couldn\u2019t open the zip file",
 						m_parent);
 				done(false);
 				return;
@@ -86,8 +86,8 @@ void CSVImporter::start()
 			if (UNZ_OK != unzGoToFirstFile(unzFile)) {
 				unzClose(unzFile);
 				SignetApplication::messageBoxError(QMessageBox::Warning,
-						"CSV Import",
-						"Error reading zip file",
+						"Import from CSV",
+						"Couldn\u2019t read the zip file",
 						m_parent);
 				done(false);
 				return;
@@ -120,8 +120,8 @@ void CSVImporter::start()
 					if (!readOk) {
 						unzClose(unzFile);
 						SignetApplication::messageBoxError(QMessageBox::Warning,
-								"CSV Import",
-								"A file in the zip is damaged or too large (over 50 MB)",
+								"Import from CSV",
+								"A file in the zip is damaged or larger than 50 MB",
 								m_parent);
 						done(false);
 						return;
@@ -144,8 +144,8 @@ void CSVImporter::start()
 				} else if (rc != UNZ_OK) {
 					unzClose(unzFile);
 					SignetApplication::messageBoxError(QMessageBox::Warning,
-							"CSV Import",
-							"Error reading zip file",
+							"Import from CSV",
+							"Couldn\u2019t read the zip file",
 							m_parent);
 					done(false);
 					return;
@@ -157,8 +157,8 @@ void CSVImporter::start()
 			if (!csvFile->open(QFile::ReadOnly)) {
 				csvFile->deleteLater();
 				auto mb = SignetApplication::messageBoxError(QMessageBox::Warning,
-						"CSV Import",
-						"Failed to open CSV file",
+						"Import from CSV",
+						"Couldn\u2019t open the CSV file",
 						m_parent);
 				connect(mb, SIGNAL(finished(int)), this, SLOT(failedToOpenCSVDialogFinished(int)));
 				return;
@@ -172,8 +172,8 @@ void CSVImporter::start()
 			csvFile = nullptr;
 			if (d->data.length() < 2) {
 				SignetApplication::messageBoxError(QMessageBox::Warning,
-						"CSV Import",
-						"CSV file has no entries",
+						"Import from CSV",
+						"There\u2019s nothing to import in this file",
 						m_parent);
 				delete d;
 				done(false);

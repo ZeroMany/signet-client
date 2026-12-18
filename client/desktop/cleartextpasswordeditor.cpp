@@ -182,6 +182,10 @@ void cleartextPasswordEditor::closeEvent(QCloseEvent *event)
                            QMessageBox::Yes |
                            QMessageBox::No,
                            this);
+		box->setInformativeText("If you don\u2019t, the slot stays as it was.");
+		box->button(QMessageBox::Yes)->setText("Save");
+		box->button(QMessageBox::No)->setText("Don\u2019t save");
+		box->setDefaultButton(QMessageBox::Yes);
 		connect(box, SIGNAL(finished(int)), this, SLOT(saveOnCloseDialogFinished(int)));
 		box->setWindowModality(Qt::WindowModal);
 		box->setAttribute(Qt::WA_DeleteOnClose);

@@ -683,7 +683,8 @@ protected:
 }
 
 UnlockPage::UnlockPage(QWidget *parent) :
-	QWidget(parent)
+	QWidget(parent),
+	m_corner(nullptr)
 {
 	QVBoxLayout *outer = new QVBoxLayout(this);
 	outer->setContentsMargins(0, 0, 0, 0);
@@ -732,6 +733,35 @@ void UnlockPage::paintEvent(QPaintEvent *event)
 	Q_UNUSED(event);
 	QPainter p(this);
 	p.fillRect(rect(), Theme::colors().window);
+}
+
+void UnlockPage::resizeEvent(QResizeEvent *event)
+{
+	QWidget::resizeEvent(event);
+	placeCorner();
+}
+
+void UnlockPage::setCorner(QWidget *corner)
+{
+	delete m_corner;
+	m_corner = corner;
+	if (corner) {
+		corner->setParent(this);
+		placeCorner();
+		corner->show();
+		corner->raise();
+	}
+}
+
+void UnlockPage::placeCorner()
+{
+	if (!m_corner) {
+		return;
+	}
+	m_corner->adjustSize();
+	QSize size = m_corner->sizeHint();
+	int margin = Theme::px(14);
+	m_corner->setGeometry(width() - size.width() - margin, margin, size.width(), size.height());
 }
 
 void UnlockPage::setFooter(const QString &text)

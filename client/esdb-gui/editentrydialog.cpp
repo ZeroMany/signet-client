@@ -117,7 +117,7 @@ void EditEntryDialog::setupBase()
 	}
 	m_buttons->addWidget(closeButton);
 
-	m_dataOversized = new errorText("Warning: this entry is too large. You must delete something to save it");
+	m_dataOversized = new errorText("This entry is too large to save. Make it shorter first.");
 	m_dataOversized->hide();
 }
 
@@ -148,7 +148,8 @@ void EditEntryDialog::oversizedDialog()
 	m_isOversized = true;
 	m_submitButton->setDisabled(true);
 	m_dataOversized->show();
-	SignetApplication::messageBoxWarn("Entry too large", "This entry is too large. You must delete something to save it", this);
+	SignetApplication::messageBox(QMessageBox::Warning, "Entry too large", "This entry is too large to save",
+		"Make it shorter, for example by removing notes or extra fields, then save again.", this);
 }
 
 void EditEntryDialog::submitButtonPressed()
@@ -304,10 +305,14 @@ void EditEntryDialog::closeEvent(QCloseEvent *event)
 {
 	if (m_changesMade && !m_isNew) {
 		QMessageBox *saveOnClose = new QMessageBox(QMessageBox::Question, windowTitle(),
-                "You have made changes. Do you want to save them",
+                "Save your changes?",
                 QMessageBox::Yes |
                 QMessageBox::No,
                 this);
+		saveOnClose->setInformativeText("If you don\u2019t, the changes to this entry are lost.");
+		saveOnClose->button(QMessageBox::Yes)->setText("Save");
+		saveOnClose->button(QMessageBox::No)->setText("Don\u2019t save");
+		saveOnClose->setDefaultButton(QMessageBox::Yes);
 		connect(saveOnClose, SIGNAL(finished(int)), this, SLOT(saveOnCloseDialogFinished(int)));
 		saveOnClose->setWindowModality(Qt::WindowModal);
 		saveOnClose->setAttribute(Qt::WA_DeleteOnClose);
