@@ -51,10 +51,8 @@
 #include <qt_windows.h>
 typedef BOOL(WINAPI*PProcessIdToSessionId)(DWORD,DWORD*);
 
-//For Signet we don't want multiple instances even across sessions
-#if 0
+// Signet: one instance per Windows session (see the constructor).
 static PProcessIdToSessionId pProcessIdToSessionId = 0;
-#endif
 #endif
 #if defined(Q_OS_UNIX)
 #include <sys/types.h>
