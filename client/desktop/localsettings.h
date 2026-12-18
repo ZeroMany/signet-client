@@ -7,6 +7,8 @@
 #include <QString>
 #include <QDateTime>
 
+#include "unlockmemory.h"
+
 extern "C" {
 #include "signetdev/host/signetdev.h"
 }
@@ -42,6 +44,8 @@ struct localSettings {
 	QString theme;  // "dark", "light" or "system"
 	// Smaller rows in the list of entries.
 	bool compactList;
+	// How each Signet seen here unlocks, newest first (see unlockmemory.h).
+	QList<UnlockMemory::Signet> knownSignets;
 };
 
 #endif // LOCALSETTINGS_H

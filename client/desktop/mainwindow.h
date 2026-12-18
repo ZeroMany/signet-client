@@ -76,6 +76,12 @@ class MainWindow : public QMainWindow
 public:
 	// Writes the settings to config.json (see appdirs.h for where).
 	void saveSettings();
+	// Before a login key is made from the connected Signet's settings:
+	// if they are weaker than this computer has seen (see unlockmemory.h),
+	// warns and returns true only if the person chooses to go on.
+	bool confirmUnlockSettings(const QString &title, QWidget *parent);
+	// Notes the connected Signet's settings after it unlocked.
+	void rememberUnlockedSignet();
 	explicit MainWindow(QWidget *parent = 0);
 	void closeEvent(QCloseEvent *event);
 	bool eventFilter(QObject *watched, QEvent *event);
@@ -138,6 +144,10 @@ private:
 	bool m_quitting;
 	// "Couldn't save the settings" was shown (it's shown once).
 	bool m_saveWarned;
+	// The connected Signet's id in the unlock note, and the one whose
+	// weaker settings the person chose to accept while the app runs.
+	QString m_connectedSignetId;
+	QString m_weakerConfirmedId;
 	QMenu *m_fileMenu;
 	QMenu *m_deviceMenu;
 	QStackedWidget *m_loggedInStack;
@@ -266,6 +276,7 @@ public:
 	void endButtonWait();
 	ButtonWaitWidget *beginButtonWait(QString action, bool longPress);
 private slots:
+	void keySettingsChanged();
 	void autoLockTimeout();
 	void systemLocking(int reason);
 	void lockForSystem();

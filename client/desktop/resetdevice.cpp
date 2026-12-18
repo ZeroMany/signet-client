@@ -238,8 +238,7 @@ void ResetDevice::signetdevGetProgressResp(signetdevCmdRespInfo info, signetdev_
 		break;
 	case INVALID_STATE: {
 		SignetApplication *app = SignetApplication::get();
-		app->setSalt(m_keyGenerator->getSalt());
-		app->setHashfn(m_keyGenerator->getHashfn());
+		app->setKeySettings(m_keyGenerator->getHashfn(), m_keyGenerator->getSalt());
 		// Done: say so here, and Continue goes on to unlocking.
 		m_finished = true;
 		m_progress->hide();

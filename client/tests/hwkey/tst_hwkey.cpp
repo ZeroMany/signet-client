@@ -20,6 +20,7 @@
 #include "hwkey/passwordstrength.h"
 #include "hwkey/yubikeyhid.h"
 #include "hwkey/yubikeyapdu.h"
+#include "desktop/unlockmemory.h"
 
 #ifdef QT_NETWORK_LIB
 #error "The YubiKey feature and its tests must not use the network module"
@@ -1576,6 +1577,102 @@ private slots:
 		LoginKeyBuilder b;
 		QCOMPARE(runBuilder(b, dev, "pw"), (int)STATUS_OK);
 		QCOMPARE(dev.login(b.takeKey()), (int)OKAY);
+	}
+
+	// ---- Remembering how each Signet unlocks (fix A6) ----
+
+	static UnlockMemory::Signet seen(const QByteArray &salt, bool yubiKey, unsigned log2N,
+					 int challenge = CHALLENGE_FROM_PASSWORD)
+	{
+		ScryptParams p;
+		p.log2N = log2N;
+		p.r = 8;
+		p.p = 1;
+		Config c;
+		c.required = yubiKey;
+		c.slot = 2;
+		c.padMode = PAD_VARIABLE;
+		c.challenge = challenge;
+		UnlockMemory::Signet s;
+		bool ok = UnlockMemory::describe(buildHashfn(p, c), salt, &s);
+		Q_ASSERT(ok);
+		Q_UNUSED(ok);
+		return s;
+	}
+
+	void unlockMemoryLearnsFirst()
+	{
+		QList<UnlockMemory::Signet> known;
+		QVERIFY(UnlockMemory::weakerReasons(known, seen(randomBytes(32), false, 15)).isEmpty());
+	}
+
+	void unlockMemoryWarnsWhenTheSameSignetAsksForLess()
+	{
+		QByteArray salt = randomBytes(32);
+		QList<UnlockMemory::Signet> known;
+		UnlockMemory::remember(known, seen(salt, true, 17));
+		QVERIFY(UnlockMemory::weakerReasons(known, seen(salt, true, 17)).isEmpty());
+		QVERIFY(UnlockMemory::weakerReasons(known, seen(salt, true, 18)).isEmpty());
+		QCOMPARE(UnlockMemory::weakerReasons(known, seen(salt, false, 17)).size(), 1);
+		QCOMPARE(UnlockMemory::weakerReasons(known, seen(salt, true, 15)).size(), 1);
+		QCOMPARE(UnlockMemory::weakerReasons(known, seen(salt, true, 17, CHALLENGE_FROM_SALT)).size(), 1);
+		QCOMPARE(UnlockMemory::weakerReasons(known, seen(salt, false, 15)).size(), 2);
+	}
+
+	void unlockMemoryKnowsARestoredSpare()
+	{
+		// A backup carries the salt, so a spare Signet restored from it
+		// is recognised, even after config.json was deleted and the main
+		// Signet unlocked once.
+		QByteArray salt = randomBytes(32);
+		QList<UnlockMemory::Signet> known;
+		UnlockMemory::remember(known, seen(salt, true, 17));
+		QVERIFY(UnlockMemory::weakerReasons(known, seen(salt, true, 17)).isEmpty());
+	}
+
+	void unlockMemoryChecksANewSaltAgainstTheStrongest()
+	{
+		QList<UnlockMemory::Signet> known;
+		UnlockMemory::remember(known, seen(randomBytes(32), true, 16));
+		UnlockMemory::remember(known, seen(randomBytes(32), false, 17));
+		// A new salt (a refresh on the phone, or a swapped Signet).
+		QVERIFY(UnlockMemory::weakerReasons(known, seen(randomBytes(32), true, 17)).isEmpty());
+		QCOMPARE(UnlockMemory::weakerReasons(known, seen(randomBytes(32), false, 17)).size(), 1);
+		QCOMPARE(UnlockMemory::weakerReasons(known, seen(randomBytes(32), true, 16)).size(), 1);
+	}
+
+	void unlockMemoryFollowsChangesMadeHere()
+	{
+		// Turning the YubiKey off in this app replaces the old note, so
+		// the next unlock doesn't warn.
+		QByteArray oldSalt = randomBytes(32);
+		QByteArray newSalt = randomBytes(32);
+		QList<UnlockMemory::Signet> known;
+		UnlockMemory::Signet before = seen(oldSalt, true, 17);
+		UnlockMemory::remember(known, before);
+		UnlockMemory::remember(known, seen(newSalt, false, 17), before.id);
+		QCOMPARE(known.size(), 1);
+		QVERIFY(UnlockMemory::weakerReasons(known, seen(newSalt, false, 17)).isEmpty());
+		QVERIFY(UnlockMemory::weakerReasons(known, seen(randomBytes(32), false, 17)).isEmpty());
+	}
+
+	void unlockMemoryRoundTrip()
+	{
+		QList<UnlockMemory::Signet> known;
+		for (int i = 0; i < 20; i++) {
+			UnlockMemory::remember(known, seen(randomBytes(32), i % 2 == 0, 15 + i % 4));
+		}
+		QCOMPARE(known.size(), 16);
+		QList<UnlockMemory::Signet> back = UnlockMemory::fromJson(UnlockMemory::toJson(known));
+		QCOMPARE(back.size(), known.size());
+		for (int i = 0; i < known.size(); i++) {
+			QCOMPARE(back.at(i).id, known.at(i).id);
+			QCOMPARE(back.at(i).yubiKey, known.at(i).yubiKey);
+			QCOMPARE(back.at(i).log2N, known.at(i).log2N);
+			QCOMPARE(back.at(i).challenge, known.at(i).challenge);
+		}
+		// The note holds no salt, only a short fingerprint of it.
+		QCOMPARE(known.first().id.size(), 16);
 	}
 };
 

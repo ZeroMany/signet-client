@@ -168,8 +168,7 @@ void ChallengeRefresh::signetdevCmdResp(signetdevCmdRespInfo info)
 
 	switch (info.resp_code) {
 	case OKAY:
-		SignetApplication::get()->setHashfn(m_newHashfn);
-		SignetApplication::get()->setSalt(m_newSalt);
+		SignetApplication::get()->setKeySettings(m_newHashfn, m_newSalt);
 		emit refreshed();
 		emit notify("YubiKey challenge refreshed",
 			    "Backups made before now use the old one until you back up again.");
