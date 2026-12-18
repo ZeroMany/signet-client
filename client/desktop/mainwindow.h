@@ -40,6 +40,8 @@ class ChallengeRefresh;
 class ButtonWaitWidget;
 class QFile;
 class LoginWindow;
+class SettingsWindow;
+class ThemeButton;
 class QProgressBar;
 class QMenu;
 class QStackedWidget;
@@ -144,6 +146,9 @@ private:
 	// The unlock card, while the Signet is locked. Its button press is
 	// shown in the card.
 	QPointer<LoginWindow> m_loginWindow;
+	QPointer<SettingsWindow> m_settingsWindow;
+	QPointer<ThemeButton> m_cornerDevice;
+	QPointer<ThemeButton> m_cornerSettings;
 	// Where the button prompt is shown.
 	enum WaitHost {
 		WaitNone,
@@ -286,6 +291,10 @@ private:
 	void setCentralStack(QWidget *w);
 	// A page that lays itself out (the unlock pages), filling the window.
 	void setCentralPage(QWidget *w);
+	QWidget *makeLockedCorner();
+	QList<QAction *> lockedDeviceActions() const;
+	void updateLockedCorner();
+	void showLockedDeviceMenu();
 	// Puts a page of the older look in a centered column, so it doesn't
 	// sit in the corner of the bigger window.
 	static QWidget *centered(QWidget *w, int maxWidth = 560);

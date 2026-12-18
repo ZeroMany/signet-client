@@ -409,20 +409,21 @@ void LoggedInWidget::signetdevReadAllUIdsResp(signetdevCmdRespInfo info, int uid
 	m_loadingProgress->setValue(m_loadingProgress->maximum() - info.messages_remaining);
 	if (!info.messages_remaining) {
 		if (m_populatingCantRead) {
-			SignetApplication::messageBoxError(QMessageBox::Warning,
-							   "Unlocking",
-							   QString::number(m_populatingCantRead) +
-							   " entries could not be read because they were written by a newer client version."
-							   " You must upgrade your client to access all of your data",
-							   this);
+			int n = m_populatingCantRead;
+			SignetApplication::messageBox(QMessageBox::Warning, "Some entries can\u2019t be opened",
+				n == 1 ? QString("1 entry can\u2019t be opened") :
+					 QString("%1 entries can\u2019t be opened").arg(n),
+				"A newer version of the Signet app wrote them. They\u2019re kept on your Signet as they "
+				"are; update this app to open them.",
+				this);
 		}
 		if (m_populatingDamaged) {
-			SignetApplication::messageBoxError(QMessageBox::Warning,
-							   "Unlocking",
-							   QString::number(m_populatingDamaged) +
-							   " entries could not be read because their data on the device appears to be damaged."
-							   " They have been left untouched on the device",
-							   this);
+			int n = m_populatingDamaged;
+			SignetApplication::messageBox(QMessageBox::Warning, "Some entries are damaged",
+				n == 1 ? QString("1 entry couldn\u2019t be read") :
+					 QString("%1 entries couldn\u2019t be read").arg(n),
+				"Their data on the Signet seems to be damaged. They were left on the Signet as they are.",
+				this);
 		}
 		m_populatingCantRead = 0;
 		m_populatingDamaged = 0;
@@ -942,10 +943,9 @@ void LoggedInWidget::newEntryUI()
 	}
 	int id = getUnusedId();
 	if (id < 0) {
-		SignetApplication::messageBoxError(QMessageBox::Warning,
-						   "Account creation failed",
-						   "No space left on device",
-						   this);
+		SignetApplication::messageBox(QMessageBox::Warning, "New entry", "Your Signet is full",
+			"There\u2019s no room for another entry. Delete one you don\u2019t need, then try again.",
+			this);
 		return;
 	}
 	// With nothing matching the search, the search text becomes the name.

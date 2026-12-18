@@ -18,7 +18,7 @@ SIGNET_VERSION_PATCH = 0
 # version is then MAJOR.MINOR.PATCH everywhere (1.0.0), which is above
 # every alpha's 0.9.18.N.
 SIGNET_VERSION_ALPHA = 17
-SIGNET_RELEASE_DATE = 20261217
+SIGNET_RELEASE_DATE = 20261218
 
 # ---- Nothing to change below this line ----
 

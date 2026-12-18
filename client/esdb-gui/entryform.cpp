@@ -3,12 +3,12 @@
 #include "entryiconprovider.h"
 #include "entrylist.h"
 #include "pagewidgets.h"
+#include "paneldialog.h"
 #include "theme.h"
 #include "themebutton.h"
 
 #include <QBoxLayout>
 #include <QDialog>
-#include <QInputDialog>
 #include <QKeyEvent>
 #include <QMenu>
 #include <QGuiApplication>
@@ -284,11 +284,27 @@ void FolderPicker::openMenu()
 		return;
 	}
 	if (chosen == create) {
-		bool ok = false;
-		QString name = QInputDialog::getText(this, "New folder", "Folder name", QLineEdit::Normal,
-						     QString(), &ok).trimmed();
-		if (ok && !name.isEmpty()) {
-			pick(name);
+		PanelDialog dialog("New folder", "folder", "The entry goes in it once you save.", this);
+		QLineEdit *edit = dialog.addInput("Folder name");
+		dialog.setPrimary("Create folder");
+		dialog.primaryButton()->setEnabled(false);
+		dialog.finish(460, 280, 260);
+		ThemeButton *create = dialog.primaryButton();
+		connect(edit, &QLineEdit::textChanged, create, [create](const QString &text) {
+			create->setEnabled(!text.trimmed().isEmpty());
+		});
+		connect(edit, &QLineEdit::returnPressed, &dialog, [&dialog, edit]() {
+			if (!edit->text().trimmed().isEmpty()) {
+				dialog.accept();
+			}
+		});
+		connect(create, SIGNAL(clicked()), &dialog, SLOT(accept()));
+		edit->setFocus();
+		if (dialog.exec() == QDialog::Accepted) {
+			QString name = edit->text().trimmed();
+			if (!name.isEmpty()) {
+				pick(name);
+			}
 		}
 		return;
 	}

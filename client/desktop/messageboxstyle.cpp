@@ -77,6 +77,17 @@ void apply(QMessageBox *box)
 		box->layout()->setSpacing(Theme::px(14));
 	}
 
+	// "A short line\n\nMore about it": the short line becomes the title
+	// and the rest the text under it, like the boxes that set both.
+	if (box->informativeText().isEmpty() && box->textFormat() != Qt::RichText) {
+		QString all = box->text();
+		int split = all.indexOf("\n\n");
+		if (split > 0 && split <= 90 && !all.left(split).contains('\n')) {
+			box->setText(all.left(split));
+			box->setInformativeText(all.mid(split + 2).trimmed());
+		}
+	}
+
 	// With a second paragraph under it, the first line reads as a title.
 	QLabel *text = box->findChild<QLabel *>("qt_msgbox_label");
 	if (text) {

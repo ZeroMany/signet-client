@@ -26,6 +26,7 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QPainter>
+#include <QScreen>
 #include <QScrollArea>
 #include <QSignalBlocker>
 #include <QSpinBox>
@@ -319,6 +320,7 @@ QStringList SettingsPage::accentNames()
 SettingsPage::SettingsPage(MainWindow *mainWindow, QWidget *parent) :
 	QWidget(parent),
 	m_mainWindow(mainWindow),
+	m_standalone(false),
 	m_tray(nullptr),
 	m_portable(nullptr),
 	m_portableText(nullptr)
@@ -602,8 +604,19 @@ void SettingsPage::save()
 	m_mainWindow->saveSettings();
 }
 
+void SettingsPage::setStandalone(bool standalone)
+{
+	m_standalone = standalone;
+	updateHeaderText();
+}
+
 void SettingsPage::updateHeaderText()
 {
+	if (m_standalone) {
+		m_headerText->setText("Changes apply right away. These settings stay on this computer, not on the "
+				      "Signet.");
+		return;
+	}
 	m_headerText->setText(QString("Changes apply right away. These settings stay on this computer, not on the "
 				      "Signet. YubiKey and unlock options are under <a href=\"device\" style=\"color: %1; "
 				      "font-weight: 600; text-decoration: none\">Device and backups</a>.")
@@ -956,15 +969,61 @@ void SettingsPage::portableToggled(bool on)
 	QString oldDefault = on ? docsDefault : portableDefault;
 	QString newDefault = on ? portableDefault : docsDefault;
 	if (QDir::cleanPath(s->localBackupPath) == oldDefault) {
-		QMessageBox::StandardButton answer = QMessageBox::question(this, "Portable mode",
-			"Local backups are saved in " + QDir::toNativeSeparators(oldDefault) +
-			". Save new backups in " + QDir::toNativeSeparators(newDefault) +
-			" instead?\n\nBackups you already have stay where they are.",
-			QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
-		if (answer == QMessageBox::Yes) {
+		QMessageBox box(QMessageBox::Question, "Portable mode", "Move new backups too?",
+				QMessageBox::Yes | QMessageBox::No, this);
+		box.setInformativeText("Backups go in " + QDir::toNativeSeparators(oldDefault) + ". Save new ones in " +
+				       QDir::toNativeSeparators(newDefault) + " instead? Backups you already have stay "
+				       "where they are.");
+		box.button(QMessageBox::Yes)->setText("Move new backups");
+		box.button(QMessageBox::No)->setText("Keep the old folder");
+		box.setDefaultButton(QMessageBox::Yes);
+		if (box.exec() == QMessageBox::Yes) {
 			s->localBackupPath = newDefault;
 		}
 	}
 	save();
 	refresh();
+}
+
+SettingsWindow::SettingsWindow(MainWindow *mainWindow, bool firstRun) :
+	QDialog(mainWindow)
+{
+	setWindowTitle(firstRun ? "Set up Signet on this computer" : "Settings");
+	setAttribute(Qt::WA_StyledBackground, false);
+	QVBoxLayout *outer = new QVBoxLayout(this);
+	outer->setContentsMargins(0, 0, 0, 0);
+	outer->setSpacing(0);
+	m_page = new SettingsPage(mainWindow);
+	m_page->setStandalone(true);
+	outer->addWidget(m_page, 1);
+
+	QWidget *foot = new SettingRow(true, true);
+	QHBoxLayout *buttons = new QHBoxLayout(foot);
+	buttons->setContentsMargins(Theme::px(24), Theme::px(16), Theme::px(24), Theme::px(16));
+	buttons->setSpacing(Theme::px(12));
+	if (firstRun) {
+		QLabel *note = makeLabel("You can change these later under Settings.", 13, 400,
+					 Theme::colors().textSoft);
+		buttons->addWidget(note, 1);
+	} else {
+		buttons->addStretch(1);
+	}
+	ThemeButton *done = new ThemeButton("Done", ThemeButton::Primary);
+	done->setMetrics(40, 10, 14, 20);
+	connect(done, SIGNAL(clicked()), this, SLOT(accept()));
+	buttons->addWidget(done);
+	outer->addWidget(foot);
+	connect(Theme::Notifier::get(), SIGNAL(changed()), this, SLOT(update()));
+
+	QRect screen = mainWindow ? mainWindow->screen()->availableGeometry() : QRect(0, 0, 1280, 900);
+	resize(qMin(Theme::px(1000), screen.width() - Theme::px(40)),
+	       qMin(Theme::px(820), screen.height() - Theme::px(60)));
+	setMinimumSize(Theme::px(480), Theme::px(420));
+}
+
+void SettingsWindow::paintEvent(QPaintEvent *event)
+{
+	Q_UNUSED(event);
+	QPainter p(this);
+	p.fillRect(rect(), Theme::colors().window);
 }
