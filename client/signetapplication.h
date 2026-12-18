@@ -73,6 +73,12 @@ public:
 	{
 		return g_singleton;
 	}
+#ifndef Q_OS_ANDROID
+	MainWindow *mainWindow() const
+	{
+		return m_main_window;
+	}
+#endif
 private:
 	int m_iconPixelsDefault;
 	int m_textPixelsDefault;
@@ -236,6 +242,16 @@ public:
 		m_salt = salt;
 	}
 
+	// For new settings this app has just written to the Signet (a new
+	// password, YubiKey setting or challenge), not for what the Signet
+	// reports when it connects.
+	void setKeySettings(const QByteArray &hashfn, const QByteArray &salt)
+	{
+		m_hashfn = hashfn;
+		m_salt = salt;
+		emit keySettingsChanged();
+	}
+
 	void setKeyLength(int keyLength)
 	{
 		m_keyLength = keyLength;
@@ -284,6 +300,8 @@ signals:
 	void signetdevReadCleartextPassword(signetdevCmdRespInfo info, cleartext_pass pass);
 	void signetdevEvent(int event_type);
 	void signetdevTimerEvent(int seconds_remaining);
+	// See setKeySettings().
+	void keySettingsChanged();
 public slots:
 #ifndef Q_OS_ANDROID
 	void trayActivated(QSystemTrayIcon::ActivationReason reason);

@@ -43,6 +43,7 @@
 #include <QCoreApplication>
 #include <QDataStream>
 #include <QRegularExpression>
+#include <QStandardPaths>
 #include <QTime>
 
 #if defined(Q_OS_WIN)
@@ -91,8 +92,15 @@ QtLocalPeer::QtLocalPeer(QObject* parent, const QString &appId)
     socketName = QLatin1String("qtsingleapp-") + prefix
                  + QLatin1Char('-') + QString::number(idNum, 16);
 
-//For Signet we don't want multiple instances even across sessions
-#if 0
+    // Signet: one lock per user account (security review N19, fix A10).
+    // With a single fixed name in the shared temp folder, another account
+    // on the same computer could take the lock first and keep Signet from
+    // starting. Each account now gets its own name, kept where only that
+    // account can write:
+    //   Windows: the lock file is in the user's own %TEMP%, and the pipe
+    //            name gets the session id.
+    //   Linux:   lock and socket are in XDG_RUNTIME_DIR (/run/user/<uid>).
+    //   Mac:     the temp folder is already one of the user's own.
 #if defined(Q_OS_WIN)
     if (!pProcessIdToSessionId) {
         QLibrary lib("kernel32");
@@ -106,12 +114,24 @@ QtLocalPeer::QtLocalPeer(QObject* parent, const QString &appId)
 #else
     socketName += QLatin1Char('-') + QString::number(::getuid(), 16);
 #endif
+
+    QString dir = QDir(QDir::tempPath()).absolutePath();
+#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
+    // Empty unless the folder exists, belongs to this user and only this
+    // user can use it (Qt checks).
+    QString runtime = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
+    if (!runtime.isEmpty()) {
+        dir = QDir(runtime).absolutePath();
+    }
+#endif
+    QString lockName = dir + QLatin1Char('/') + socketName + QLatin1String("-lockfile");
+#if defined(Q_OS_UNIX)
+    // A full path puts the socket in the same folder (a bare name would
+    // put it in the shared temp folder).
+    socketName = dir + QLatin1Char('/') + socketName;
 #endif
 
     server = new QLocalServer(this);
-    QString lockName = QDir(QDir::tempPath()).absolutePath()
-                       + QLatin1Char('/') + socketName
-                       + QLatin1String("-lockfile");
     lockFile.setFileName(lockName);
     lockFile.open(QIODevice::ReadWrite);
 }
@@ -130,7 +150,9 @@ bool QtLocalPeer::isClient()
 #if defined(Q_OS_UNIX) && (QT_VERSION >= QT_VERSION_CHECK(4,5,0))
     // ### Workaround
     if (!res && server->serverError() == QAbstractSocket::AddressInUseError) {
-        QFile::remove(QDir::cleanPath(QDir::tempPath())+QLatin1Char('/')+socketName);
+        // A socket left behind by a copy that crashed: we hold the lock,
+        // so no other copy is using it.
+        QFile::remove(socketName);
         res = server->listen(socketName);
     }
 #endif

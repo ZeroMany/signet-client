@@ -463,6 +463,12 @@ void LoginWindow::doLogin()
 			return;
 		}
 	}
+	// A Signet that suddenly asks for less (no YubiKey, a lower unlock
+	// time) is stopped here, before anything is sent to it (fix A6).
+	if (!m_parent->confirmUnlockSettings("Unlock", this)) {
+		HwKey::wipe(secret);
+		return;
+	}
 	m_loggingIn = true;
 	m_preparingLogin = true;
 	showError(QString());
@@ -497,6 +503,7 @@ void LoginWindow::signetdevCmdResp(signetdevCmdRespInfo info)
 
 	switch (resp_code) {
 	case OKAY:
+		m_parent->rememberUnlockedSignet();
 		m_parent->setUnlockSteps(stepLabels());
 		clearInputs();
 		m_useRecovery = false;

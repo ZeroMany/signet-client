@@ -25,6 +25,7 @@
 #include <QJsonDocument>
 #include <QStandardPaths>
 #include "appdirs.h"
+#include "unlockmemory.h"
 #include "systemlockwatcher.h"
 #include "challengerefresh.h"
 #include "hwkey/loginkey.h"
@@ -180,6 +181,7 @@ MainWindow::MainWindow(QWidget *parent) :
 	QObject::connect(m_systemLockWatcher, SIGNAL(systemLocking(int)), this, SLOT(systemLocking(int)));
 
 	QObject::connect(&m_connectingTimer, SIGNAL(timeout()), this, SLOT(connectingTimer()));
+	QObject::connect(SignetApplication::get(), SIGNAL(keySettingsChanged()), this, SLOT(keySettingsChanged()));
 	m_openAccountsTimer.setSingleShot(true);
 	m_openAccountsTimer.setInterval(1500);
 	QObject::connect(&m_openAccountsTimer, SIGNAL(timeout()), this, SLOT(openAccountsNow()));
@@ -832,6 +834,9 @@ void MainWindow::signetdevStartupResp(signetdevCmdRespInfo info, signetdev_start
 	app->setSaltLength(saltLength);
 	app->setSalt(salt);
 	app->setHashfn(QByteArray((const char *)resp.hashfn, HASH_FN_SZ));
+	// Which Signet this is, as far as the app can tell (see unlockmemory.h).
+	UnlockMemory::Signet seen;
+	m_connectedSignetId = UnlockMemory::describe(app->getHashfn(), salt, &seen) ? seen.id : QString();
 	app->setKeyLength(keyLength);
 	app->setDBFormat(db_format);
 	app->setConnectedFirmwareVersion(resp.fw_major_version, resp.fw_minor_version, resp.fw_step_version);
@@ -992,6 +997,62 @@ void MainWindow::challengeRefreshFinished()
 	if (m_challengeRefresh) {
 		m_challengeRefresh->deleteLater();
 		m_challengeRefresh = nullptr;
+	}
+}
+
+bool MainWindow::confirmUnlockSettings(const QString &title, QWidget *parent)
+{
+	SignetApplication *app = SignetApplication::get();
+	UnlockMemory::Signet now;
+	if (!UnlockMemory::describe(app->getHashfn(), app->getSalt(), &now)) {
+		return true; // the unlock itself refuses settings it can't read
+	}
+	QStringList reasons = UnlockMemory::weakerReasons(m_settings.knownSignets, now);
+	if (reasons.isEmpty() || now.id == m_weakerConfirmedId) {
+		return true;
+	}
+	QMessageBox box(QMessageBox::Warning, title,
+			"This Signet asks for less than this computer has seen before", QMessageBox::NoButton,
+			parent ? parent : this);
+	box.setInformativeText(reasons.join(" ") + "\n\nIf you changed this yourself, for example on another "
+			       "computer or by restoring an older backup to this Signet, you can go on. If you "
+			       "didn\u2019t, stop: this may not be your Signet, or someone may have changed it. "
+			       "Nothing has been sent to it yet.");
+	QPushButton *stop = box.addButton("Stop", QMessageBox::RejectRole);
+	box.addButton("Go on anyway", QMessageBox::AcceptRole);
+	box.setDefaultButton(stop);
+	box.exec();
+	if (box.clickedButton() == stop) {
+		return false;
+	}
+	// Asked once per Signet while the app runs; a successful unlock
+	// then updates the note.
+	m_weakerConfirmedId = now.id;
+	return true;
+}
+
+void MainWindow::rememberUnlockedSignet()
+{
+	SignetApplication *app = SignetApplication::get();
+	UnlockMemory::Signet now;
+	if (UnlockMemory::describe(app->getHashfn(), app->getSalt(), &now)) {
+		UnlockMemory::remember(m_settings.knownSignets, now);
+		m_connectedSignetId = now.id;
+		saveSettings();
+	}
+}
+
+void MainWindow::keySettingsChanged()
+{
+	// This app has just changed the Signet's settings (new password,
+	// YubiKey or challenge), so they're expected: note them in place of
+	// the old ones, whose salt is gone.
+	SignetApplication *app = SignetApplication::get();
+	UnlockMemory::Signet now;
+	if (UnlockMemory::describe(app->getHashfn(), app->getSalt(), &now)) {
+		UnlockMemory::remember(m_settings.knownSignets, now, m_connectedSignetId);
+		m_connectedSignetId = now.id;
+		saveSettings();
 	}
 }
 
@@ -1194,6 +1255,7 @@ void MainWindow::saveSettings()
 	obj.insert("accentColor", QJsonValue(m_settings.accentColor));
 	obj.insert("theme", QJsonValue(m_settings.theme));
 	obj.insert("compactList", QJsonValue(m_settings.compactList));
+	obj.insert("knownSignets", UnlockMemory::toJson(m_settings.knownSignets));
 
 	QJsonObject keyboardLayouts;
 	for (QMap<QString, keyboardLayout>::iterator v = m_settings.keyboardLayouts.begin();
@@ -1335,6 +1397,7 @@ void MainWindow::loadSettings()
 	Theme::setMode(Theme::modeFromName(m_settings.theme));
 	QJsonValue compactList = obj.value("compactList");
 	m_settings.compactList = compactList.isBool() && compactList.toBool();
+	m_settings.knownSignets = UnlockMemory::fromJson(obj.value("knownSignets").toArray());
 	m_settings.pinnedEntries.clear();
 	QJsonValue pinnedEntries = obj.value("pinnedEntries");
 	if (pinnedEntries.isArray()) {

@@ -12,6 +12,7 @@ extern "C" {
 #include "entryform.h"
 #include "theme.h"
 
+#include "mainwindow.h"
 #include "touchprompt.h"
 #include "hwkey/loginkey.h"
 #include "hwkey/rekey.h"
@@ -167,6 +168,11 @@ void ChangeMasterPassword::changePasswordUi()
 					     HwKey::STATUS_WEAK_SETTINGS : HwKey::STATUS_BAD_SETTINGS), this);
 		return;
 	}
+	// The old password is turned into a login key with the Signet's
+	// settings, so the same check as for an unlock (fix A6).
+	if (app->mainWindow() && !app->mainWindow()->confirmUnlockSettings("Change master password", this)) {
+		return;
+	}
 
 	HwKey::Rekey::Request req;
 	req.oldPassword = m_oldPasswordEdit->text();
@@ -217,8 +223,7 @@ void ChangeMasterPassword::signetdevCmdResp(signetdevCmdRespInfo info)
 
 	switch (code) {
 	case OKAY: {
-		SignetApplication::get()->setHashfn(m_newHashfn);
-		SignetApplication::get()->setSalt(m_newSalt);
+		SignetApplication::get()->setKeySettings(m_newHashfn, m_newSalt);
 		emit saltChanged();
 		emit passwordChanged();
 		accept();

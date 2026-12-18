@@ -387,7 +387,10 @@ SettingsPage::SettingsPage(MainWindow *mainWindow, QWidget *parent) :
 		QString("After %1 seconds, and they\u2019re marked so clipboard history and sync leave them out.")
 		.arg(SafeActions::clipboardClearSeconds), false);
 	addFact(lc, "Opened passwords are forgotten",
-		"This app wipes them from memory 60 seconds after reading them from the Signet.", true);
+		"This app wipes them from memory 60 seconds after reading them from the Signet.", false);
+	addFact(lc, "Watches how your Signet unlocks",
+		"If a Signet suddenly stops asking for your YubiKey or asks for a lower unlock time, you\u2019re "
+		"warned before anything is sent to it.", true);
 	ll->addWidget(lock);
 	ll->addStretch(1);
 

@@ -13,6 +13,7 @@ extern "C" {
 #include "entryform.h"
 #include "pagewidgets.h"
 #include "theme.h"
+#include "mainwindow.h"
 #include "touchprompt.h"
 #include "hwkey/loginkey.h"
 #include "hwkey/rekey.h"
@@ -254,6 +255,11 @@ void HardwareKeyDialog::apply()
 		m_password->setFocus();
 		return;
 	}
+	// The password is turned into a login key with the Signet's settings,
+	// so the same check as for an unlock (fix A6).
+	if (app->mainWindow() && !app->mainWindow()->confirmUnlockSettings(TITLE, this)) {
+		return;
+	}
 
 	HwKey::Rekey::Request req;
 	req.oldPassword = m_password->text();
@@ -383,8 +389,7 @@ void HardwareKeyDialog::signetdevCmdResp(signetdevCmdRespInfo info)
 
 	switch (info.resp_code) {
 	case OKAY: {
-		SignetApplication::get()->setHashfn(m_newHashfn);
-		SignetApplication::get()->setSalt(m_newSalt);
+		SignetApplication::get()->setKeySettings(m_newHashfn, m_newSalt);
 		emit saltChanged();
 		QString msg = m_pendingAction == ACTION_DISABLE ?
 			QString("The YubiKey is now off. Your Signet unlocks with the master password alone.") :
