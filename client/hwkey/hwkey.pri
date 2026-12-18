@@ -6,14 +6,16 @@ SOURCES += $$PWD/yubikey.cpp \
         $$PWD/yubikeyhid_platform.cpp \
         $$PWD/yubikeyapdu.cpp \
         $$PWD/loginkeybuilder.cpp \
-        $$PWD/rekey.cpp
+        $$PWD/rekey.cpp \
+        $$PWD/passwordstrength.cpp
 
 HEADERS += $$PWD/loginkey.h \
         $$PWD/yubikey.h \
         $$PWD/yubikeyhid.h \
         $$PWD/yubikeyapdu.h \
         $$PWD/loginkeybuilder.h \
-        $$PWD/rekey.h
+        $$PWD/rekey.h \
+        $$PWD/passwordstrength.h
 
 android {
 # Phones: NFC (and USB through a hub) via Android's Java APIs. No PC/SC,

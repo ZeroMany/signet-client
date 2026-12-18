@@ -71,12 +71,11 @@ void LoginKeyJob::run()
 		return;
 	}
 
-	bool legacy = !hashfn.isEmpty() && hashfn.at(0) == HASHFN_SCRYPT_LEGACY;
 	ScryptParams scrypt;
 	Config cfg;
-	if (!legacy && !parseHashfn(hashfn, scrypt, cfg)) {
+	if (!parseHashfn(hashfn, scrypt, cfg)) {
 		wipe(password);
-		status = STATUS_BAD_SETTINGS;
+		status = hashfnTooWeak(hashfn) ? STATUS_WEAK_SETTINGS : STATUS_BAD_SETTINGS;
 		return;
 	}
 
@@ -101,7 +100,15 @@ void LoginKeyJob::run()
 		return;
 	}
 
-	QByteArray ch = challengeForSalt(salt);
+	// The newer recipe makes the challenge from the scrambled password
+	// too, so the YubiKey is asked only after scrypt has run.
+	QByteArray ch = challengeFor(cfg, salt, pwKey);
+	if (ch.size() != CHALLENGE_SIZE) {
+		wipe(pwKey);
+		wipe(recoverySecret);
+		status = STATUS_BAD_SETTINGS;
+		return;
+	}
 	QByteArray resp;
 	Status s;
 	if (!recoverySecret.isEmpty()) {

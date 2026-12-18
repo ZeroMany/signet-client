@@ -89,7 +89,7 @@ jobs:
 
       - name: Check the app's version
         run: |
-          # The same text the desktop About dialog shows, like "1.0 Alpha 1".
+          # The same text the desktop About dialog shows, like "1.0 Beta 1".
           want=$(sh .github/scripts/version-text.sh)
           echo "version.pri: $want"
           grep -o 'android:versionName="[^"]*"' build/android-build/AndroidManifest.xml

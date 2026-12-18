@@ -17,6 +17,7 @@
 #include "hwkey/yubikey.h"
 #include "hwkey/loginkeybuilder.h"
 #include "hwkey/rekey.h"
+#include "hwkey/passwordstrength.h"
 #include "hwkey/yubikeyhid.h"
 #include "hwkey/yubikeyapdu.h"
 
@@ -66,12 +67,13 @@ public:
 	QByteArray vaultKeyCt;
 	QByteArray vaultKey; // kept only so tests can check it survives
 
-	// A Signet set up with a password only, using fast scrypt settings.
+	// A Signet set up with a password only, using the quickest scrypt
+	// settings the app still accepts (unlock time 4).
 	static FakeSignet create(const QString &password)
 	{
 		FakeSignet s;
 		ScryptParams p;
-		p.log2N = 12;
+		p.log2N = MIN_LOG2N;
 		p.r = 8;
 		p.p = 1;
 		s.hashfn = buildHashfn(p, Config());
@@ -490,6 +492,10 @@ private slots:
 		QVERIFY(!parseHashfn(bad, sp, cfg));
 		bad = good; bad[1] = 4;                 // unsafe, far too little work
 		QVERIFY(!parseHashfn(bad, sp, cfg));
+		QVERIFY(hashfnTooWeak(bad));
+		QVERIFY(!hashfnTooWeak(good));
+		bad = good; bad[7] = 9;
+		QVERIFY(!hashfnTooWeak(bad));           // damaged, not weak
 		QVERIFY(!parseHashfn(good.left(6), sp, cfg));
 
 		// And nothing is produced for them.
@@ -497,6 +503,147 @@ private slots:
 		bad = good; bad[5] = 3;
 		passwordKey("pw", bad, randomBytes(32), KEY_LEN, key);
 		QVERIFY(key.isEmpty());
+	}
+
+	void weakHashingIsRefused()
+	{
+		// Unlock times 1 to 3 (N = 2^12 to 2^14) and the oldest fixed
+		// recipe: the app works out no key at all, so nothing is sent.
+		for (unsigned int log2N = 12; log2N < MIN_LOG2N; log2N++) {
+			ScryptParams p;
+			p.log2N = log2N;
+			p.r = 8;
+			p.p = 1;
+			for (bool yubiKey : {false, true}) {
+				Config c;
+				c.required = yubiKey;
+				c.slot = 2;
+				c.padMode = PAD_VARIABLE;
+				QByteArray h = buildHashfn(p, c);
+				ScryptParams sp;
+				Config cfg;
+				QVERIFY(!parseHashfn(h, sp, cfg));
+				QVERIFY(hashfnTooWeak(h));
+				QByteArray key;
+				passwordKey("pw", h, randomBytes(32), KEY_LEN, key);
+				QVERIFY(key.isEmpty());
+				LoginKeyBuilder b;
+				QSignalSpy spy(&b, SIGNAL(finished(int)));
+				b.start("pw", h, randomBytes(32), KEY_LEN);
+				QVERIFY(spy.wait(20000));
+				QCOMPARE(spy.first().first().toInt(), (int)STATUS_WEAK_SETTINGS);
+			}
+		}
+		QByteArray legacy(HASHFN_SIZE, 0);
+		QVERIFY(hashfnTooWeak(legacy));
+		QByteArray key;
+		passwordKey("pw", legacy, randomBytes(32), KEY_LEN, key);
+		QVERIFY(key.isEmpty());
+		QCOMPARE(m_key->calls.loadAcquire(), 0); // the YubiKey was never asked
+	}
+
+	void challengeDependsOnPassword()
+	{
+		QByteArray salt = randomBytes(32);
+		QByteArray pk1 = randomBytes(32);
+		QByteArray pk2 = pk1; pk2[0] = (char)(pk2.at(0) ^ 1);
+		QByteArray c1 = challengeForPassword(salt, pk1);
+		QCOMPARE(c1.size(), (int)CHALLENGE_SIZE);
+		QCOMPARE(c1, challengeForPassword(salt, pk1));          // stable
+		QVERIFY(c1 != challengeForPassword(salt, pk2));         // other password
+		QVERIFY(c1 != challengeForPassword(randomBytes(32), pk1)); // other salt
+		QVERIFY(c1 != challengeForSalt(salt));
+		QVERIFY(challengeForPassword(salt, QByteArray()).isEmpty());
+		char pad = c1.at(CHALLENGE_SIZE - 1);
+		QVERIFY(c1.at(CHALLENGE_DATA_SIZE - 1) != pad);
+		Config cfg;
+		cfg.challenge = CHALLENGE_FROM_SALT;
+		QCOMPARE(challengeFor(cfg, salt, pk1), challengeForSalt(salt));
+		cfg.challenge = CHALLENGE_FROM_PASSWORD;
+		QCOMPARE(challengeFor(cfg, salt, pk1), c1);
+		cfg.challenge = 7;
+		QVERIFY(challengeFor(cfg, salt, pk1).isEmpty());
+	}
+
+	void wrongPasswordAsksADifferentChallenge()
+	{
+		FakeSignet dev = FakeSignet::create("right");
+		enable(dev, "right");
+		// The YubiKey sees a different challenge for every password, so
+		// its answer for one guess is no use for the next.
+		QByteArray pkRight, pkWrong;
+		passwordKey("right", dev.hashfn, dev.salt, KEY_LEN, pkRight);
+		passwordKey("wrong", dev.hashfn, dev.salt, KEY_LEN, pkWrong);
+		QVERIFY(challengeForPassword(dev.salt, pkRight) != challengeForPassword(dev.salt, pkWrong));
+		LoginKeyBuilder b;
+		QCOMPARE(runBuilder(b, dev, "wrong"), (int)STATUS_OK);
+		QCOMPARE(dev.login(b.takeKey()), (int)BAD_PASSWORD);
+	}
+
+	void olderRecipeStillUnlocksAndMovesOnAtRefresh()
+	{
+		// A Signet set up by 1.0 Alpha 18 or earlier.
+		FakeSignet dev = FakeSignet::create("pw");
+		QByteArray pk;
+		passwordKey("pw", dev.hashfn, dev.salt, KEY_LEN, pk);
+		ScryptParams sp;
+		Config c;
+		QVERIFY(parseHashfn(dev.hashfn, sp, c));
+		c.required = true;
+		c.slot = 2;
+		c.padMode = PAD_VARIABLE;
+		c.challenge = CHALLENGE_FROM_SALT;
+		QByteArray oldHashfn = buildHashfn(sp, c);
+		QByteArray answer = softwareResponse(m_secret, challengeForSalt(dev.salt), PAD_VARIABLE);
+		QCOMPARE(dev.changeMasterPassword(pk, combine(pk, answer, KEY_LEN), oldHashfn, dev.salt), (int)OKAY);
+		QVERIFY(parseHashfn(dev.hashfn, sp, c));
+		QCOMPARE(c.challenge, (int)CHALLENGE_FROM_SALT);
+
+		LoginKeyBuilder b;
+		QCOMPARE(runBuilder(b, dev, "pw"), (int)STATUS_OK);
+		QCOMPARE(dev.login(b.takeKey()), (int)OKAY);
+
+		// A refresh (or a password change) moves it to the newer recipe.
+		Rekey r;
+		QCOMPARE(runRekey(r, refreshRequest(dev, "pw")), (int)STATUS_OK);
+		QCOMPARE(dev.changeMasterPassword(r.takeOldKey(), r.takeNewKey(), r.newHashfn(), r.newSalt()), (int)OKAY);
+		QVERIFY(parseHashfn(dev.hashfn, sp, c));
+		QCOMPARE(c.challenge, (int)CHALLENGE_FROM_PASSWORD);
+		QCOMPARE(c.slot, 2);
+		QCOMPARE(c.padMode, (int)PAD_VARIABLE);
+		LoginKeyBuilder after;
+		QCOMPARE(runBuilder(after, dev, "pw"), (int)STATUS_OK);
+		QCOMPARE(dev.login(after.takeKey()), (int)OKAY);
+		// The recovery secret still works after the move.
+		LoginKeyBuilder recovery;
+		QCOMPARE(runBuilder(recovery, dev, "pw", m_secret), (int)STATUS_OK);
+		QCOMPARE(dev.login(recovery.takeKey()), (int)OKAY);
+	}
+
+	void passwordStrength()
+	{
+		const char *weak[] = {
+			"password", "P@ssw0rd123", "Summer2024!", "Tr0ub4dor&3", "iloveyou2",
+			"Jennifer1990", "aaaaaaaaaaaaaaaa", "abcdefghijkl", "qwertyuiop123", "hunter2",
+			"12345678", "signet", "",
+		};
+		for (const char *pw : weak) {
+			PasswordStrength r = ratePassword(QString::fromUtf8(pw));
+			QVERIFY2(!r.acceptable(), pw);
+			QCOMPARE(r.label, QString("Too weak"));
+			QVERIFY(!r.advice.isEmpty());
+		}
+		const char *fine[] = {
+			"correct horse battery staple", "tulip anchor velvet orbit canyon",
+			"xK9$mQ2vL7#pR4", "Zr8kLp2Q",
+		};
+		for (const char *pw : fine) {
+			QVERIFY2(ratePassword(QString::fromUtf8(pw)).acceptable(), pw);
+		}
+		// Six random words: strong.
+		QCOMPARE(ratePassword("tulip anchor velvet orbit canyon lemon").rating, PASSWORD_STRONG);
+		// More words, never a lower rating.
+		QVERIFY(ratePassword("tulip anchor velvet").bits < ratePassword("tulip anchor velvet orbit").bits);
 	}
 
 	void challengeIsStableAndPadded()
@@ -686,7 +833,9 @@ private slots:
 		enable(dev, "pw");
 		QByteArray oldSalt = dev.salt;
 		QByteArray oldHashfn = dev.hashfn;
-		QByteArray oldChallenge = challengeForSalt(oldSalt);
+		QByteArray oldPk;
+		passwordKey("pw", dev.hashfn, dev.salt, KEY_LEN, oldPk);
+		QByteArray oldChallenge = challengeForPassword(oldSalt, oldPk);
 
 		// What an attacker could have recorded before the refresh.
 		LoginKeyBuilder before;
@@ -701,7 +850,9 @@ private slots:
 		// New salt and challenge, same settings. (login() below also
 		// checks the vault key inside is still the same one.)
 		QVERIFY(dev.salt != oldSalt);
-		QVERIFY(challengeForSalt(dev.salt) != oldChallenge);
+		QByteArray newPk;
+		passwordKey("pw", dev.hashfn, dev.salt, KEY_LEN, newPk);
+		QVERIFY(challengeForPassword(dev.salt, newPk) != oldChallenge);
 		QCOMPARE(dev.hashfn, oldHashfn);
 
 		// The same YubiKey still unlocks.
@@ -1275,7 +1426,7 @@ private slots:
 		}
 		const QByteArray secret = QByteArray::fromHex("0123456789abcdef0123456789abcdef01234567");
 		ScryptParams p;
-		p.log2N = 12;
+		p.log2N = 15;
 		p.r = 8;
 		p.p = 1;
 		Config c;
@@ -1283,42 +1434,69 @@ private slots:
 		c.slot = 2;
 		c.padMode = PAD_VARIABLE;
 		QByteArray hashfn = buildHashfn(p, c);
-		QCOMPARE(hexOf(hashfn), QString("020c0800010201010000000000000000"));
+		QCOMPARE(hexOf(hashfn), QString("020f0800010201020000000000000000"));
+		c.challenge = CHALLENGE_FROM_SALT;
+		QByteArray oldHashfn = buildHashfn(p, c);
+		QCOMPARE(hexOf(oldHashfn), QString("020f0800010201010000000000000000"));
 
 		QByteArray pk;
 		passwordKey(password, hashfn, salt, KEY_LEN, pk);
-		QCOMPARE(hexOf(pk), QString("56b83ab079a9fc25a700a5d01f17c13b49946fc8dcd466ce412d7a3aab08f72b"));
+		QCOMPARE(hexOf(pk), QString("43b1f465fa41f0a6ec7c15a6f48994bb8eee996aabf5a3b9602fdf76f18616fb"));
 
+		// The older recipe (Signets set up before 1.0 Beta 1): the
+		// challenge comes from the salt alone.
 		QByteArray ch = challengeForSalt(salt);
 		QCOMPARE(hexOf(ch), QString("5e84d8b57590c730f7eedc96810d3b90e3855277dc90970c8e34bdbe3211133a"
 					    "0000000000000000000000000000000000000000000000000000000000000000"));
-
 		QByteArray rv = softwareResponse(secret, ch, PAD_VARIABLE);
 		QByteArray rf = softwareResponse(secret, ch, PAD_FIXED64);
 		QCOMPARE(hexOf(rv), QString("38b531682ee9636008cdac6adc110050012e2332"));
 		QCOMPARE(hexOf(rf), QString("22790ec91a1a548251df0722f1e21021c133c232"));
-
 		QCOMPARE(hexOf(combine(pk, rv, KEY_LEN)),
-			 QString("d850b7b75aac6b89dfadb6a11a7491a3ebb48dd2eb7d2b5c238469bb479e615e"));
+			 QString("cbcabc5aaa5fb4a8df15adf964fbf582fe84151b3e58421bcba03f1682cd6730"));
 		QCOMPARE(hexOf(combine(pk, rf, KEY_LEN)),
-			 QString("78c5f430e5c856e66e7a561047c36b7b968af1758fbaa5fcf3df75ccf118b17d"));
+			 QString("893e6cd62f45227a6292600902ffe30f4f2f84436c317344e25950dc79ad79cd"));
+
+		// The newer recipe: the challenge comes from the salt and the
+		// scrambled password.
+		QByteArray ch2 = challengeForPassword(salt, pk);
+		QCOMPARE(hexOf(ch2), QString("ff08904b15a87eb1f158b73d75917c8976b965931cbaba8ab9a6533314a4b74f"
+					     "0000000000000000000000000000000000000000000000000000000000000000"));
+		QByteArray rv2 = softwareResponse(secret, ch2, PAD_VARIABLE);
+		QByteArray rf2 = softwareResponse(secret, ch2, PAD_FIXED64);
+		QCOMPARE(hexOf(rv2), QString("7f909315e08b33ad5c6b81dd740db7ed8f469a19"));
+		QCOMPARE(hexOf(rf2), QString("06ed368a79a2e108bcb7d03b868403ca39924972"));
+		QCOMPARE(hexOf(combine(pk, rv2, KEY_LEN)),
+			 QString("f2bee984b0027285d5e5433fc63de021ee99ad96867fa0c93500064e1edc586e"));
+		QCOMPARE(hexOf(combine(pk, rf2, KEY_LEN)),
+			 QString("4da6631248c68fb6d64ed8710292bfe2812522c310b06473c767bd3383f9bc8a"));
 
 		// The whole unlock path (as the login screen runs it) with a
-		// YubiKey holding that secret gives the same login key.
-		LoginKeyBuilder b;
-		QSignalSpy done(&b, SIGNAL(finished(int)));
-		b.start(password, hashfn, salt, KEY_LEN);
-		QVERIFY(done.wait(20000));
-		QCOMPARE(done.first().first().toInt(), (int)STATUS_OK);
-		QCOMPARE(hexOf(b.takeKey()), QString("d850b7b75aac6b89dfadb6a11a7491a3ebb48dd2eb7d2b5c238469bb479e615e"));
+		// YubiKey holding that secret gives the same login keys, for
+		// both recipes.
+		const struct {
+			QByteArray hashfn;
+			const char *key;
+		} cases[] = {
+			{oldHashfn, "cbcabc5aaa5fb4a8df15adf964fbf582fe84151b3e58421bcba03f1682cd6730"},
+			{hashfn, "f2bee984b0027285d5e5433fc63de021ee99ad96867fa0c93500064e1edc586e"},
+		};
+		for (const auto &k : cases) {
+			LoginKeyBuilder b;
+			QSignalSpy done(&b, SIGNAL(finished(int)));
+			b.start(password, k.hashfn, salt, KEY_LEN);
+			QVERIFY(done.wait(20000));
+			QCOMPARE(done.first().first().toInt(), (int)STATUS_OK);
+			QCOMPARE(hexOf(b.takeKey()), QString(k.key));
 
-		// And so does the recovery secret.
-		LoginKeyBuilder r;
-		QSignalSpy rdone(&r, SIGNAL(finished(int)));
-		r.start(password, hashfn, salt, KEY_LEN, secret);
-		QVERIFY(rdone.wait(20000));
-		QCOMPARE(rdone.first().first().toInt(), (int)STATUS_OK);
-		QCOMPARE(hexOf(r.takeKey()), QString("d850b7b75aac6b89dfadb6a11a7491a3ebb48dd2eb7d2b5c238469bb479e615e"));
+			// And so does the recovery secret.
+			LoginKeyBuilder r;
+			QSignalSpy rdone(&r, SIGNAL(finished(int)));
+			r.start(password, k.hashfn, salt, KEY_LEN, secret);
+			QVERIFY(rdone.wait(20000));
+			QCOMPARE(rdone.first().first().toInt(), (int)STATUS_OK);
+			QCOMPARE(hexOf(r.takeKey()), QString(k.key));
+		}
 	}
 
 	// ---- The smart-card (NFC) commands, with a simulated YubiKey ----

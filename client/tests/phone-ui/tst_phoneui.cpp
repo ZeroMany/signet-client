@@ -149,7 +149,7 @@ public:
 		engine.rootContext()->setContextProperty("entryModel", entries);
 		engine.rootContext()->setContextProperty("folderModel", folders);
 		engine.addImageProvider("icon", new PhoneIconProvider());
-		ui->setDeviceName("Signet HC");
+		ui->setDeviceName("Signet");
 		ui->setTestState(PhoneUi::NfcReady, true);
 		engine.load(QUrl("qrc:/main.qml"));
 		window = engine.rootObjects().isEmpty() ? nullptr :

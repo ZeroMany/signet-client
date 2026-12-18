@@ -182,7 +182,8 @@ LoggedInWidget::LoggedInWidget(QProgressBar *loading_progress, MainWindow *mw, Q
 	// The sidebar
 	//
 	m_sidebar = new Sidebar();
-	m_sidebar->setDeviceName(m_mainWindow->deviceType() == SIGNETDEV_DEVICE_HC ? "Signet HC" : "Signet");
+	// Every model, the Signet HC too, is shown as plain "Signet".
+	m_sidebar->setDeviceName("Signet");
 	connect(m_sidebar, SIGNAL(activated(QString)), this, SLOT(sidebarActivated(QString)));
 	connect(m_sidebar, SIGNAL(lockNow()), this, SIGNAL(lockRequested()));
 	connect(m_sidebar, SIGNAL(lockAndExit()), this, SIGNAL(lockAndExitRequested()));
@@ -1911,15 +1912,12 @@ void LoggedInWidget::showDevicePage()
 	updateShortcutBar();
 }
 
-void LoggedInWidget::showSettingsPage(bool backups)
+void LoggedInWidget::showSettingsPage()
 {
 	hideReveal();
 	m_pages->setCurrentWidget(m_settingsPage);
 	m_sidebar->setActive("settings");
 	updateShortcutBar();
-	if (backups) {
-		m_settingsPage->showBackups();
-	}
 }
 
 void LoggedInWidget::listSpacingChanged(bool compact)

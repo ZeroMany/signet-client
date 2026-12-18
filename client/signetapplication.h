@@ -147,7 +147,7 @@ public:
 	}
 
 	// The plain version numbers (see version.pri): 0.9.18.1 for
-	// 1.0 Alpha 1, then 1.0.0.0.
+	// 1.0 Alpha 1, 0.9.19.1 for 1.0 Beta 1, then 1.0.0.0.
 	void getClientVersion(int &major, int &minor, int &step, int &subStep)
 	{
 		major = SIGNET_NUMBER_MAJOR;
@@ -156,8 +156,9 @@ public:
 		subStep = SIGNET_NUMBER_SUBSTEP;
 	}
 
-	// The version as people see it: "1.0 Alpha 1" in the alpha, else
-	// "1.0.0". The Android app shows the same text.
+	// The version as people see it: "1.0 Alpha 1" in the alpha,
+	// "1.0 Beta 1" in the beta, else "1.0.0". The Android app shows the
+	// same text.
 	static QString versionText()
 	{
 		QString text = QString::number(SIGNET_VERSION_MAJOR) + "." +
@@ -165,11 +166,14 @@ public:
 		if (SIGNET_VERSION_ALPHA > 0) {
 			return text + " Alpha " + QString::number(SIGNET_VERSION_ALPHA);
 		}
+		if (SIGNET_VERSION_BETA > 0) {
+			return text + " Beta " + QString::number(SIGNET_VERSION_BETA);
+		}
 		return text + "." + QString::number(SIGNET_VERSION_PATCH);
 	}
 
 	// The same version in plain numbers, as the Windows file details and
-	// the Mac Info.plist show it: 0.9.18.1 for 1.0 Alpha 1.
+	// the Mac Info.plist show it: 0.9.19.1 for 1.0 Beta 1.
 	static QString versionNumbers()
 	{
 		QString numbers = QString::number(SIGNET_NUMBER_MAJOR) + "." +

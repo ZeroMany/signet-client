@@ -22,14 +22,15 @@ namespace {
 
 // Labels keep the different uses of the same inputs apart.
 const char CHALLENGE_LABEL[] = "signet-yubikey-challenge-v1";
+const char CHALLENGE_PASSWORD_LABEL[] = "signet-yubikey-challenge-v2";
 const char LOGIN_LABEL[] = "signet-yubikey-login-v1";
 
-// Same limits the app has always used: a fake or tampered device could
-// otherwise ask for almost no work (making the password easy to crack from
-// what we send) or for so much that the computer runs out of memory.
+// A fake or tampered device could otherwise ask for little work (making
+// the password easy to crack from what we send) or for so much that the
+// computer runs out of memory.
 bool scryptParamsSafe(const ScryptParams &s)
 {
-	return s.log2N >= 12 && s.log2N <= 20 &&
+	return s.log2N >= MIN_LOG2N && s.log2N <= MAX_LOG2N &&
 	       s.r >= 8 && s.r <= 32 &&
 	       s.p >= 1 && s.p <= 16;
 }
@@ -144,7 +145,7 @@ bool parseHashfn(const QByteArray &hashfn, ScryptParams &scrypt, Config &cfg)
 	int version = b[7];
 	if ((slot != 1 && slot != 2) ||
 	    (padMode != PAD_VARIABLE && padMode != PAD_FIXED64) ||
-	    version != HWKEY_FORMAT_VERSION) {
+	    (version != CHALLENGE_FROM_SALT && version != CHALLENGE_FROM_PASSWORD)) {
 		return false;
 	}
 	for (int i = 8; i < HASHFN_SIZE; i++) {
@@ -155,7 +156,22 @@ bool parseHashfn(const QByteArray &hashfn, ScryptParams &scrypt, Config &cfg)
 	cfg.required = true;
 	cfg.slot = slot;
 	cfg.padMode = padMode;
+	cfg.challenge = version;
 	return true;
+}
+
+bool hashfnTooWeak(const QByteArray &hashfn)
+{
+	if (hashfn.isEmpty()) {
+		return false;
+	}
+	const unsigned char *b = (const unsigned char *)hashfn.constData();
+	if (b[0] == HASHFN_SCRYPT_LEGACY) {
+		// The oldest Signets: always N = 2^12 and a fixed salt.
+		return true;
+	}
+	return (b[0] == HASHFN_SCRYPT || b[0] == HASHFN_SCRYPT_YUBIKEY) &&
+	       hashfn.size() >= 5 && b[1] < MIN_LOG2N;
 }
 
 QByteArray buildHashfn(const ScryptParams &scrypt, const Config &cfg)
@@ -169,7 +185,7 @@ QByteArray buildHashfn(const ScryptParams &scrypt, const Config &cfg)
 	if (cfg.required) {
 		h[5] = (char)cfg.slot;
 		h[6] = (char)cfg.padMode;
-		h[7] = (char)HWKEY_FORMAT_VERSION;
+		h[7] = (char)(cfg.challenge == CHALLENGE_FROM_SALT ? CHALLENGE_FROM_SALT : CHALLENGE_FROM_PASSWORD);
 	}
 	return h;
 }
@@ -181,25 +197,23 @@ void passwordKey(const QString &password, const QByteArray &hashfn,
 	if (hashfn.isEmpty() || keyLength <= 0) {
 		return;
 	}
-	key = QByteArray(keyLength, 0);
-	if ((unsigned char)hashfn.at(0) == HASHFN_SCRYPT_LEGACY) {
-		// Very old devices. Kept exactly as before.
-		scrypt(password, QByteArray("rand", 4), 1u << 12, 32, 1, key);
-		return;
-	}
+	// The oldest recipe (fixed salt, N = 2^12) is refused by
+	// parseHashfn() along with every other one below MIN_LOG2N.
 	ScryptParams s;
 	Config cfg;
 	if (!parseHashfn(hashfn, s, cfg) || salt.size() < 16) {
-		wipe(key);
 		return;
 	}
+	key = QByteArray(keyLength, 0);
 	scrypt(password, salt, 1u << s.log2N, s.r, s.p, key);
 }
 
-QByteArray challengeForSalt(const QByteArray &salt, int padByte)
+namespace {
+
+QByteArray padChallenge(QByteArray data, int padByte)
 {
-	QByteArray data = hmac(HMAC_SHA256, salt, QByteArray(CHALLENGE_LABEL));
 	if (data.size() != CHALLENGE_DATA_SIZE) {
+		wipe(data);
 		return QByteArray();
 	}
 	if (padByte < 0) {
@@ -208,6 +222,38 @@ QByteArray challengeForSalt(const QByteArray &salt, int padByte)
 		padByte = (data.at(CHALLENGE_DATA_SIZE - 1) == 0) ? 1 : 0;
 	}
 	return data + QByteArray(CHALLENGE_SIZE - CHALLENGE_DATA_SIZE, (char)padByte);
+}
+
+} // namespace
+
+QByteArray challengeForSalt(const QByteArray &salt, int padByte)
+{
+	return padChallenge(hmac(HMAC_SHA256, salt, QByteArray(CHALLENGE_LABEL)), padByte);
+}
+
+QByteArray challengeForPassword(const QByteArray &salt, const QByteArray &passwordKey, int padByte)
+{
+	if (passwordKey.isEmpty() || salt.isEmpty()) {
+		return QByteArray();
+	}
+	// Keyed with the scrambled password, so the challenge can't be worked
+	// out without it. The label keeps it apart from the login key, which
+	// uses the same key.
+	return padChallenge(hmac(HMAC_SHA256, passwordKey, QByteArray(CHALLENGE_PASSWORD_LABEL) + salt),
+			    padByte);
+}
+
+QByteArray challengeFor(const Config &cfg, const QByteArray &salt, const QByteArray &passwordKey,
+			int padByte)
+{
+	switch (cfg.challenge) {
+	case CHALLENGE_FROM_SALT:
+		return challengeForSalt(salt, padByte);
+	case CHALLENGE_FROM_PASSWORD:
+		return challengeForPassword(salt, passwordKey, padByte);
+	default:
+		return QByteArray();
+	}
 }
 
 int alternatePadByte(const QByteArray &challenge)

@@ -25,6 +25,7 @@
 #include <QJsonDocument>
 #include <QStandardPaths>
 #include "appdirs.h"
+#include "systemlockwatcher.h"
 #include "challengerefresh.h"
 #include "hwkey/loginkey.h"
 #include <QDateTime>
@@ -38,7 +39,6 @@
 #include "cleartextpasswordeditor.h"
 
 #if (QT_VERSION >= QT_VERSION_CHECK(5, 4, 0))
-#include <QStorageInfo>
 #endif
 
 #include <format/KeePass2Reader.h>
@@ -121,7 +121,6 @@ MainWindow::MainWindow(QWidget *parent) :
 	m_buttonWaitPage(nullptr),
 	m_backupProgress(nullptr),
 	m_backupFile(nullptr),
-	m_backupToRemovable(false),
 	m_backupPrevState(SignetApplication::STATE_INVALID),
 	m_restoreWidget(nullptr),
 	m_restoreBlock(0),
@@ -136,8 +135,7 @@ MainWindow::MainWindow(QWidget *parent) :
 	m_hardwareKeyAction(nullptr),
 	m_signetdevCmdToken(-1),
 	m_startedExport(false),
-	m_deviceType(SIGNETDEV_DEVICE_NONE),
-	m_autoBackupCheckPerformed(false)
+	m_deviceType(SIGNETDEV_DEVICE_NONE)
 {
 	// Until loadSettings() reads the real value (the first page, "Looking
 	// for your Signet", shows it).
@@ -173,6 +171,12 @@ MainWindow::MainWindow(QWidget *parent) :
 	m_autoLockTimer.setSingleShot(true);
 	QObject::connect(&m_autoLockTimer, SIGNAL(timeout()), this, SLOT(autoLockTimeout()));
 	qApp->installEventFilter(this);
+
+	m_systemLockTries = 0;
+	m_systemLockRetry.setSingleShot(true);
+	QObject::connect(&m_systemLockRetry, SIGNAL(timeout()), this, SLOT(lockForSystem()));
+	m_systemLockWatcher = new SystemLockWatcher(this, this);
+	QObject::connect(m_systemLockWatcher, SIGNAL(systemLocking(int)), this, SLOT(systemLocking(int)));
 
 	QObject::connect(&m_connectingTimer, SIGNAL(timeout()), this, SLOT(connectingTimer()));
 	m_openAccountsTimer.setSingleShot(true);
@@ -578,15 +582,10 @@ void MainWindow::signetdevCmdResp(signetdevCmdRespInfo info)
 				QDateTime now = QDateTime::currentDateTime();
 				m_settings.lastBackup = now;
 				m_settings.lastBackupFile = path;
-				m_settings.lastBackupRemovable = m_backupToRemovable;
-				if (m_backupToRemovable) {
-					m_settings.lastRemoveableBackup = now;
-				}
 				saveSettings();
 			}
 			enterDeviceState(m_backupPrevState);
 		}
-		m_backupToRemovable = false;
 	}
 	break;
 	case SIGNETDEV_CMD_BEGIN_DEVICE_RESTORE:
@@ -965,14 +964,6 @@ void MainWindow::noteChallengeRefreshed()
 	refreshDevicePage();
 }
 
-void MainWindow::runAutoBackupCheckOnce()
-{
-	if (m_backupRestoreSupported && !m_autoBackupCheckPerformed) {
-		m_autoBackupCheckPerformed = true;
-		autoBackupCheck();
-	}
-}
-
 void MainWindow::startChallengeRefresh()
 {
 	if (m_refreshLoginKey.isEmpty() || m_challengeRefresh ||
@@ -1000,9 +991,6 @@ void MainWindow::challengeRefreshFinished()
 	if (m_challengeRefresh) {
 		m_challengeRefresh->deleteLater();
 		m_challengeRefresh = nullptr;
-	}
-	if (m_deviceState == SignetApplication::STATE_LOGGED_IN) {
-		runAutoBackupCheckOnce();
 	}
 }
 
@@ -1095,6 +1083,36 @@ void MainWindow::autoLockTimeout()
 	logoutUi();
 }
 
+void MainWindow::systemLocking(int reason)
+{
+	Q_UNUSED(reason);
+	// The computer is locking or going to sleep: lock the Signet now,
+	// rather than when the idle timer runs out.
+	m_systemLockTries = 0;
+	lockForSystem();
+}
+
+void MainWindow::lockForSystem()
+{
+	if (m_deviceState != SignetApplication::STATE_LOGGED_IN) {
+		return;
+	}
+	// Nobody is there to press the button: stop waiting for it.
+	if (m_buttonWaitWidget) {
+		::signetdev_cancel_button_wait();
+		endButtonWait();
+	}
+	if (m_signetdevCmdToken != -1) {
+		// Something is still talking to the Signet. Try again shortly,
+		// for up to 15 seconds.
+		if (++m_systemLockTries < 60) {
+			m_systemLockRetry.start(250);
+		}
+		return;
+	}
+	logoutUi();
+}
+
 void MainWindow::logoutUi()
 {
 	if (m_deviceState == SignetApplication::STATE_LOGGED_IN) {
@@ -1157,18 +1175,11 @@ void MainWindow::saveSettings()
 	QJsonObject obj;
 	// Marks a config.json next to the program as Signet's own (see appdirs.h)
 	obj.insert("portable", QJsonValue(AppDirs::isPortable()));
-	obj.insert("localBackups", QJsonValue(m_settings.localBackups));
+	// Where the last backup was saved; the next one starts there.
 	obj.insert("localBackupPath", QJsonValue(m_settings.localBackupPath));
-	obj.insert("localBackupInterval", QJsonValue(m_settings.localBackupInterval));
-	obj.insert("removableBackups", QJsonValue(m_settings.removableBackups));
-	obj.insert("removableBackupPath", QJsonValue(m_settings.removableBackupPath));
-	obj.insert("removableBackupVolume", QJsonValue(m_settings.removableBackupVolume));
-	obj.insert("removableBackupInterval", QJsonValue(m_settings.removableBackupInterval));
-	obj.insert("lastRemoveableBackup", QJsonValue(m_settings.lastRemoveableBackup.toString()));
 	obj.insert("lastBackup", QJsonValue(m_settings.lastBackup.isValid() ?
 		m_settings.lastBackup.toString(Qt::ISODate) : QString()));
 	obj.insert("lastBackupFile", QJsonValue(m_settings.lastBackupFile));
-	obj.insert("lastBackupRemovable", QJsonValue(m_settings.lastBackupRemovable));
 	obj.insert("activeKeyboardLayout", QJsonValue(m_settings.activeKeyboardLayout));
 	obj.insert("autoLockMinutes", QJsonValue(m_settings.autoLockMinutes));
 	obj.insert("challengeRefreshDays", QJsonValue(m_settings.challengeRefreshDays));
@@ -1216,7 +1227,7 @@ void MainWindow::saveSettings()
 QString MainWindow::backupFileBaseName()
 {
 	QDateTime currentTime = QDateTime::currentDateTime();
-	return "signet-hc-" +
+	return "signet-" +
 	       QString::number(currentTime.date().year()) + "-" +
 	       QString("%1").arg(QString::number(currentTime.date().month()), 2, '0') + "-" +
 	       QString("%1").arg(QString::number(currentTime.date().day()), 2, '0');
@@ -1234,142 +1245,6 @@ QString MainWindow::backupSuffix()
 QString MainWindow::backupFilter()
 {
 	return "*." + backupSuffix();
-}
-
-void MainWindow::autoBackupCheck()
-{
-	QDateTime currentTime = QDateTime::currentDateTime();
-	if (m_settings.localBackups) {
-		QString backupFileName = m_settings.localBackupPath + "/" + backupFileBaseName() + "." + backupSuffix();
-		QDir backupPath(m_settings.localBackupPath);
-		if (!backupPath.exists()) {
-			QString dirName = backupPath.dirName();
-			if (backupPath.cdUp()) {
-				backupPath.mkdir(dirName);
-				backupPath.setPath(m_settings.localBackupPath);
-			}
-		}
-		if (backupPath.exists()) {
-			QStringList nameFilters;
-			nameFilters.push_back(backupFilter());
-			QFileInfoList files = backupPath.entryInfoList(nameFilters, QDir::Files, QDir::Time);
-			bool needToCreate = false;
-			if (files.size()) {
-				needToCreate = true;
-				for (auto f : files) {
-					QDateTime lastModified = f.lastModified();
-					qint64 delta = lastModified.daysTo(currentTime);
-					if (delta < m_settings.localBackupInterval) {
-						needToCreate = false;
-					}
-				}
-			} else {
-				needToCreate = true;
-			}
-			if (needToCreate) {
-				int days = m_settings.localBackupInterval;
-				QMessageBox *box = new QMessageBox(QMessageBox::Question, "Back up your Signet",
-								   "Back up your Signet now?",
-								   QMessageBox::Yes | QMessageBox::No, this);
-				box->setInformativeText(QString("There\u2019s no backup on this computer from the last %1 %2. "
-								"It goes in %3.")
-							.arg(days).arg(days == 1 ? "day" : "days")
-							.arg(QDir::toNativeSeparators(m_settings.localBackupPath)));
-				box->button(QMessageBox::Yes)->setText("Back up now");
-				box->button(QMessageBox::No)->setText("Not now");
-				box->setDefaultButton(QMessageBox::Yes);
-				int rc = box->exec();
-				box->deleteLater();
-				if (rc == QMessageBox::Yes) {
-					backupNowUi();
-					return;
-				}
-			}
-		}
-	}
-#if (QT_VERSION >= QT_VERSION_CHECK(5, 4, 0))
-	if (m_settings.removableBackups) {
-		if (!m_settings.lastRemoveableBackup.isValid() ||
-		    m_settings.lastRemoveableBackup.daysTo(currentTime) > m_settings.removableBackupInterval) {
-			int days = m_settings.removableBackupInterval;
-			QMessageBox *box = new QMessageBox(QMessageBox::Question, "Back up your Signet",
-							   "Back up your Signet to your USB drive?",
-							   QMessageBox::Yes | QMessageBox::No, this);
-			box->setInformativeText(QString("There\u2019s no backup on the drive named \u201c%1\u201d from the "
-							"last %2 %3.")
-						.arg(m_settings.removableBackupVolume).arg(days)
-						.arg(days == 1 ? "day" : "days"));
-			box->button(QMessageBox::Yes)->setText("Back up now");
-			box->button(QMessageBox::No)->setText("Not now");
-			box->setDefaultButton(QMessageBox::Yes);
-			connect(box, SIGNAL(finished(int)), this, SLOT(backupDatabasePromptDialogFinished(int)));
-			box->setWindowModality(Qt::WindowModal);
-			box->setAttribute(Qt::WA_DeleteOnClose);
-			box->show();
-		}
-	}
-#endif
-}
-
-void MainWindow::backupDatabasePromptDialogFinished(int rc)
-{
-#if (QT_VERSION >= QT_VERSION_CHECK(5, 4, 0))
-	QDateTime currentTime = QDateTime::currentDateTime();
-	if (rc == QMessageBox::Yes) {
-		QMessageBox *box = new QMessageBox(QMessageBox::Information, "Back up your Signet",
-						   "Plug in your USB drive",
-						   QMessageBox::Ok | QMessageBox::Cancel, this);
-		box->setInformativeText(QString("Plug in the drive named \u201c%1\u201d and wait until this computer "
-						"opens it, then press Back up.").arg(m_settings.removableBackupVolume));
-		box->button(QMessageBox::Ok)->setText("Back up");
-		box->setDefaultButton(QMessageBox::Ok);
-		int rc = box->exec();
-		box->deleteLater();
-		QStorageInfo storageInfo;
-		bool volumeFound = false;
-		if (rc == QMessageBox::Ok) {
-			QList<QStorageInfo> volumes = QStorageInfo::mountedVolumes();
-			for (auto x : volumes) {
-				if (x.name() != m_settings.removableBackupVolume)
-					continue;
-				storageInfo = x;
-				volumeFound = true;
-				break;
-			}
-			if (volumeFound) {
-				QString backupPath = storageInfo.rootPath() + "/" +
-							 m_settings.removableBackupPath;
-				QString backupFileName = backupPath + "/" + backupFileBaseName() + "." + backupSuffix();
-				QDir backupPathDir(backupPath);
-				if (!backupPathDir.exists()) {
-					QString dirName = backupPathDir.dirName();
-					if (backupPathDir.cdUp()) {
-						backupPathDir.mkdir(dirName);
-						backupPathDir.setPath(backupPath);
-					}
-				}
-				if (backupPathDir.exists()) {
-					// The date is saved once the backup is done.
-					m_backupToRemovable = true;
-					backupDevice(backupFileName);
-				} else {
-					SignetApplication::messageBox(QMessageBox::Warning, "Back up your Signet",
-						"Couldn\u2019t make the backup folder",
-						QString("Signet couldn\u2019t make the folder %1 on the drive. Check that the drive isn\u2019t "
-							"full or locked, or choose another folder in Settings.")
-							.arg(QDir::toNativeSeparators(backupPath)), this);
-				}
-			} else {
-				SignetApplication::messageBox(QMessageBox::Warning, "Back up your Signet",
-					"The USB drive isn\u2019t there",
-					QString("No drive named \u201c%1\u201d is plugged in, so nothing was backed up. The name "
-						"must match the one in Settings.").arg(m_settings.removableBackupVolume), this);
-			}
-		}
-	}
-#else
-	Q_UNUSED(rc);
-#endif
 }
 
 void MainWindow::loadSettings()
@@ -1392,61 +1267,19 @@ void MainWindow::loadSettings()
 	}
 	QJsonObject obj = doc.object();
 
-	QJsonValue localBackups = obj.value("localBackups");
-	if (localBackups.isBool()) {
-		m_settings.localBackups = localBackups.toBool();
-	} else {
-		m_settings.localBackups = false;
-	}
+	// Automatic backups were taken out in 1.0 Beta 1. Their old settings
+	// (localBackups, removableBackups and so on) are ignored, and dropped
+	// the next time the settings are saved.
 	QJsonValue localBackupPath = obj.value("localBackupPath");
 	if (localBackupPath.isString()) {
 		m_settings.localBackupPath = localBackupPath.toString();
 	} else {
 		m_settings.localBackupPath = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + "/SignetBackups";
 	}
-	QJsonValue localBackupInterval = obj.value("localBackupInterval");
-	if (localBackupInterval.isDouble()) {
-		m_settings.localBackupInterval = localBackupInterval.toInt();
-	} else {
-		m_settings.localBackupInterval = 7;
-	}
-
-	QJsonValue removableBackups = obj.value("removableBackups");
-	if (removableBackups.isBool()) {
-		m_settings.removableBackups = removableBackups.toBool();
-	} else {
-		m_settings.removableBackups = false;
-	}
-	QJsonValue removableBackupPath = obj.value("removableBackupPath");
-	if (removableBackupPath.isString()) {
-		m_settings.removableBackupPath = removableBackupPath.toString();
-	} else {
-		m_settings.removableBackupPath = "SignetBackups";
-	}
-	QJsonValue removableBackupVolume = obj.value("removableBackupVolume");
-	if (removableBackupVolume.isString()) {
-		m_settings.removableBackupVolume = removableBackupVolume.toString();
-	} else {
-		m_settings.removableBackupVolume = "SIGNET";
-	}
-	QJsonValue removableBackupInterval = obj.value("removableBackupInterval");
-	if (removableBackupInterval.isDouble()) {
-		m_settings.removableBackupInterval = removableBackupInterval.toInt();
-	} else {
-		m_settings.removableBackupInterval = 30;
-	}
-	QJsonValue lastRemoveableBackup = obj.value("lastRemoveableBackup");
-	if (lastRemoveableBackup.isString()) {
-		m_settings.lastRemoveableBackup = QDateTime::fromString(lastRemoveableBackup.toString());
-	} else {
-		m_settings.lastRemoveableBackup = QDateTime();
-	}
-
 	QJsonValue lastBackup = obj.value("lastBackup");
 	m_settings.lastBackup = lastBackup.isString() ?
 		QDateTime::fromString(lastBackup.toString(), Qt::ISODate) : QDateTime();
 	m_settings.lastBackupFile = obj.value("lastBackupFile").toString();
-	m_settings.lastBackupRemovable = obj.value("lastBackupRemovable").toBool(false);
 
 	QJsonValue autoLockMinutes = obj.value("autoLockMinutes");
 	if (autoLockMinutes.isDouble()) {
@@ -1579,9 +1412,8 @@ void MainWindow::loadSettings()
 		QMessageBox *box = new QMessageBox(QMessageBox::Information, "Set up Signet",
 						   "Set up Signet on this computer?", QMessageBox::Yes | QMessageBox::No,
 						   this);
-		box->setInformativeText("Turn on automatic backups and check the keyboard layout. Until then, "
-					"nothing is backed up, and the Signet types as if this computer had an "
-					"English (US) keyboard. You can also do this later in Settings.");
+		box->setInformativeText("Check the keyboard layout. Until then, the Signet types as if this "
+					"computer had an English (US) keyboard. You can also do this later in Settings.");
 		box->button(QMessageBox::Yes)->setText("Set up now");
 		box->button(QMessageBox::No)->setText("Later");
 		box->setDefaultButton(QMessageBox::Yes);
@@ -1896,9 +1728,7 @@ void MainWindow::enterDeviceState(int state)
 		connect(m_loggedInWidget, SIGNAL(lockAndExitRequested()), this, SLOT(quit()));
 		DevicePage *device = m_loggedInWidget->devicePage();
 		connect(device, SIGNAL(backupNow()), this, SLOT(backupNowUi()));
-		connect(device, SIGNAL(backupElsewhere()), this, SLOT(backupDeviceUi()));
 		connect(device, SIGNAL(restore()), this, SLOT(restoreDeviceUi()));
-		connect(device, SIGNAL(backupSettings()), this, SLOT(openBackupSettings()));
 		connect(device, SIGNAL(changePassword()), this, SLOT(changePasswordUi()));
 		connect(device, SIGNAL(manageYubiKey()), this, SLOT(hardwareKeyUi()));
 		connect(device, SIGNAL(refreshChallenge()), this, SLOT(refreshChallengeUi()));
@@ -2050,11 +1880,7 @@ void MainWindow::enterDeviceState(int state)
 			m_backupAction->setVisible(true);
 		}
 		if (!m_refreshLoginKey.isEmpty() && !m_challengeRefresh) {
-			// Refresh first, so an automatic backup made next already
-			// has the new challenge.
 			QTimer::singleShot(0, this, SLOT(startChallengeRefresh()));
-		} else if (!m_challengeRefresh) {
-			runAutoBackupCheckOnce();
 		}
 		{
 			// Start counting from the first YubiKey unlock on this computer.
@@ -2079,10 +1905,6 @@ void MainWindow::enterDeviceState(int state)
 	break;
 	default:
 		break;
-	}
-
-	if (!m_loggedIn) {
-		m_autoBackupCheckPerformed = false;
 	}
 
 	if (m_deviceState != SignetApplication::STATE_LOGGED_IN &&
@@ -2156,18 +1978,6 @@ void MainWindow::openSettingsUi()
 	m_settingsWindow->show();
 }
 
-void MainWindow::openBackupSettings()
-{
-	if (m_loggedIn && m_loggedInWidget) {
-		m_loggedInWidget->showSettingsPage(true);
-	} else {
-		openSettingsUi();
-		if (m_settingsWindow) {
-			m_settingsWindow->page()->showBackups();
-		}
-	}
-}
-
 void MainWindow::settingDialogFinished(int rc)
 {
 	Q_UNUSED(rc);
@@ -2213,7 +2023,7 @@ void MainWindow::connectingTimer()
 	m_connectingPage->setTitle("Plug in your Signet");
 	m_connectingPage->setText("Connect it to a USB port on this computer. Signet notices it by itself, "
 				  "so there is nothing to click.");
-	m_connectingPage->setNote("Works with Signet and Signet HC.");
+	m_connectingPage->setNote("Works with every Signet model.");
 	m_connectingPage->setFooter(UnlockPage::footerText(m_settings.autoLockMinutes));
 }
 
@@ -2453,17 +2263,15 @@ void MainWindow::backupDevice(QString fileName)
 	if (!result) {
 		delete m_backupFile;
 		m_backupFile = nullptr;
-		m_backupToRemovable = false;
 		SignetApplication::messageBoxError(QMessageBox::Warning, "Back up your Signet",
 						   "Couldn\u2019t create the backup file " + QDir::toNativeSeparators(fileName) + ".", this);
 		return;
 	}
+	// Only this user may read it (on Windows, files in the user's own
+	// folders are private already).
+	m_backupFile->setPermissions(QFile::ReadOwner | QFile::WriteOwner);
 	QFileInfo fi(m_backupFile->fileName());
-	if (m_backupToRemovable) {
-		m_backupWhere = "the USB drive named " + m_settings.removableBackupVolume;
-	} else {
-		m_backupWhere = DevicePage::folderText(fi.absolutePath());
-	}
+	m_backupWhere = DevicePage::folderText(fi.absolutePath());
 	if (m_loggedIn && m_loggedInWidget) {
 		m_loggedInWidget->showDevicePage();
 		m_pendingActivity = DevicePage::Backup;
@@ -2475,23 +2283,39 @@ void MainWindow::backupDevice(QString fileName)
 
 void MainWindow::backupNowUi()
 {
-	// Straight to the backup folder, named by the date. A second backup
-	// on the same day gets "-2" and so on.
+	// Always ask where, starting in the folder of the last backup, so
+	// each backup goes somewhere chosen on purpose (see the advice on
+	// Device and backups). A second backup on the same day gets "-2" and
+	// so on.
 	QString folder = m_settings.localBackupPath;
-	QDir().mkpath(folder);
 	if (!QDir(folder).exists()) {
-		SignetApplication::messageBoxError(QMessageBox::Warning, "Back up your Signet",
-						   "Couldn\u2019t create the backup folder " + QDir::toNativeSeparators(folder) +
-						   ". Choose another one in Settings, or use \u201cBack up to another folder\u201d.", this);
-		return;
+		folder = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
 	}
 	QString base = folder + "/" + backupFileBaseName();
 	QString fileName = base + "." + backupSuffix();
 	for (int n = 2; QFile::exists(fileName); n++) {
 		fileName = base + "-" + QString::number(n) + "." + backupSuffix();
 	}
-	m_backupToRemovable = false;
-	backupDevice(fileName);
+
+	QFileDialog *fd = new QFileDialog(this, "Back up your Signet");
+	QStringList filters;
+	filters.append(backupFilter());
+	filters.append("*");
+	fd->setDirectory(folder);
+	fd->selectFile(fileName);
+	fd->setNameFilters(filters);
+	fd->setFileMode(QFileDialog::AnyFile);
+	fd->setAcceptMode(QFileDialog::AcceptSave);
+	fd->setDefaultSuffix(backupSuffix());
+	int rc = fd->exec();
+	QStringList sl = fd->selectedFiles();
+	fd->deleteLater();
+	if (!rc || sl.empty()) {
+		return;
+	}
+	m_settings.localBackupPath = QDir::cleanPath(QFileInfo(sl.first()).absolutePath());
+	saveSettings();
+	backupDevice(sl.first());
 }
 
 QDateTime MainWindow::lastLocalBackup()
@@ -2519,22 +2343,13 @@ QDateTime MainWindow::lastBackup(QString *where)
 	QDateTime best = m_settings.lastBackup;
 	QString place;
 	if (best.isValid()) {
-		if (m_settings.lastBackupRemovable) {
-			place = "the USB drive named " + m_settings.removableBackupVolume;
-		} else {
-			place = DevicePage::folderText(QFileInfo(m_settings.lastBackupFile).absolutePath()) + " on this computer";
-		}
+		place = DevicePage::folderText(QFileInfo(m_settings.lastBackupFile).absolutePath());
 	}
 	// Backups made before the app kept track of them.
 	QDateTime local = lastLocalBackup();
 	if (local.isValid() && (!best.isValid() || local > best.addSecs(60))) {
 		best = local;
-		place = DevicePage::folderText(m_settings.localBackupPath) + " on this computer";
-	}
-	if (m_settings.lastRemoveableBackup.isValid() &&
-	    (!best.isValid() || m_settings.lastRemoveableBackup > best.addSecs(60))) {
-		best = m_settings.lastRemoveableBackup;
-		place = "the USB drive named " + m_settings.removableBackupVolume;
+		place = DevicePage::folderText(m_settings.localBackupPath);
 	}
 	if (where) {
 		*where = place;
@@ -2589,37 +2404,7 @@ void MainWindow::aboutUi()
 
 void MainWindow::backupDeviceUi()
 {
-	QString backupFileName = m_settings.localBackupPath + "/" + backupFileBaseName() + "." + backupSuffix();
-	QDir backupPath(m_settings.localBackupPath);
-	if (!backupPath.exists()) {
-		QString dirName = backupPath.dirName();
-		if (backupPath.cdUp()) {
-			backupPath.mkdir(dirName);
-			backupPath.setPath(m_settings.localBackupPath);
-		}
-	}
-
-	QFileDialog * fd = new QFileDialog(this, "Back up to another folder");
-	QStringList filters;
-	filters.append(backupFilter());
-	filters.append("*");
-	fd->setDirectory(m_settings.localBackupPath);
-	fd->selectFile(backupFileName);
-	fd->setNameFilters(filters);
-	fd->setFileMode(QFileDialog::AnyFile);
-	fd->setAcceptMode(QFileDialog::AcceptSave);
-	fd->setDefaultSuffix(backupSuffix());
-	int rc = fd->exec();
-	if (!rc) {
-		fd->deleteLater();
-		return;
-	}
-	QStringList sl = fd->selectedFiles();
-	fd->deleteLater();
-	if (sl.empty())
-		return;
-	m_backupToRemovable = false;
-	backupDevice(sl.first());
+	backupNowUi();
 }
 
 void MainWindow::exportCSVUi()

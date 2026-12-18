@@ -383,7 +383,7 @@ void LoginWindow::keyGenerated(int status)
 			status = HwKey::STATUS_ERROR;
 		}
 		QString message = HwKey::statusMessage((HwKey::Status)status, m_hwKeySlot);
-		if (status == HwKey::STATUS_BAD_SETTINGS) {
+		if (status == HwKey::STATUS_BAD_SETTINGS || status == HwKey::STATUS_WEAK_SETTINGS) {
 			SignetApplication::messageBoxError(QMessageBox::Critical, "Unlock", message, this);
 		} else {
 			showError(message);

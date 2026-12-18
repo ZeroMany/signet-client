@@ -36,13 +36,40 @@ enum PadMode {
 	PAD_FIXED64 = 2
 };
 
+// How the YubiKey's challenge is made (byte 7 of the hash-function bytes).
+enum ChallengeRecipe {
+	// From the salt alone. One recorded answer, or one touch of the
+	// YubiKey, then serves every password guess against a backup.
+	CHALLENGE_FROM_SALT = 1,
+	// From the salt and the scrambled password. Each password guess
+	// needs its own YubiKey answer, so someone holding the YubiKey has to
+	// touch it once per guess. Every new setting uses this one; Signets
+	// set up with the older recipe move to it at their next password
+	// change or challenge refresh.
+	CHALLENGE_FROM_PASSWORD = 2
+};
+
 enum {
 	CHALLENGE_SIZE = 64,       // what the YubiKey command always takes
 	CHALLENGE_DATA_SIZE = 32,  // the meaningful part, the rest is padding
 	RESPONSE_SIZE = 20,        // HMAC-SHA1 answer
 	MAX_SECRET_SIZE = 20,      // biggest secret a YubiKey slot can hold
 	HASHFN_SIZE = 16,
-	HWKEY_FORMAT_VERSION = 1
+	HWKEY_FORMAT_VERSION = CHALLENGE_FROM_PASSWORD // what new settings use
+};
+
+// The password scrambling ("Unlock time" in the app): scrypt with
+// N = 2^log2N. Unlock time L is log2N = 11 + L.
+enum {
+	// The least work the app accepts from a Signet: unlock time 4
+	// (N = 2^15, 32 MiB). Anything lower is refused, because a fake or
+	// tampered Signet could ask for little work to get an easily cracked
+	// form of the password.
+	MIN_LOG2N = 15,
+	// The default for new passwords: unlock time 6 (N = 2^17, 128 MiB),
+	// the OWASP minimum for scrypt.
+	RECOMMENDED_LOG2N = 17,
+	MAX_LOG2N = 20
 };
 
 struct ScryptParams {
@@ -56,28 +83,50 @@ struct Config {
 	bool required = false; // true: a YubiKey must be used to unlock
 	int slot = 0;          // YubiKey slot 1 or 2
 	int padMode = PAD_UNKNOWN;
+	// How the challenge is made (ChallengeRecipe): what the device has,
+	// as parseHashfn() reads it. New settings use the newest.
+	int challenge = HWKEY_FORMAT_VERSION;
 };
 
 // Reads the device's hash-function bytes. Returns false if they are
-// damaged, unknown or ask for unsafe scrypt settings. In that case the app
-// must not send anything to the device.
+// damaged, unknown or ask for unsafe scrypt settings (less work than
+// MIN_LOG2N). In that case the app must not send anything to the device.
 bool parseHashfn(const QByteArray &hashfn, ScryptParams &scrypt, Config &cfg);
+
+// True if the bytes are well formed but ask for less password scrambling
+// than the app accepts: the oldest fixed recipe, or an unlock time below
+// 4. parseHashfn() refuses these too; this only tells the two apart so
+// the app can explain.
+bool hashfnTooWeak(const QByteArray &hashfn);
 
 // Makes new hash-function bytes with the given scrypt settings and
 // hardware-key setting. cfg.required == false gives password-only bytes.
+// A YubiKey setting gets the newest challenge recipe unless cfg.challenge
+// names the older one (only tests do that, to stand in for older Signets).
 QByteArray buildHashfn(const ScryptParams &scrypt, const Config &cfg);
 
 // Scrambles the password with scrypt using the device's settings. This is
 // the whole login key for password-only devices. Leaves `key` empty if the
-// settings are not acceptable.
+// settings are not acceptable (see parseHashfn and hashfnTooWeak).
 void passwordKey(const QString &password, const QByteArray &hashfn,
 		 const QByteArray &salt, int keyLength, QByteArray &key);
 
-// The 64-byte challenge sent to the YubiKey. It is built from the device's
-// salt, so every computer gets the same challenge and nothing needs to be
-// saved on disk. `padByte` selects the padding; normal use leaves it at
-// -1 (automatic). Set-up uses a second padding to learn the slot's PadMode.
+// The 64-byte challenge sent to the YubiKey, made only from things the
+// device and the password give, so every computer and phone gets the same
+// challenge and nothing needs to be saved on disk. `padByte` selects the
+// padding; normal use leaves it at -1 (automatic). Set-up uses a second
+// padding to learn the slot's PadMode.
+//
+// challengeForSalt() is the older recipe (CHALLENGE_FROM_SALT), made from
+// the device's salt alone. challengeForPassword() (CHALLENGE_FROM_PASSWORD)
+// also mixes in the scrambled password, so a wrong password gives a
+// different challenge, and the YubiKey's answer to it is no use for any
+// other password.
 QByteArray challengeForSalt(const QByteArray &salt, int padByte = -1);
+QByteArray challengeForPassword(const QByteArray &salt, const QByteArray &passwordKey, int padByte = -1);
+// The challenge for the recipe `cfg.challenge` names. Empty if unknown.
+QByteArray challengeFor(const Config &cfg, const QByteArray &salt, const QByteArray &passwordKey,
+			int padByte = -1);
 
 // A padding byte that differs from both the challenge's last data byte and
 // the automatic padding. Used only during set-up.

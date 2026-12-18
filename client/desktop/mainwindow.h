@@ -131,7 +131,6 @@ private:
 	QByteArray m_refreshLoginKey;
 	QPointer<ChallengeRefresh> m_challengeRefresh;
 	void clearPendingChallengeRefresh();
-	void runAutoBackupCheckOnce();
 	Database *m_keePassDatabase;
 	QProgressBar *m_wipeProgress;
 	QWidget *m_wipingWidget;
@@ -183,8 +182,11 @@ private:
 	QTimer m_connectingTimer;
 	// Logs out after a while without keyboard or mouse use in the app
 	QTimer m_autoLockTimer;
+	// Locks the Signet when the computer locks or sleeps.
+	class SystemLockWatcher *m_systemLockWatcher;
+	QTimer m_systemLockRetry;
+	int m_systemLockTries;
 	bool m_wasConnected;
-	bool m_autoBackupCheckPerformed;
 
 	keePassImportController *m_keePassImportController;
 
@@ -199,7 +201,6 @@ private:
 	QFile *m_backupFile;
 	// Where the backup goes, for "Saving to Documents > SignetBackups".
 	QString m_backupWhere;
-	bool m_backupToRemovable;
 	zipFile m_backupZipFile;
 	QString m_exportFileName;
 	enum SignetApplication::device_state m_backupPrevState;
@@ -244,7 +245,6 @@ private:
 #endif
 
 	void loadSettings();
-	void autoBackupCheck();
 	void showEvent(QShowEvent *event);
 	void backupDevice(QString fileName);
 	QString backupFileBaseName();
@@ -265,12 +265,13 @@ public:
 	ButtonWaitWidget *beginButtonWait(QString action, bool longPress);
 private slots:
 	void autoLockTimeout();
+	void systemLocking(int reason);
+	void lockForSystem();
 	void settingDialogFinished(int rc);
 	void restoreError();
 	void backupError();
 	void importDone(bool success);
 	void keyboardLayoutNotConfiguredDialogFinished(int rc);
-	void backupDatabasePromptDialogFinished(int rc);
 public slots:
 	void signetDevEvent(int);
 	void deviceOpened(enum signetdev_device_type dev_type);
@@ -337,7 +338,6 @@ public slots:
 	void openAccountsNow();
 	void background();
 	void openSettingsUi();
-	void openBackupSettings();
 	void importKeePassUI();
 	void passwordSlotsUi();
 #ifdef Q_OS_UNIX

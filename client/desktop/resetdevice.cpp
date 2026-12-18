@@ -56,6 +56,7 @@ ResetDevice::ResetDevice(bool destructive, QWidget *parent) :
 	m_form = beginSection(QString());
 	m_form->layout()->setContentsMargins(0, 0, 0, 0);
 	m_passwordEdit_1 = addInput("New master password", true);
+	addStrengthMeter(m_passwordEdit_1);
 	addSpacing(9);
 	m_passwordEdit_2 = addInput("New master password again", true);
 	m_passwordWarningMessage = addError();
@@ -146,6 +147,10 @@ void ResetDevice::reset()
 		m_passwordEdit_2->setText("");
 		m_passwordEdit_1->setFocus();
 		updateButton();
+		return;
+	}
+	if (!checkPasswordStrength(m_passwordEdit_1->text(), m_passwordWarningMessage)) {
+		m_passwordEdit_1->setFocus();
 		return;
 	}
 	m_passwd = m_passwordEdit_1->text();

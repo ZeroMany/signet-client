@@ -18,7 +18,13 @@ With a YubiKey switched on, the app makes the login key from two things:
    you touch it.
 
 The challenge is built from a random value (the *salt*) that the Signet
-stores. So nothing extra is saved on your computer, and any computer with
+stores and, since 1.0 Beta 1, from your scrambled password too. So a wrong
+password gives a different challenge, and the YubiKey's answer for one
+password guess is no use for any other: someone who holds your YubiKey has
+to touch it once for every guess. Signets set up with an earlier version
+keep the older, salt-only challenge until the next password change or
+challenge refresh, which moves them over by itself. Nothing extra is saved
+on your computer, and any computer with
 this app can unlock your Signet as long as you have the password and the
 YubiKey. A new salt, and so a new challenge, is made each time you change
 your password or your key, and each time you refresh the challenge (see
@@ -232,9 +238,11 @@ If you have a backup YubiKey, just use it instead.
 - **The recovery secret is powerful.** The written-down secret plus your
   password can unlock the vault without any YubiKey. Store it as carefully
   as the key.
-- **The challenge stays the same between refreshes.** Someone who borrows
-  your YubiKey and touches it could record that one answer, and it works
-  until the next refresh. If you think that happened, refresh now
+- **The challenge stays the same between refreshes.** Someone who sees one
+  whole unlock (the challenge and the answer, for example malware on your
+  computer) gets an answer that works until the next refresh. With the
+  older, salt-only challenge, just borrowing your YubiKey for one touch was
+  enough. If you think that happened, refresh now
   (**Settings → Refresh now...**). The Signet's button press is still needed
   for every refresh, so a program on your computer can't do it silently.
 - **The touch check is a timing check.** The YubiKey can't report whether
@@ -264,9 +272,13 @@ If you have a backup YubiKey, just use it instead.
   recipe (`1` = password, `2` = password + YubiKey). Bytes 1-4 are the scrypt
   settings (log2 N, r as 2 bytes, p). For recipe 2, byte 5 is the slot, byte
   6 is the padding mode (`1` = the slot ignores trailing padding, `2` = it
-  reads all 64 bytes), byte 7 is the format version (`1`), and the rest are 0.
-- Challenge: `HMAC-SHA256(salt, "signet-yubikey-challenge-v1")`, padded to 64
-  bytes with a byte that differs from its last byte.
+  reads all 64 bytes), byte 7 is the challenge recipe (`1` = from the salt,
+  `2` = from the salt and the scrambled password; new settings always get
+  `2`), and the rest are 0. The app refuses scrypt settings below log2 N = 15
+  (unlock time 4) and the oldest fixed recipe `0`.
+- Challenge, recipe `2`: `HMAC-SHA256(scrypt(password, salt), "signet-yubikey-challenge-v2" || salt)`.
+  Recipe `1`: `HMAC-SHA256(salt, "signet-yubikey-challenge-v1")`. Both are
+  padded to 64 bytes with a byte that differs from their last byte.
 - Login key: `HMAC-SHA256(scrypt(password, salt), "signet-yubikey-login-v1" || response)`.
 - The Signet firmware isn't changed. It already treats the login key as an
   opaque 32-byte AES key and stores the settings bytes as they are.

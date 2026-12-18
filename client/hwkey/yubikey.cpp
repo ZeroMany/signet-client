@@ -394,6 +394,12 @@ QString statusMessage(Status status, int slot)
 	case STATUS_BAD_SETTINGS:
 		return "Your Signet reported login settings this app doesn't recognise or that look damaged, "
 		       "so nothing was sent to it. If this is your own Signet, it may be faulty or tampered with.";
+	case STATUS_WEAK_SETTINGS:
+		return "Your Signet asks for weaker password protection than this app allows (an unlock time "
+		       "below 4), so nothing was sent to it. A fake or tampered Signet could do this to get a "
+		       "form of your password that is easy to crack. If this is your own Signet, raise its "
+		       "unlock time to 6 with an earlier version of the app (Device, Change master password), "
+		       "then use this version again.";
 	case STATUS_BAD_SECRET:
 		return "That recovery secret isn't valid. It should be the slot's secret in hexadecimal "
 		       "(0-9 and a-f), up to 40 characters.";

@@ -327,6 +327,7 @@ SOURCES += desktop/main.cpp \
         desktop/entryiconprovider.cpp \
         desktop/appdirs.cpp \
         desktop/safeactions.cpp \
+        desktop/systemlockwatcher.cpp \
         desktop/aspectratiopixmaplabel.cpp \
         desktop/changemasterpassword.cpp \
         desktop/buttonwaitdialog.cpp \
@@ -362,6 +363,7 @@ HEADERS +=  desktop/mainwindow.h \
         desktop/entryiconprovider.h \
         desktop/appdirs.h \
         desktop/safeactions.h \
+        desktop/systemlockwatcher.h \
         desktop/aspectratiopixmaplabel.h \
         desktop/changemasterpassword.h \
         desktop/buttonwaitdialog.h \
@@ -403,6 +405,19 @@ HEADERS +=  qtsingleapplication/src/qtlocalpeer.h \
 
 win32 {
 SOURCES += qtsingleapplication/src/qtlockedfile_win.cpp
+}
+
+# Locking the Signet when the computer locks or sleeps
+# (desktop/systemlockwatcher.h).
+win32 {
+LIBS += -lwtsapi32
+}
+macx {
+OBJECTIVE_SOURCES += desktop/systemlockwatcher_mac.mm
+LIBS += -framework AppKit -framework Foundation
+}
+gnu_linux {
+QT += dbus
 }
 
 macx:gnu_linux {
@@ -498,7 +513,7 @@ win32 {
 RC_ICONS = images/signet.ico
 QMAKE_TARGET_PRODUCT = Signet
 # The file details only take plain numbers as a version, so the
-# description carries the full one, like "Signet client 1.0 Alpha 1".
+# description carries the full one, like "Signet client 1.0 Beta 1".
 QMAKE_TARGET_DESCRIPTION = Signet client $$SIGNET_VERSION_TEXT
 }
 

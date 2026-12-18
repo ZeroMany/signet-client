@@ -172,8 +172,10 @@ void SignetDeviceManager::connectingTimer()
 
 void SignetDeviceManager::deviceTypeOpened(enum signetdev_device_type type)
 {
+	Q_UNUSED(type);
 	if (m_ui) {
-		m_ui->setDeviceName(type == SIGNETDEV_DEVICE_HC ? QString("Signet HC") : QString("Signet"));
+		// Every model, the Signet HC too, is shown as plain "Signet".
+		m_ui->setDeviceName(QString("Signet"));
 	}
 	deviceOpened();
 }
