@@ -136,6 +136,8 @@ private:
 	QWidget *m_wipingWidget;
 	bool m_connected;
 	bool m_quitting;
+	// "Couldn't save the settings" was shown (it's shown once).
+	bool m_saveWarned;
 	QMenu *m_fileMenu;
 	QMenu *m_deviceMenu;
 	QStackedWidget *m_loggedInStack;

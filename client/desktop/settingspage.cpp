@@ -16,6 +16,7 @@
 #include <QActionGroup>
 #include <QApplication>
 #include <QBoxLayout>
+#include <QDesktopServices>
 #include <QDir>
 #include <QFileDialog>
 #include <QGridLayout>
@@ -32,6 +33,7 @@
 #include <QSpinBox>
 #include <QStandardPaths>
 #include <QTimer>
+#include <QUrl>
 #include <QWheelEvent>
 
 #include <algorithm>
@@ -267,9 +269,7 @@ SettingsPage::SettingsPage(MainWindow *mainWindow, QWidget *parent) :
 	QWidget(parent),
 	m_mainWindow(mainWindow),
 	m_standalone(false),
-	m_tray(nullptr),
-	m_portable(nullptr),
-	m_portableText(nullptr)
+	m_tray(nullptr)
 {
 	const Theme::Palette &c = Theme::colors();
 	QVBoxLayout *top = new QVBoxLayout(this);
@@ -413,26 +413,31 @@ SettingsPage::SettingsPage(MainWindow *mainWindow, QWidget *parent) :
 #ifdef Q_OS_MACOS
 	tray = false;
 #endif
-	bool portable = AppDirs::portableSupported();
-	if (tray || portable) {
-		Panel *app = new Panel();
-		QVBoxLayout *ap = new QVBoxLayout(app);
-		ap->setContentsMargins(0, 0, 0, 0);
-		ap->setSpacing(0);
-		ap->addWidget(panelTitle("This app"));
-		if (tray) {
-			m_tray = new ToggleSwitch("Minimize to the system tray");
-			connect(m_tray, SIGNAL(toggled(bool)), this, SLOT(trayToggled(bool)));
-			addRow(ap, rowWords("Minimize to the system tray", "Minimizing the window puts Signet in the "
-					    "system tray instead of the taskbar."), m_tray, !portable, 160);
-		}
-		if (portable) {
-			m_portable = new ToggleSwitch("Portable mode");
-			connect(m_portable, SIGNAL(toggled(bool)), this, SLOT(portableToggled(bool)));
-			addRow(ap, rowWords("Portable mode", QString(), nullptr, &m_portableText), m_portable, true, 160);
-		}
-		rl->addWidget(app);
+	Panel *app = new Panel();
+	QVBoxLayout *ap = new QVBoxLayout(app);
+	ap->setContentsMargins(0, 0, 0, 0);
+	ap->setSpacing(0);
+	ap->addWidget(panelTitle("This app"));
+	if (tray) {
+		m_tray = new ToggleSwitch("Minimize to the system tray");
+		connect(m_tray, SIGNAL(toggled(bool)), this, SLOT(trayToggled(bool)));
+		addRow(ap, rowWords("Minimize to the system tray", "Minimizing the window puts Signet in the "
+				    "system tray instead of the taskbar."), m_tray, false, 160);
 	}
+	// Signet is portable: every setting is in config.json next to the
+	// program (see appdirs.h), so moving the folder moves the settings.
+	ThemeButton *showFolder = rowButton("Show folder");
+	showFolder->setMetrics(36, 10, 13, 13);
+	connect(showFolder, &QAbstractButton::clicked, this, []() {
+		QDesktopServices::openUrl(QUrl::fromLocalFile(AppDirs::configDir()));
+	});
+	QLabel *settingsText = nullptr;
+	addRow(ap, rowWords("Settings file", QString(), nullptr, &settingsText), showFolder, true, 160);
+	settingsText->setText("Every setting is kept in config.json, in the same folder as the Signet program, "
+			      "so the two stay together, for example on a USB stick. Now in " +
+			      QDir::toNativeSeparators(AppDirs::configDir()) + ".");
+	settingsText->setWordWrap(true);
+	rl->addWidget(app);
 	rl->addStretch(1);
 
 	columns->addWidget(left);
@@ -477,11 +482,11 @@ void SettingsPage::setStandalone(bool standalone)
 void SettingsPage::updateHeaderText()
 {
 	if (m_standalone) {
-		m_headerText->setText("Changes apply right away. These settings stay on this computer, not on the "
+		m_headerText->setText("Changes apply right away. These settings stay with the Signet program, not on the "
 				      "Signet.");
 		return;
 	}
-	m_headerText->setText(QString("Changes apply right away. These settings stay on this computer, not on the "
+	m_headerText->setText(QString("Changes apply right away. These settings stay with the Signet program, not on the "
 				      "Signet. YubiKey and unlock options are under <a href=\"device\" style=\"color: %1; "
 				      "font-weight: 600; text-decoration: none\">Device and backups</a>.")
 			      .arg(Theme::accent().name()));
@@ -557,12 +562,6 @@ void SettingsPage::refresh()
 	if (m_tray) {
 		QSignalBlocker block(m_tray);
 		m_tray->setChecked(s->minimizeToTray);
-	}
-	if (m_portable) {
-		QSignalBlocker block(m_portable);
-		m_portable->setChecked(AppDirs::isPortable());
-		m_portableText->setText("Keep the settings in the same folder as the Signet program, for example on a "
-					"USB stick. Now in " + QDir::toNativeSeparators(AppDirs::configDir()) + ".");
 	}
 }
 
@@ -725,47 +724,6 @@ void SettingsPage::trayToggled(bool on)
 {
 	m_mainWindow->getSettings()->minimizeToTray = on;
 	save();
-}
-
-void SettingsPage::portableToggled(bool on)
-{
-	if (on == AppDirs::isPortable()) {
-		return;
-	}
-	localSettings *s = m_mainWindow->getSettings();
-	// Write the current settings first so there is a config.json to move.
-	save();
-	QString error;
-	if (!AppDirs::setPortable(on, &error)) {
-		refresh();
-		SignetApplication::messageBoxError(QMessageBox::Warning, "Portable mode", error, this);
-		return;
-	}
-	// The icon pack moved with the settings, so redraw icons from there.
-	emit IconPackNotifier::get()->changed();
-
-	// If backups still go to the default folder, offer the matching
-	// default for the new mode. Existing backups are never moved.
-	QString docsDefault = QDir::cleanPath(
-		QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + "/SignetBackups");
-	QString portableDefault = QDir::cleanPath(AppDirs::programDir() + "/SignetBackups");
-	QString oldDefault = on ? docsDefault : portableDefault;
-	QString newDefault = on ? portableDefault : docsDefault;
-	if (QDir::cleanPath(s->localBackupPath) == oldDefault) {
-		QMessageBox box(QMessageBox::Question, "Portable mode", "Move new backups too?",
-				QMessageBox::Yes | QMessageBox::No, this);
-		box.setInformativeText("Backups go in " + QDir::toNativeSeparators(oldDefault) + ". Save new ones in " +
-				       QDir::toNativeSeparators(newDefault) + " instead? Backups you already have stay "
-				       "where they are.");
-		box.button(QMessageBox::Yes)->setText("Move them");
-		box.button(QMessageBox::No)->setText("Keep as is");
-		box.setDefaultButton(QMessageBox::Yes);
-		if (box.exec() == QMessageBox::Yes) {
-			s->localBackupPath = newDefault;
-		}
-	}
-	save();
-	refresh();
 }
 
 SettingsWindow::SettingsWindow(MainWindow *mainWindow, bool firstRun) :
