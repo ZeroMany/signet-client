@@ -57,7 +57,6 @@ private slots:
 	void applyKeyboardLayout();
 	void keyboardTesterClosing(bool applyChanges);
 	void trayToggled(bool on);
-	void portableToggled(bool on);
 private:
 	void save();
 	void updateHeaderText();
@@ -85,8 +84,6 @@ private:
 	QPointer<KeyboardLayoutTester> m_keyboardTester;
 
 	PageUi::ToggleSwitch *m_tray;
-	PageUi::ToggleSwitch *m_portable;
-	QLabel *m_portableText;
 };
 
 //

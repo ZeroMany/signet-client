@@ -106,6 +106,7 @@ MainWindow::MainWindow(QWidget *parent) :
 	m_wipingWidget(nullptr),
 	m_connected(false),
 	m_quitting(false),
+	m_saveWarned(false),
 	m_fileMenu(nullptr),
 	m_deviceMenu(nullptr),
 	m_backupRestoreSupported(false),
@@ -1162,19 +1163,14 @@ extern "C" {
 
 void MainWindow::saveSettings()
 {
-	QString configFileName = AppDirs::configDir() + "/config.json";
-	QFile configFile(configFileName);
-	if (!configFile.open(QFile::WriteOnly)) {
-		QMessageBox box(QMessageBox::Warning, "Settings", "Couldn\u2019t save the settings", QMessageBox::Ok, this);
-		box.setInformativeText("Signet couldn\u2019t write " + QDir::toNativeSeparators(configFileName) +
-				       ". Check that the folder exists and isn\u2019t read-only.");
-		box.exec();
+	// Every setting goes in this one file, next to the program (see
+	// appdirs.h). If that folder can't be used, the person was told when
+	// the app started, and the settings last until it closes.
+	if (!AppDirs::folderProblem().isEmpty()) {
 		return;
 	}
 	QJsonDocument doc;
 	QJsonObject obj;
-	// Marks a config.json next to the program as Signet's own (see appdirs.h)
-	obj.insert("portable", QJsonValue(AppDirs::isPortable()));
 	// Where the last backup was saved; the next one starts there.
 	obj.insert("localBackupPath", QJsonValue(m_settings.localBackupPath));
 	obj.insert("lastBackup", QJsonValue(m_settings.lastBackup.isValid() ?
@@ -1219,9 +1215,14 @@ void MainWindow::saveSettings()
 	obj.insert("keyboardLayouts", keyboardLayouts);
 
 	doc.setObject(obj);
-	QByteArray datum = doc.toJson();
-	configFile.write(datum);
-	configFile.close();
+	if (!AppDirs::writeConfig(doc.toJson()) && !m_saveWarned) {
+		// Said once: the settings are saved after most changes.
+		m_saveWarned = true;
+		QMessageBox box(QMessageBox::Warning, "Settings", "Couldn\u2019t save the settings", QMessageBox::Ok, this);
+		box.setInformativeText("Signet couldn\u2019t write " + QDir::toNativeSeparators(AppDirs::configFile()) +
+				       ". Check that the folder exists and isn\u2019t read-only.");
+		box.exec();
+	}
 }
 
 QString MainWindow::backupFileBaseName()
@@ -1249,21 +1250,21 @@ QString MainWindow::backupFilter()
 
 void MainWindow::loadSettings()
 {
-	QString appConfigPath = AppDirs::configDir();
-	QDir().mkpath(appConfigPath);
+	// Settings from before 1.0 Beta 3 may still be in the per-user folder.
+	AppDirs::moveOldSettings();
+	QString folderProblem = AppDirs::folderProblem();
+	if (!folderProblem.isEmpty()) {
+		QMessageBox box(QMessageBox::Warning, "Settings", "Signet can\u2019t save its settings here",
+				QMessageBox::Ok, this);
+		box.setInformativeText(folderProblem + " Until then, changes to Settings last only until Signet closes.");
+		box.exec();
+	}
 
-	QString configFileName = appConfigPath + "/config.json";
-
-	QFile configFile(configFileName);
+	QFile configFile(AppDirs::configFile());
 	QJsonDocument doc;
-	if (configFile.exists()) {
-		if (!configFile.open(QFile::ReadWrite)) {
-			//TODO
-		} else {
-			QByteArray datum = configFile.readAll();
-			doc = QJsonDocument::fromJson(datum);
-			configFile.close();
-		}
+	if (configFile.open(QFile::ReadOnly)) {
+		doc = QJsonDocument::fromJson(configFile.readAll());
+		configFile.close();
 	}
 	QJsonObject obj = doc.object();
 
@@ -1407,7 +1408,9 @@ void MainWindow::loadSettings()
 		::signetdev_set_keymap(keyboardLayout.data(), keyboardLayout.size());
 	}
 
-	bool firstRun = !configFile.exists();
+	// The first start, unless the settings can't be saved (it would ask
+	// at every start then).
+	bool firstRun = !configFile.exists() && folderProblem.isEmpty();
 	if (firstRun) {
 		QMessageBox *box = new QMessageBox(QMessageBox::Information, "Set up Signet",
 						   "Set up Signet on this computer?", QMessageBox::Yes | QMessageBox::No,
