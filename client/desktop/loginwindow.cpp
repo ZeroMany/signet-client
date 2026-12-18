@@ -219,7 +219,8 @@ void LoginWindow::updateTexts()
 		m_recoveryLink->setText("Use my YubiKey");
 	} else {
 		m_keyNoteText->setText(QString("This Signet also needs your YubiKey%1.")
-				       .arg(m_hwKeySlot ? QString(" (slot %1)").arg(m_hwKeySlot) : QString()));
+				       // No-break spaces keep "YubiKey (slot 1)" on one line.
+				       .arg(m_hwKeySlot ? QString("\u00a0(slot\u00a0%1)").arg(m_hwKeySlot) : QString()));
 		m_recoveryLink->setText("I don\u2019t have it");
 	}
 	m_recoveryLink->updateGeometry();
