@@ -327,6 +327,8 @@ SOURCES += desktop/main.cpp \
         desktop/entryiconprovider.cpp \
         desktop/appdirs.cpp \
         desktop/unlockmemory.cpp \
+        desktop/backupseal.cpp \
+        desktop/sealbackups.cpp \
         desktop/safeactions.cpp \
         desktop/systemlockwatcher.cpp \
         desktop/aspectratiopixmaplabel.cpp \
@@ -364,6 +366,8 @@ HEADERS +=  desktop/mainwindow.h \
         desktop/entryiconprovider.h \
         desktop/appdirs.h \
         desktop/unlockmemory.h \
+        desktop/backupseal.h \
+        desktop/sealbackups.h \
         desktop/safeactions.h \
         desktop/systemlockwatcher.h \
         desktop/aspectratiopixmaplabel.h \

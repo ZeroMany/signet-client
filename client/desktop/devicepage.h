@@ -126,6 +126,7 @@ signals:
 	void restore();
 	void changePassword();
 	void manageYubiKey();
+	void sealBackups();
 	void refreshChallenge();
 	void challengeDaysChanged(int days);
 	void importKeePass();
@@ -157,6 +158,9 @@ private:
 	QLabel *m_backupText;
 	ThemeButton *m_backupButton;
 	ThemeButton *m_restoreButton;
+	QLabel *m_sealBadge;
+	QLabel *m_sealText;
+	ThemeButton *m_sealButton;
 
 	QLabel *m_yubiKeyBadge;
 	QLabel *m_yubiKeyText;
