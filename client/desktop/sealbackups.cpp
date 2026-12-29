@@ -79,6 +79,10 @@ SealBackupsDialog::SealBackupsDialog(MainWindow *mainWindow) :
 	addText("The app keeps only a \u201cpadlock\u201d in its settings: it can lock backups but never open "
 		"them. Changing this affects only new backups. Older sealed backups still need what sealed "
 		"them, and unsealed ones open as before.");
+	addSpacing(6);
+	addText("The seal uses two locks at once, X25519 and ML-KEM-1024. ML-KEM-1024 is NIST’s standard "
+		"for keeping data safe from future quantum computers, so a backup copied today stays sealed "
+		"even if one of the two is broken later.");
 	addSpacing(12);
 
 	QWidget *modeBox = beginSection("Seal new backups with");
@@ -112,6 +116,10 @@ SealBackupsDialog::SealBackupsDialog(MainWindow *mainWindow) :
 	endSection();
 	m_error = addError();
 
+	// Set up before ML-KEM: the same code can be typed in to add it.
+	if (now.mode == BackupSeal::MODE_CODE && !BackupSeal::postQuantum(now.publicKey)) {
+		m_codeChoice->setCurrentData("existing");
+	}
 	switch (now.mode) {
 	case BackupSeal::MODE_YUBIKEY:
 		m_mode->setCurrent(1);
@@ -163,9 +171,23 @@ QString SealBackupsDialog::stateText(const BackupSeal::Padlock &padlock, bool da
 			return QString("On, with the YubiKey set up before (slot %1). This Signet\u2019s YubiKey setting "
 				       "has changed since, so set sealing up again.").arg(padlock.slot);
 		}
+		if (!BackupSeal::postQuantum(padlock.publicKey)) {
+			if (warn) {
+				*warn = true;
+			}
+			return QString("On, with your YubiKey (slot %1), but set up before the protection against "
+				       "quantum computers. Set sealing up again to add it to new backups.").arg(padlock.slot);
+		}
 		return QString("On, with your YubiKey (slot %1). Padlock %2.").arg(padlock.slot).arg(print);
 	}
 	case BackupSeal::MODE_CODE:
+		if (!BackupSeal::postQuantum(padlock.publicKey)) {
+			if (warn) {
+				*warn = true;
+			}
+			return "On, with a backup code, but set up before the protection against quantum computers. "
+			       "Set sealing up again, with the same code if you like, to add it to new backups.";
+		}
 		return QString("On, with a backup code. Padlock %1.").arg(print);
 	default:
 		return "Off. Backups are protected by your master password, and your YubiKey if it\u2019s on.";
@@ -218,7 +240,10 @@ void SealBackupsDialog::updateVisibility()
 				"computer. Making a backup needs nothing more; restoring one asks for the code. The "
 				"app doesn\u2019t keep it: if the code is lost, backups sealed with it can\u2019t be "
 				"restored by anyone. Keep it as long as you keep any of those backups.");
-		setPrimary(now == BackupSeal::MODE_CODE ? QString("Change the code") : QString("Turn on"));
+		setPrimary(now != BackupSeal::MODE_CODE ? QString("Turn on") :
+			   !BackupSeal::postQuantum(m_mainWindow->getSettings()->backupSeal.publicKey) ||
+			   m_codeChoice->currentData() == "existing" ? QString("Set up again") :
+			   QString("Change the code"));
 		break;
 	}
 }
@@ -274,7 +299,19 @@ void SealBackupsDialog::apply()
 		p.publicKey = BackupSeal::padlockFor(key);
 		BackupSeal::wipe(key);
 		m_existing->clear();
-		save(p, "Backups you make from now on need your backup code to restore.");
+		if (p.publicKey.isEmpty()) {
+			setError(m_error, "Signet couldn’t set up sealing. Try again.");
+			return;
+		}
+		const BackupSeal::Padlock &before = m_mainWindow->getSettings()->backupSeal;
+		// The same code as before, set up before ML-KEM: its X25519 lock
+		// is the same, but the padlock (and so its fingerprint) is new.
+		bool newPadlock = before.mode == BackupSeal::MODE_CODE && !BackupSeal::postQuantum(before.publicKey) &&
+				  before.publicKey == p.publicKey.left(BackupSeal::KEY_SIZE);
+		save(p, newPadlock ?
+		     QString("Backups you make from now on need your backup code to restore. The code is the same, but "
+			     "its padlock is new, so write the new one next to it.") :
+		     QString("Backups you make from now on need your backup code to restore."));
 		break;
 	}
 	}
@@ -451,8 +488,7 @@ void OpenSealedBackupDialog::updateVisibility()
 
 bool OpenSealedBackupDialog::tryKey(QByteArray &key)
 {
-	QByteArray padlock = BackupSeal::padlockFor(key);
-	if (padlock.isEmpty() || BackupSeal::fingerprint(padlock) != m_header.fingerprint) {
+	if (!BackupSeal::fits(key, m_header)) {
 		BackupSeal::wipe(key);
 		setError(m_error, m_header.mode == BackupSeal::MODE_YUBIKEY ?
 			 QString("That doesn\u2019t open this backup. Use the YubiKey, or the recovery secret, that "

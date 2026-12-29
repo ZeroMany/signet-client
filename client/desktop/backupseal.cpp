@@ -8,13 +8,22 @@
 #include <gcrypt.h>
 
 #include "hwkey/loginkey.h"
+#include "signet_mlkem1024.h"
 
 namespace {
 
 const char MAGIC[] = "SGNTSEAL"; // 8 bytes, no terminator in the file
-const int FORMAT_VERSION = 1;
+// Format 1: X25519 alone. Format 2: X25519 and ML-KEM-1024.
+const int OLD_FORMAT_VERSION = 1;
+const int FORMAT_VERSION = 2;
 const int NONCE_SIZE = 12;
-const char SEAL_INFO[] = "Signet sealed backup v1";
+const int NONCE_AT = 84;
+const char OLD_SEAL_INFO[] = "Signet sealed backup v1";
+const char SEAL_INFO[] = "Signet sealed backup v2 (X25519 + ML-KEM-1024)";
+const char PQ_SEED_SALT[] = "Signet backup seal";
+const char PQ_SEED_INFO[] = "Signet backup seal ML-KEM-1024 key pair v2";
+const int PQ_SEED_SIZE = 64;          // FIPS 203 KeyGen's d and z
+const int PQ_SECRET_KEY_SIZE = MLKEM1024_SECRETKEYBYTES;
 const char YUBIKEY_INFO[] = "Signet backup seal key v1 (YubiKey)";
 const char CHALLENGE_INFO[] = "Signet backup seal challenge v1";
 // Crockford's base32: no I, L, O or U, so a written code is hard to misread.
@@ -39,16 +48,37 @@ QByteArray hmacSha256(const QByteArray &key, const QByteArray &data)
 	return out;
 }
 
-// HKDF-SHA256 (RFC 5869) for one 32-byte block, all that's needed here.
-QByteArray hkdf32(const QByteArray &ikm, const QByteArray &salt, const char *info)
+// HKDF-SHA256 (RFC 5869), up to 255 blocks of 32 bytes.
+QByteArray hkdf(const QByteArray &ikm, const QByteArray &salt, const char *info, int size)
 {
 	QByteArray prk = hmacSha256(salt, ikm);
-	if (prk.isEmpty()) {
+	if (prk.isEmpty() || size <= 0 || size > 255 * 32) {
+		BackupSeal::wipe(prk);
 		return QByteArray();
 	}
-	QByteArray okm = hmacSha256(prk, QByteArray(info) + char(1));
+	QByteArray okm, t;
+	for (int i = 1; okm.size() < size; i++) {
+		QByteArray next = hmacSha256(prk, t + QByteArray(info) + char(i));
+		BackupSeal::wipe(t);
+		if (next.isEmpty()) {
+			BackupSeal::wipe(okm);
+			BackupSeal::wipe(prk);
+			return QByteArray();
+		}
+		okm += next;
+		t = next;
+		BackupSeal::wipe(next);
+	}
+	BackupSeal::wipe(t);
 	BackupSeal::wipe(prk);
-	return okm;
+	QByteArray out = okm.left(size);
+	BackupSeal::wipe(okm);
+	return out;
+}
+
+QByteArray hkdf32(const QByteArray &ikm, const QByteArray &salt, const char *info)
+{
+	return hkdf(ikm, salt, info, 32);
 }
 
 QByteArray randomBytes(int n)
@@ -126,6 +156,68 @@ QByteArray sha256(const QByteArray &data)
 	return QCryptographicHash::hash(data, QCryptographicHash::Sha256);
 }
 
+// The X25519 lock alone: the whole padlock in format 1.
+QByteArray x25519Padlock(const QByteArray &openingKey)
+{
+	return x25519(openingKey, basePoint());
+}
+
+// The ML-KEM-1024 key pair that goes with an opening key: always the same
+// one, made with FIPS 203's KeyGen from 64 bytes of HKDF of the key.
+bool pqKeyPair(const QByteArray &openingKey, QByteArray *publicKey, QByteArray *secretKey)
+{
+	if (openingKey.size() != BackupSeal::KEY_SIZE) {
+		return false;
+	}
+	QByteArray seed = hkdf(openingKey, QByteArray(PQ_SEED_SALT), PQ_SEED_INFO, PQ_SEED_SIZE);
+	if (seed.size() != PQ_SEED_SIZE) {
+		return false;
+	}
+	QByteArray pk(BackupSeal::PQ_KEY_SIZE, 0);
+	QByteArray sk(PQ_SECRET_KEY_SIZE, 0);
+	int err = signet_mlkem1024_keypair_derand((uint8_t *)pk.data(), (uint8_t *)sk.data(),
+						  (const uint8_t *)seed.constData());
+	BackupSeal::wipe(seed);
+	if (err != 0) {
+		BackupSeal::wipe(sk);
+		return false;
+	}
+	*publicKey = pk;
+	if (secretKey) {
+		*secretKey = sk;
+	}
+	BackupSeal::wipe(sk);
+	return true;
+}
+
+// Format 2: one AES-256 key from both shared secrets, tied to the one-time
+// key, the ML-KEM ciphertext and the padlock they were made with.
+QByteArray hybridKey(const QByteArray &pqShared, const QByteArray &x25519Shared,
+		     const QByteArray &oneTimeKey, const QByteArray &pqCipher, const QByteArray &padlock)
+{
+	QByteArray ikm = pqShared + x25519Shared;
+	QByteArray key = hkdf32(ikm, sha256(oneTimeKey + pqCipher + padlock), SEAL_INFO);
+	BackupSeal::wipe(ikm);
+	return key;
+}
+
+// Fills in the header that goes in front of a sealed backup.
+QByteArray makeHeader(int version, const BackupSeal::Padlock &padlock, const QByteArray &oneTimePublic)
+{
+	QByteArray header(MAGIC, 8);
+	header.append(char(version));
+	header.append(char(padlock.mode));
+	header.append(char(padlock.mode == BackupSeal::MODE_YUBIKEY ? padlock.slot : 0));
+	header.append(char(padlock.mode == BackupSeal::MODE_YUBIKEY ? padlock.padMode : 0));
+	header.append(BackupSeal::fingerprint(padlock.publicKey));
+	header.append(padlock.mode == BackupSeal::MODE_YUBIKEY ? padlock.sealSalt :
+		      QByteArray(BackupSeal::SEAL_SALT_SIZE, 0));
+	header.append(oneTimePublic);
+	header.append(randomBytes(NONCE_SIZE));
+	Q_ASSERT(header.size() == BackupSeal::OLD_HEADER_SIZE);
+	return header;
+}
+
 }
 
 bool BackupSeal::isSealed(const QByteArray &fileStart)
@@ -135,19 +227,22 @@ bool BackupSeal::isSealed(const QByteArray &fileStart)
 
 bool BackupSeal::readHeader(const QByteArray &file, Header *h)
 {
-	if (file.size() < HEADER_SIZE + TAG_SIZE || !isSealed(file)) {
+	if (file.size() < OLD_HEADER_SIZE + TAG_SIZE || !isSealed(file)) {
 		return false;
 	}
 	const unsigned char *b = (const unsigned char *)file.constData();
 	h->version = b[8];
+	h->size = h->version == FORMAT_VERSION ? HEADER_SIZE : OLD_HEADER_SIZE;
 	h->mode = (Mode)b[9];
 	h->slot = b[10];
 	h->padMode = b[11];
 	h->fingerprint = file.mid(12, FINGERPRINT_SIZE);
 	h->sealSalt = file.mid(20, SEAL_SALT_SIZE);
 	h->oneTimeKey = file.mid(52, KEY_SIZE);
-	h->nonce = file.mid(84, NONCE_SIZE);
-	if (h->version != FORMAT_VERSION) {
+	h->nonce = file.mid(NONCE_AT, NONCE_SIZE);
+	h->pqCipher = h->version == FORMAT_VERSION ? file.mid(OLD_HEADER_SIZE, PQ_CIPHER_SIZE) : QByteArray();
+	if ((h->version != FORMAT_VERSION && h->version != OLD_FORMAT_VERSION) ||
+	    file.size() < h->size + TAG_SIZE) {
 		return false;
 	}
 	if (h->mode == MODE_YUBIKEY) {
@@ -159,35 +254,45 @@ bool BackupSeal::readHeader(const QByteArray &file, Header *h)
 
 QByteArray BackupSeal::seal(const QByteArray &plain, const Padlock &padlock)
 {
-	if (padlock.publicKey.size() != KEY_SIZE ||
+	if (!usable(padlock.publicKey) ||
 	    (padlock.mode != MODE_YUBIKEY && padlock.mode != MODE_CODE) ||
 	    (padlock.mode == MODE_YUBIKEY && padlock.sealSalt.size() != SEAL_SALT_SIZE)) {
 		return QByteArray();
 	}
+	bool pq = postQuantum(padlock.publicKey);
+	QByteArray x25519Lock = padlock.publicKey.left(KEY_SIZE);
 	QByteArray oneTimePrivate = randomBytes(KEY_SIZE);
 	QByteArray oneTimePublic = x25519(oneTimePrivate, basePoint());
-	QByteArray shared = x25519(oneTimePrivate, padlock.publicKey);
+	QByteArray shared = x25519(oneTimePrivate, x25519Lock);
 	wipe(oneTimePrivate);
 	if (oneTimePublic.isEmpty() || shared.isEmpty()) {
 		wipe(shared);
 		return QByteArray();
 	}
-	QByteArray key = hkdf32(shared, oneTimePublic + padlock.publicKey, SEAL_INFO);
+
+	QByteArray header = makeHeader(pq ? FORMAT_VERSION : OLD_FORMAT_VERSION, padlock, oneTimePublic);
+	QByteArray key;
+	if (pq) {
+		QByteArray coins = randomBytes(MLKEM_SYMBYTES);
+		QByteArray pqCipher(PQ_CIPHER_SIZE, 0);
+		QByteArray pqShared(MLKEM_BYTES, 0);
+		int err = signet_mlkem1024_enc_derand((uint8_t *)pqCipher.data(), (uint8_t *)pqShared.data(),
+						      (const uint8_t *)padlock.publicKey.constData() + KEY_SIZE,
+						      (const uint8_t *)coins.constData());
+		wipe(coins);
+		if (err == 0) {
+			key = hybridKey(pqShared, shared, oneTimePublic, pqCipher, padlock.publicKey);
+		}
+		wipe(pqShared);
+		header.append(pqCipher);
+		Q_ASSERT(header.size() == HEADER_SIZE);
+	} else {
+		key = hkdf32(shared, oneTimePublic + padlock.publicKey, OLD_SEAL_INFO);
+	}
 	wipe(shared);
 
-	QByteArray header(MAGIC, 8);
-	header.append(char(FORMAT_VERSION));
-	header.append(char(padlock.mode));
-	header.append(char(padlock.mode == MODE_YUBIKEY ? padlock.slot : 0));
-	header.append(char(padlock.mode == MODE_YUBIKEY ? padlock.padMode : 0));
-	header.append(fingerprint(padlock.publicKey));
-	header.append(padlock.mode == MODE_YUBIKEY ? padlock.sealSalt : QByteArray(SEAL_SALT_SIZE, 0));
-	header.append(oneTimePublic);
-	header.append(randomBytes(NONCE_SIZE));
-	Q_ASSERT(header.size() == HEADER_SIZE);
-
 	QByteArray cipher, tag;
-	bool ok = !key.isEmpty() && gcm(true, key, header.mid(84, NONCE_SIZE), header, plain, &cipher, &tag);
+	bool ok = !key.isEmpty() && gcm(true, key, header.mid(NONCE_AT, NONCE_SIZE), header, plain, &cipher, &tag);
 	wipe(key);
 	if (!ok) {
 		return QByteArray();
@@ -199,29 +304,86 @@ bool BackupSeal::open(const QByteArray &file, const QByteArray &openingKey, QByt
 {
 	plain->clear();
 	Header h;
-	if (!readHeader(file, &h)) {
+	if (!readHeader(file, &h) || openingKey.size() != KEY_SIZE) {
 		return false;
 	}
-	QByteArray padlock = padlockFor(openingKey);
-	if (padlock.isEmpty() || fingerprint(padlock) != h.fingerprint) {
+	QByteArray x25519Lock = x25519Padlock(openingKey);
+	if (x25519Lock.isEmpty()) {
 		return false;
 	}
-	QByteArray shared = x25519(openingKey, h.oneTimeKey);
-	if (shared.isEmpty()) {
-		return false;
+	QByteArray key;
+	if (h.version == FORMAT_VERSION) {
+		QByteArray pqLock, pqSecret;
+		if (!pqKeyPair(openingKey, &pqLock, &pqSecret)) {
+			return false;
+		}
+		QByteArray padlock = x25519Lock + pqLock;
+		if (fingerprint(padlock) != h.fingerprint) {
+			wipe(pqSecret);
+			return false;
+		}
+		QByteArray pqShared(MLKEM_BYTES, 0);
+		int err = signet_mlkem1024_dec((uint8_t *)pqShared.data(), (const uint8_t *)h.pqCipher.constData(),
+					       (const uint8_t *)pqSecret.constData());
+		wipe(pqSecret);
+		QByteArray shared = x25519(openingKey, h.oneTimeKey);
+		if (err == 0 && !shared.isEmpty()) {
+			key = hybridKey(pqShared, shared, h.oneTimeKey, h.pqCipher, padlock);
+		}
+		wipe(pqShared);
+		wipe(shared);
+	} else {
+		if (fingerprint(x25519Lock) != h.fingerprint) {
+			return false;
+		}
+		QByteArray shared = x25519(openingKey, h.oneTimeKey);
+		if (shared.isEmpty()) {
+			return false;
+		}
+		key = hkdf32(shared, h.oneTimeKey + x25519Lock, OLD_SEAL_INFO);
+		wipe(shared);
 	}
-	QByteArray key = hkdf32(shared, h.oneTimeKey + padlock, SEAL_INFO);
-	wipe(shared);
 	QByteArray tag = file.right(TAG_SIZE);
-	QByteArray cipher = file.mid(HEADER_SIZE, file.size() - HEADER_SIZE - TAG_SIZE);
-	bool ok = !key.isEmpty() && gcm(false, key, h.nonce, file.left(HEADER_SIZE), cipher, plain, &tag);
+	QByteArray cipher = file.mid(h.size, file.size() - h.size - TAG_SIZE);
+	bool ok = !key.isEmpty() && gcm(false, key, h.nonce, file.left(h.size), cipher, plain, &tag);
 	wipe(key);
 	return ok;
 }
 
+bool BackupSeal::fits(const QByteArray &openingKey, const Header &header)
+{
+	QByteArray padlock;
+	if (header.version == FORMAT_VERSION) {
+		padlock = padlockFor(openingKey);
+	} else if (header.version == OLD_FORMAT_VERSION) {
+		padlock = x25519Padlock(openingKey);
+	}
+	return !padlock.isEmpty() && fingerprint(padlock) == header.fingerprint;
+}
+
 QByteArray BackupSeal::padlockFor(const QByteArray &openingKey)
 {
-	return x25519(openingKey, basePoint());
+	QByteArray x25519Lock = x25519Padlock(openingKey);
+	QByteArray pqLock;
+	if (x25519Lock.isEmpty() || !pqKeyPair(openingKey, &pqLock, nullptr)) {
+		return QByteArray();
+	}
+	return x25519Lock + pqLock;
+}
+
+bool BackupSeal::usable(const QByteArray &padlock)
+{
+	if (padlock.size() == OLD_PADLOCK_SIZE) {
+		return true;
+	}
+	// FIPS 203's check on an encapsulation key: every number in range.
+	return padlock.size() == PADLOCK_SIZE &&
+	       signet_mlkem1024_check_pk((const uint8_t *)padlock.constData() + KEY_SIZE) == 0;
+}
+
+bool BackupSeal::postQuantum(const QByteArray &padlock)
+{
+	return padlock.size() == PADLOCK_SIZE;
 }
 
 QByteArray BackupSeal::fingerprint(const QByteArray &padlock)

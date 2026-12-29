@@ -22,6 +22,8 @@
 #include "hwkey/yubikeyapdu.h"
 #include "desktop/unlockmemory.h"
 #include "desktop/backupseal.h"
+#include "signet_mlkem1024.h"
+#include "mlkem1024_vectors.h"
 
 #ifdef QT_NETWORK_LIB
 #error "The YubiKey feature and its tests must not use the network module"
@@ -1698,10 +1700,152 @@ private slots:
 		// RFC 7748, section 6.1.
 		QByteArray a = QByteArray::fromHex("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a");
 		QByteArray b = QByteArray::fromHex("5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb");
-		QCOMPARE(BackupSeal::padlockFor(a).toHex(),
+		// The padlock starts with the X25519 public key.
+		QCOMPARE(BackupSeal::padlockFor(a).left(32).toHex(),
 			 QByteArray("8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a"));
-		QCOMPARE(BackupSeal::padlockFor(b).toHex(),
+		QCOMPARE(BackupSeal::padlockFor(b).left(32).toHex(),
 			 QByteArray("de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f"));
+	}
+
+	// ML-KEM-1024 is the final FIPS 203, as NIST tests it.
+	void sealMlKem1024NistVectors()
+	{
+		auto sha = [](const QByteArray &b) {
+			return QCryptographicHash::hash(b, QCryptographicHash::Sha256).toHex();
+		};
+		for (const Mlkem1024Vectors::KeyGen &t : Mlkem1024Vectors::keyGen) {
+			QByteArray seed = QByteArray::fromHex(QByteArray(t.d) + QByteArray(t.z));
+			QByteArray ek(MLKEM1024_PUBLICKEYBYTES, 0), dk(MLKEM1024_SECRETKEYBYTES, 0);
+			QCOMPARE(signet_mlkem1024_keypair_derand((uint8_t *)ek.data(), (uint8_t *)dk.data(),
+								 (const uint8_t *)seed.constData()), 0);
+			QVERIFY2(sha(ek) == QByteArray(t.ekSha256), qPrintable(QString::number(t.tcId)));
+			QVERIFY2(sha(dk) == QByteArray(t.dkSha256), qPrintable(QString::number(t.tcId)));
+		}
+		for (const Mlkem1024Vectors::Encaps &t : Mlkem1024Vectors::encaps) {
+			QByteArray ek = QByteArray::fromHex(t.ek), m = QByteArray::fromHex(t.m);
+			QByteArray c(MLKEM1024_CIPHERTEXTBYTES, 0), k(MLKEM1024_BYTES, 0);
+			QCOMPARE(signet_mlkem1024_enc_derand((uint8_t *)c.data(), (uint8_t *)k.data(),
+							     (const uint8_t *)ek.constData(), (const uint8_t *)m.constData()), 0);
+			QVERIFY2(sha(c) == QByteArray(t.cSha256), qPrintable(QString::number(t.tcId)));
+			QCOMPARE(k.toHex(), QByteArray(t.k));
+		}
+		for (const Mlkem1024Vectors::Decaps &t : Mlkem1024Vectors::decaps) {
+			QByteArray dk = QByteArray::fromHex(t.dk), c = QByteArray::fromHex(t.c);
+			QByteArray k(MLKEM1024_BYTES, 0);
+			QCOMPARE(signet_mlkem1024_dec((uint8_t *)k.data(), (const uint8_t *)c.constData(),
+						      (const uint8_t *)dk.constData()), 0);
+			QCOMPARE(k.toHex(), QByteArray(t.k));
+		}
+	}
+
+	// Backups sealed by 1.0 Beta 5 (format 1, X25519 alone) still open,
+	// and the format 2 file below, made by this version, always will.
+	void sealOpensEveryFormat()
+	{
+		QByteArray key = QByteArray::fromHex("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f");
+		QByteArray format1 = QByteArray::fromHex(
+			"53474e545345414c010200002b03ab380c0fc66200000000000000000000000000000000000000000000000000000000"
+			"000000005e1f3a6a2d64eba92b6b0a6c594260c08930fd80b43cc0ce4390b9cba5b689665eeb4c8318935ed5f95b12f3"
+			"92f9d794bcc0a8153e6853c59b0ff18a8c6a5f4f915f8211f37276edb9f1f1a82bf7bb1206a9b6115b238da20b413ba5"
+			"2deff484d6973e1555631e1bd8d25caa529ec247ce");
+		QByteArray format2 = QByteArray::fromHex(
+			"53474e545345414c02020000bec2c0ab508e35c300000000000000000000000000000000000000000000000000000000"
+			"000000005760a912b47887424f011d0afbaa606d22149d8e8f622f8d11c2cb5b1fdcbc0f481dbdee63fb12b1e241a687"
+			"a561cf01fd43a466e79702ec8490ccc8513a22decb00e2e78a64bfd446169b9acf9f40e0f5645dca1e7bf34304e532b7"
+			"eb07c20bdbbcf342d8147da1a7c3644c524bce4d4a0070acf7d08589311cdd4f64acf5f624437e01fdb88dd5cc0acbe5"
+			"b30de7e82c414262d4bb7301119bb8ad4f0ce86fcf28b34d08cf4935ee26ca935e1b2d97805f69ee7dc75a3969f5ed37"
+			"437140e326fa831ceef9401260d8f51a361a22cdb1d767aee3b6e1aa07a41372ebe31fa1ad4fd0101afcb9a471afcc2b"
+			"6631893abb6a725e24152e47e1782e22dca3541ac2bc0b4827554b180fa893cd3fc417ee72b86a30663b1df1dc21bcd8"
+			"9a3367f3216318bae002cae08921401416039ab17935c5f8a6ae95e0eb49d26311d30a2880cbcafc00bd5d517774fc1c"
+			"6e6e3f63e7eeb11419fc83a28a262562d5e0288b56bd8f1623d62b08690c528f38dacb8e411d619233fda64551d8efff"
+			"ee22c174aea88c5f52def9d2d64fd2053791010d34c487b7b7464835a3f51f50260b9a7c3815cea0811b13f08f626cb9"
+			"2c6635213940fcae18477b284bfc5c30c913e43d1705968ca5f27979213b890d2f306a7c5d79230e1ec3a53d4f624f38"
+			"82bc6bbe5ca0e02f57e0aec0e352e53a3584ff20868ac0a7c422027fa4761ef86e528d760c7d9e1a4687d05a49f2e207"
+			"dded4062302ce2ccdf2dae1a3eff2f932965491f7d370d479cf806a68f0bcc24c767ce0143ddae8660e088ae76cc8d1d"
+			"4628755383c0eb748eb3830092d4ed721d1429fde3f6325c0d37ab49d30a9927344bbe551211dffc51d03919b7f4015c"
+			"4fffc78dc733bda10deac6fe40fe011d2113513093cac6d31e46179ac52299b1c513e2e8b228f7a57efc547d5de8e36b"
+			"ed9ca2ec9486e0aeee61460771b21401f22fdda2733e574f93ee3ece1f169b9a978d53347003a6363b7967e9dfa36285"
+			"78a263136a3ddc36f526fc85cd5c8f1d5491f4f398512e5232add32df45ff573cd469f86183249013a3518b96641f8c1"
+			"f82cba90f841fe252ee858a9d840140b7374dd704519df95f5d021f545acf48e837ac36f7c4d1a267ecc813070a4f1df"
+			"22b3b916e8b8904143bf6ba205e1b025296e687ca63cab753dbc45378ddecf1cc4424512013c7cd3ed7319fdfee0a5fd"
+			"5539961581121532d34624d3a342ad38c29af305b096368b27dfd33e111619d041460dbed5caf6815823bf81dd9fd6d1"
+			"53467fa6a6e67536d1901e8a0b62dbf1677f7a9eed4443401860c22620097f6077b58f28a03a05fbfaa23004b13a6b00"
+			"87881d2a1109bf42cbbe82e158d6234bf86ffb42c7fc0fcb96ae56b136952ff88fc0d75af9c77b931e7e4c65abc11c1f"
+			"4f1a531181fd06118d7096ca9983e4472f89e3065d13fc2c09bbd204fe8aa1ed7ab5f30f5bf6ef38fb0b880e6d974653"
+			"59afa33d3556a5ade4cacc5cf031b15cd9b3eaafbe438cbd42489314488eb3896080887cb2e1f56413c1718d77d341e1"
+			"1d24f581de6184e62ccb32545af2c30161cc74141391c2c90db35b76a676f524b657f859885961aa901bbaaf0ca73690"
+			"a0895b782bfd84c68ceffeacb339e4b8990ad7f34049a6ab85f0ba68524f1b1659a0e5edab63500716c789fd1c3bef48"
+			"bf261e33603abbd34086ccd0d37458e3822ed0c4689c42e66aa02d52581b3450e88ae65c912c994143f5261aff012dc5"
+			"3e41fe71fab48f4f09c32691a2415b6ef2e58d74e923189fd0b66c7a4e3445297606df6bb862fb6fbff8e52a7814f1d7"
+			"daa21ff561d7888db025443655e139b962b74750f607e65b8169e7fc60e5f4a254b3c0adfca97b1fd0ace9029e7f4706"
+			"721e1751192dc8bc4b0af81b38d49c55da951a720491662a94070e48dddee6245834e2d90f7e4bd400d48a31d6eab2ef"
+			"f090d220b650abe2618114fc56e6e7d4b2128103abf4febaacc4e154849ce3f15584a77b247edf9b1a3bfcbe26a47ee1"
+			"5ff31ad71fc9e6ae2575b3553dbad4da806f9000fd82cc79276d548e8a2cc17dcce4b0682aa9460f9ec909f221d5fc6a"
+			"ea2b6c80531aacbd4e6e8f6b0f7df4c308b4c40b1c400d59d46645229295a127e4b98e4c9b37a655053d660fbe24ecfb"
+			"db07cb46eef631315ca5b1641266de417ac0648d451df57a22ae673d5ccaef888c758f6dcf744e3828bbad83fa90fe65"
+			"1f295cc87bd0843d4ecd9467e3a250697160f8eb42dc5a8bb47d945c53441f6627ced6231ddaace16af0530733d8a7c0"
+			"190ef7cb4b15fb4b6c6cf1f13371f5af3bcf0dd41de07fd866fff4aae14575ce772d194eb506eb596e6e922629d44fb1"
+			"bc317a0131");
+		QByteArray back;
+		BackupSeal::Header h;
+		QVERIFY(BackupSeal::readHeader(format1, &h));
+		QCOMPARE(h.version, 1);
+		QCOMPARE(h.size, (int)BackupSeal::OLD_HEADER_SIZE);
+		QVERIFY(BackupSeal::fits(key, h));
+		QVERIFY(BackupSeal::open(format1, key, &back));
+		QCOMPARE(back, QByteArray("Signet test backup, sealed in format 1 by 1.0 Beta 5."));
+
+		QVERIFY(BackupSeal::readHeader(format2, &h));
+		QCOMPARE(h.version, 2);
+		QCOMPARE(h.size, (int)BackupSeal::HEADER_SIZE);
+		QCOMPARE(h.pqCipher.size(), (int)BackupSeal::PQ_CIPHER_SIZE);
+		QCOMPARE(h.fingerprint, BackupSeal::fingerprint(BackupSeal::padlockFor(key)));
+		QVERIFY(BackupSeal::fits(key, h));
+		QVERIFY(BackupSeal::open(format2, key, &back));
+		QCOMPARE(back, QByteArray("Signet test backup, sealed in format 2 by 1.0 Beta 7."));
+		QVERIFY(!BackupSeal::fits(BackupSeal::newCodeKey(), h));
+
+		// A padlock set up before ML-KEM still seals, in format 1, until
+		// sealing is set up again.
+		BackupSeal::Padlock old;
+		old.mode = BackupSeal::MODE_CODE;
+		old.publicKey = BackupSeal::padlockFor(key).left(BackupSeal::OLD_PADLOCK_SIZE);
+		QVERIFY(BackupSeal::usable(old.publicKey));
+		QVERIFY(!BackupSeal::postQuantum(old.publicKey));
+		QByteArray sealed = BackupSeal::seal(QByteArray("old padlock"), old);
+		QCOMPARE(sealed.size(), 11 + BackupSeal::OLD_HEADER_SIZE + BackupSeal::TAG_SIZE);
+		QVERIFY(BackupSeal::readHeader(sealed, &h));
+		QCOMPARE(h.version, 1);
+		QVERIFY(BackupSeal::open(sealed, key, &back));
+		QCOMPARE(back, QByteArray("old padlock"));
+
+		// An unknown format is refused rather than guessed at.
+		QByteArray future = format2;
+		future[8] = 3;
+		QVERIFY(!BackupSeal::readHeader(future, &h));
+		QVERIFY(!BackupSeal::open(future, key, &back));
+	}
+
+	// The same opening key always gives the same padlock, with both locks.
+	void sealPadlockHasBothLocks()
+	{
+		QByteArray key = BackupSeal::newCodeKey();
+		QByteArray padlock = BackupSeal::padlockFor(key);
+		QCOMPARE(padlock.size(), (int)BackupSeal::PADLOCK_SIZE);
+		QCOMPARE(BackupSeal::padlockFor(key), padlock);
+		QVERIFY(BackupSeal::usable(padlock));
+		QVERIFY(BackupSeal::postQuantum(padlock));
+		QVERIFY(BackupSeal::padlockFor(BackupSeal::newCodeKey()).mid(32) != padlock.mid(32));
+		// Damaged in config.json: wrong size, or an ML-KEM key that isn't one.
+		QVERIFY(!BackupSeal::usable(padlock.left(padlock.size() - 1)));
+		QVERIFY(!BackupSeal::usable(QByteArray()));
+		QByteArray bad = padlock;
+		bad.replace(32, 4, QByteArray(4, '\xff'));
+		QVERIFY(!BackupSeal::usable(bad));
+		BackupSeal::Padlock p;
+		p.mode = BackupSeal::MODE_CODE;
+		p.publicKey = bad;
+		QVERIFY(BackupSeal::seal(QByteArray("x"), p).isEmpty());
 	}
 
 	void sealWithCodeRoundTrip()
@@ -1719,6 +1863,7 @@ private slots:
 
 		BackupSeal::Header h;
 		QVERIFY(BackupSeal::readHeader(sealed, &h));
+		QCOMPARE(h.version, 2);
 		QCOMPARE((int)h.mode, (int)BackupSeal::MODE_CODE);
 		QCOMPARE(h.fingerprint, BackupSeal::fingerprint(p.publicKey));
 
@@ -1729,6 +1874,7 @@ private slots:
 		// Each backup has its own one-time key.
 		QByteArray again = BackupSeal::seal(plain, p);
 		QVERIFY(again.mid(52, 32) != sealed.mid(52, 32));
+		QVERIFY(again.mid(96, BackupSeal::PQ_CIPHER_SIZE) != sealed.mid(96, BackupSeal::PQ_CIPHER_SIZE));
 		QVERIFY(BackupSeal::open(again, key, &back));
 	}
 
@@ -1743,16 +1889,21 @@ private slots:
 		QVERIFY(!BackupSeal::open(sealed, BackupSeal::newCodeKey(), &back));
 		QVERIFY(back.isEmpty());
 		// One byte changed anywhere: in the header, in the middle, in the tag.
-		for (int at : QList<int>{9, 12, 60, 90, (int)BackupSeal::HEADER_SIZE, (int)sealed.size() / 2, (int)sealed.size() - 1}) {
+		// The ML-KEM ciphertext is at 96 to 1663.
+		for (int at : QList<int>{8, 9, 12, 60, 90, 96, 1000, (int)BackupSeal::HEADER_SIZE - 1,
+					 (int)BackupSeal::HEADER_SIZE, (int)sealed.size() / 2, (int)sealed.size() - 1}) {
 			QByteArray bad = sealed;
 			bad[at] = char(bad[at] ^ 1);
 			QVERIFY2(!BackupSeal::open(bad, key, &back), qPrintable(QString::number(at)));
 			QVERIFY(back.isEmpty());
 		}
 		QVERIFY(!BackupSeal::open(sealed.left(sealed.size() - 1), key, &back));
+		QVERIFY(!BackupSeal::open(sealed.left(BackupSeal::HEADER_SIZE + BackupSeal::TAG_SIZE - 1), key, &back));
 		// A padlock that isn't a real key is refused.
 		BackupSeal::Padlock broken = p;
 		broken.publicKey = QByteArray(32, 0);
+		QVERIFY(BackupSeal::seal(randomBytes(64), broken).isEmpty());
+		broken.publicKey = QByteArray(32, 0) + p.publicKey.mid(32);
 		QVERIFY(BackupSeal::seal(randomBytes(64), broken).isEmpty());
 	}
 
