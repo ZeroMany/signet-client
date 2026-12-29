@@ -7,6 +7,8 @@
 #include "pagewidgets.h"
 #include "passwordedit.h"
 #include "safeactions.h"
+#include "strengthindicator.h"
+#include "hwkey/loginkey.h"
 #include "theme.h"
 #include "themebutton.h"
 #include "unlockpage.h"
@@ -114,37 +116,6 @@ protected:
 };
 
 // Four bars that fill up as the password gets stronger.
-class StrengthMeter : public QWidget
-{
-public:
-	explicit StrengthMeter(QWidget *parent = nullptr) : QWidget(parent), m_score(0)
-	{
-		setFixedSize(Theme::px(132), Theme::px(5));
-	}
-	void set(int score, const QColor &color)
-	{
-		m_score = score;
-		m_color = color;
-		update();
-	}
-protected:
-	void paintEvent(QPaintEvent *) override
-	{
-		QPainter p(this);
-		p.setRenderHint(QPainter::Antialiasing);
-		p.setPen(Qt::NoPen);
-		qreal gap = Theme::px(4);
-		qreal w = (width() - 3 * gap) / 4.0;
-		for (int i = 0; i < 4; i++) {
-			p.setBrush(i < m_score ? m_color : Theme::colors().midlight);
-			p.drawRoundedRect(QRectF(i * (w + gap), 0, w, height()), height() / 2.0, height() / 2.0);
-		}
-	}
-private:
-	int m_score;
-	QColor m_color;
-};
-
 // "Secret": the field stays hidden, like a password.
 class SecretPill : public QAbstractButton
 {
@@ -449,18 +420,10 @@ void EditAccount::setup(QString name)
 	m_password = new PasswordBox();
 	pl->addWidget(fieldLabel("Password", m_password->edit));
 	pl->addWidget(m_password);
-	QHBoxLayout *strength = new QHBoxLayout();
-	strength->setSpacing(Theme::px(12));
-	m_meter = new StrengthMeter();
-	strength->addWidget(m_meter, 0, Qt::AlignVCenter);
-	m_strengthLabel = makeLabel(QString(), 13, 600, c.danger, false);
-	strength->addWidget(m_strengthLabel);
-	m_strengthDetail = makeLabel(QString(), 13, 400, c.textSoft, false);
-	strength->addWidget(m_strengthDetail);
-	strength->addStretch(1);
+	m_strength = new StrengthIndicator(StrengthIndicator::SavedPassword);
 	m_optionsLink = new LinkButton("Generator options");
-	strength->addWidget(m_optionsLink);
-	pl->addLayout(strength);
+	m_strength->setCornerWidget(m_optionsLink);
+	pl->addWidget(m_strength);
 
 	m_options = new OptionsBox();
 	QHBoxLayout *ol = new QHBoxLayout(m_options);
@@ -620,48 +583,11 @@ void EditAccount::updateSaveButton()
 
 void EditAccount::updateStrength()
 {
-	const Theme::Palette &c = Theme::colors();
+	// The same rating as a master password, but a weak one can still be
+	// saved: the website decides what it accepts.
 	QString pw = m_password->edit->text();
-	int classes = 0;
-	if (pw.contains(QRegularExpression("[a-z]"))) {
-		classes++;
-	}
-	if (pw.contains(QRegularExpression("[A-Z]"))) {
-		classes++;
-	}
-	if (pw.contains(QRegularExpression("[0-9]"))) {
-		classes++;
-	}
-	if (pw.contains(QRegularExpression("[^A-Za-z0-9]"))) {
-		classes++;
-	}
-	int score = 0;
-	if (pw.length() >= 8) {
-		score = 1;
-	}
-	if (pw.length() >= 10 && classes >= 2) {
-		score = 2;
-	}
-	if (pw.length() >= 12 && classes >= 3) {
-		score = 3;
-	}
-	if (pw.length() >= 16 && classes >= 3) {
-		score = 4;
-	}
-	static const char *labels[] = {"Too short", "Weak", "Fair", "Good", "Strong"};
-	QColor colors[] = {c.danger, c.danger, c.warning, Theme::accent(), c.success};
-	m_meter->set(score, colors[score]);
-	if (pw.isEmpty()) {
-		m_strengthLabel->setText("No password yet");
-		Theme::styleLabel(m_strengthLabel, 13, 600, c.textSoft);
-		m_strengthDetail->clear();
-		m_meter->setAccessibleName("Password strength: none");
-		return;
-	}
-	m_strengthLabel->setText(labels[score]);
-	Theme::styleLabel(m_strengthLabel, 13, 600, colors[score]);
-	m_strengthDetail->setText(QString("%1 %2").arg(pw.length()).arg(pw.length() == 1 ? "character" : "characters"));
-	m_meter->setAccessibleName(QString("Password strength: ") + labels[score]);
+	m_strength->setPassword(pw);
+	HwKey::wipe(pw);
 }
 
 void EditAccount::toggleGeneratorOptions()

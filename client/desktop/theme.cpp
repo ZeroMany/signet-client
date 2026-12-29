@@ -69,6 +69,9 @@ static Palette darkPalette()
 	p.knobOff = QColor("#C9CED6");
 	p.inset = QColor("#1A1E24");
 	p.sidebarHover = QColor("#1A1E24");
+	p.charUpper = QColor("#7DB4FF");
+	p.charDigit = QColor("#F2B84B");
+	p.charSymbol = QColor("#F08BC4");
 	return p;
 }
 
@@ -114,6 +117,9 @@ static Palette lightPalette()
 	p.knobOff = QColor("#FFFFFF");
 	p.inset = QColor("#F0F2F5");
 	p.sidebarHover = QColor("#E1E4E9");
+	p.charUpper = QColor("#1457B8");
+	p.charDigit = QColor("#8A5A00");
+	p.charSymbol = QColor("#A3256F");
 	return p;
 }
 

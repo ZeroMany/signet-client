@@ -85,9 +85,10 @@ public:
 	// Signet's level now) when that is higher.
 	EntryForm::ChoiceBox *addUnlockTime(QLabel **help = nullptr, int currentLevel = 0);
 
-	// A strength meter for a new master password: a bar and a line
-	// saying "Too weak", "Fair", "Good" or "Strong" with advice, kept up
-	// to date as `edit` changes. Hidden while the box is empty.
+	// The strength indicator for a new master password (see
+	// StrengthIndicator): "Too weak", "Fair", "Good" or "Strong", about
+	// how many bits, the kinds of character and advice, kept up to date
+	// as `edit` changes.
 	QWidget *addStrengthMeter(QLineEdit *edit);
 	// True if the password may be used as a master password. If not,
 	// shows why in `error`.
@@ -111,7 +112,6 @@ private:
 	ThemeButton *m_primary;
 	QList<QLineEdit *> m_inputs;
 	QList<QProgressBar *> m_bars;
-	QList<QProgressBar *> m_meters; // strength bars, colored by rating
 	void styleBars();
 };
 

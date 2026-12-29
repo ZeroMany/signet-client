@@ -21,8 +21,8 @@ SIGNET_VERSION_ALPHA = 0
 # The beta number, from 1 to 99. Set it to 0 when 1.0 is released: the
 # version is then MAJOR.MINOR.PATCH everywhere (1.0.0), which is above
 # every beta's 0.9.19.N.
-SIGNET_VERSION_BETA = 5
-SIGNET_RELEASE_DATE = 20261218
+SIGNET_VERSION_BETA = 6
+SIGNET_RELEASE_DATE = 20261229
 
 # ---- Nothing to change below this line ----
 

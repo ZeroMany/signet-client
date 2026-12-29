@@ -1,5 +1,6 @@
 #include "entrylist.h"
 #include "theme.h"
+#include "hwkey/loginkey.h"
 
 #include "esdb.h"
 #include "account.h"
@@ -46,6 +47,7 @@ EntryList::EntryList(QWidget *parent) :
 	m_state(Idle),
 	m_waitLeft(1),
 	m_revealEntry(nullptr),
+	m_revealLeft(0),
 	m_menuEntry(nullptr),
 	m_focusAction(NoAction),
 	m_accessibleEmptyButton(0)
@@ -68,6 +70,7 @@ EntryList::EntryList(QWidget *parent) :
 
 EntryList::~EntryList()
 {
+	HwKey::wipe(m_revealPassword);
 	dropAccessible(false);
 }
 
@@ -253,10 +256,26 @@ void EntryList::setWaitLeft(qreal part)
 	viewport()->update();
 }
 
-void EntryList::setRevealed(esdbEntry *entry, const QString &text)
+void EntryList::setRevealed(esdbEntry *entry, const QString &password, int secondsLeft)
 {
-	m_revealEntry = text.isEmpty() ? nullptr : entry;
-	m_revealText = text;
+	esdbEntry *was = m_revealEntry;
+	if (password.isEmpty()) {
+		entry = nullptr;
+	}
+	if (entry != was || password != m_revealPassword) {
+		HwKey::wipe(m_revealPassword);
+		m_revealPassword = password;
+		m_revealStrength = Strength::summarize(password, false);
+	}
+	m_revealEntry = entry;
+	m_revealLeft = secondsLeft;
+	if (entry != was) {
+		// The row grows for the strength, or shrinks back.
+		relayout();
+		if (entry) {
+			ensureVisible(rowOf(entry));
+		}
+	}
 	viewport()->update();
 }
 
@@ -299,12 +318,70 @@ int EntryList::tilePx() const
 	return m_compact ? 30 : 38;
 }
 
+int EntryList::entryHeightPx() const
+{
+	return Theme::px(m_compact ? compactEntryHeight : entryHeight);
+}
+
+// The parts of a row that's showing its password, in design pixels.
+static const int revealPad = 10;
+static int revealNameHeight(bool compact)
+{
+	return compact ? 19 : 20;
+}
+static int revealPasswordHeight(bool compact)
+{
+	return compact ? 20 : 22;
+}
+
 int EntryList::rowHeight(int row) const
 {
-	if (m_rows.at(row).header) {
+	const Row &r = m_rows.at(row);
+	if (r.header) {
 		return Theme::px(headerHeight);
 	}
-	return Theme::px(m_compact ? compactEntryHeight : entryHeight);
+	if (r.entry && r.entry == m_revealEntry) {
+		QVector<QRect> chips;
+		// The password goes beside the buttons if there's room, else
+		// under them. The strength is always under them, so it can use
+		// the whole width.
+		int top = revealPasswordBelow(row) ? entryHeightPx()
+			  : Theme::px(revealPad) + Theme::px(revealNameHeight(m_compact)) + Theme::px(2);
+		int h = top + Theme::px(revealPasswordHeight(m_compact)) + Strength::gap() + Strength::lineHeight() +
+			Strength::gap() + Strength::layoutChips(revealWidth(), m_revealStrength, &chips) +
+			Theme::px(revealPad);
+		return qMax(entryHeightPx(), h);
+	}
+	return entryHeightPx();
+}
+
+int EntryList::revealWidth() const
+{
+	int side = Theme::px(padSide);
+	return qMax(0, viewport()->width() - side * 2 - Theme::px(12) - Theme::px(tilePx()) - Theme::px(12) * 2);
+}
+
+bool EntryList::revealPasswordBelow(int row) const
+{
+	return textWidth(row) < Theme::px(220);
+}
+
+int EntryList::textWidth(int row) const
+{
+	const Row &r = m_rows.at(row);
+	int side = Theme::px(padSide);
+	int left = side + Theme::px(12) + Theme::px(tilePx()) + Theme::px(12);
+	int right = viewport()->width() - side - Theme::px(10);
+	if (r.entry) {
+		QList<Action> actions = actionsFor(r.entry);
+		for (int i = 0; i < actions.size(); i++) {
+			right -= actionSize(r.entry, actions.at(i)).width() + (i ? Theme::px(buttonGap) : 0);
+		}
+		if (!actions.isEmpty()) {
+			right -= Theme::px(10);
+		}
+	}
+	return qMax(0, right - left);
 }
 
 QRect EntryList::rowRect(int row) const
@@ -445,7 +522,8 @@ QList<QPair<EntryList::Action, QRect> > EntryList::actionRects(int row) const
 	QList<Action> actions = actionsFor(r.entry);
 	for (int i = actions.size() - 1; i >= 0; i--) {
 		QSize s = actionSize(r.entry, actions.at(i));
-		QRect b(x - s.width(), rr.top() + (rr.height() - s.height()) / 2, s.width(), s.height());
+		// A row that grew for a shown password keeps its buttons at the top.
+		QRect b(x - s.width(), rr.top() + (entryHeightPx() - s.height()) / 2, s.width(), s.height());
 		list.prepend(qMakePair(actions.at(i), b));
 		x = b.left() - Theme::px(buttonGap);
 	}
@@ -672,7 +750,7 @@ void EntryList::paintEntry(QPainter &p, int row, const QRect &r)
 	}
 
 	int tileSize = Theme::px(tilePx());
-	QRect tile(r.left() + Theme::px(12), r.top() + (r.height() - tileSize) / 2, tileSize, tileSize);
+	QRect tile(r.left() + Theme::px(12), r.top() + (entryHeightPx() - tileSize) / 2, tileSize, tileSize);
 	paintTile(p, entry, tile);
 
 	QList<QPair<Action, QRect> > buttons = actionRects(row);
@@ -686,18 +764,19 @@ void EntryList::paintEntry(QPainter &p, int row, const QRect &r)
 
 	QFont nameFont = Theme::font(m_compact ? 14 : 15, QFont::DemiBold);
 	QFont subFont = Theme::font(m_compact ? 12 : 13);
-	bool revealed = (entry == m_revealEntry && !m_revealText.isEmpty());
-	QString sub = revealed ? m_revealText : subText(entry);
-	if (revealed) {
-		subFont.setFamily("monospace");
-		subFont.setStyleHint(QFont::Monospace);
-	}
+	bool revealed = (entry == m_revealEntry && !m_revealPassword.isEmpty());
+	QString sub = revealed ? QString() : subText(entry);
 	QFontMetrics nm(nameFont), sm(subFont);
 	int nameH = Theme::px(m_compact ? 19 : 20);
 	int subH = Theme::px(m_compact ? 16 : 18);
 	int lineGap = Theme::px(m_compact ? 0 : 2);
 	int blockH = sub.isEmpty() ? nameH : nameH + lineGap + subH;
 	int top = r.top() + (r.height() - blockH) / 2;
+	if (revealed) {
+		nameH = Theme::px(revealNameHeight(m_compact));
+		lineGap = Theme::px(2);
+		top = r.top() + Theme::px(revealPad);
+	}
 
 	QString name = entry->getTitle();
 	QString folder = m_showFolder ? entry->getPath() : QString();
@@ -733,10 +812,56 @@ void EntryList::paintEntry(QPainter &p, int row, const QRect &r)
 	}
 	if (!sub.isEmpty()) {
 		p.setFont(subFont);
-		p.setPen(revealed ? accent : c.textSoft);
+		p.setPen(c.textSoft);
 		p.drawText(QRect(textLeft, top + nameH + lineGap, textW, subH), Qt::AlignLeft | Qt::AlignVCenter,
 			   sm.elidedText(sub, Qt::ElideRight, textW));
 	}
+	if (revealed) {
+		bool below = revealPasswordBelow(row);
+		int pwTop = below ? r.top() + entryHeightPx() : top + nameH + lineGap;
+		paintRevealed(p, QRect(textLeft, pwTop, below ? revealWidth() : textW, Theme::px(revealPasswordHeight(m_compact))),
+			      revealWidth());
+	}
+}
+
+// Under the name of a row that's showing its password: the password, each
+// character colored by kind, and "hides in N s"; then the strength bar
+// with its rating, and the chips for the kinds of character.
+void EntryList::paintRevealed(QPainter &p, const QRect &passwordArea, int width)
+{
+	const Theme::Palette &c = Theme::colors();
+	const QRect &area = passwordArea;
+	int y = area.top();
+	int pwH = Theme::px(revealPasswordHeight(m_compact));
+	QFont hidesFont = Theme::font(13);
+	QString hides = QString("hides in %1 s").arg(m_revealLeft);
+	int hidesW = QFontMetrics(hidesFont).horizontalAdvance(hides);
+	int space = Theme::px(14);
+	int pwRoom = qMax(0, area.width() - hidesW - space);
+	int used = Strength::paintPassword(p, QRect(area.left(), y, pwRoom, pwH), m_revealPassword,
+					   Strength::passwordFont(m_compact ? 14 : 15));
+	p.setFont(hidesFont);
+	p.setPen(c.textSoft);
+	p.drawText(QRect(area.left() + used + space, y, hidesW + 1, pwH), Qt::AlignLeft | Qt::AlignVCenter, hides);
+	y += pwH + Strength::gap();
+
+	// The strength, under the buttons: the whole width.
+	QRect strength(area.left(), y, width, 0);
+	int lineH = Strength::lineHeight();
+	int barW = qMin(Theme::px(132), strength.width());
+	p.save();
+	p.setClipRect(QRect(area.left(), y, strength.width(), lineH));
+	Strength::paintBar(p, QRectF(area.left(), y + (lineH - Strength::barHeight()) / 2.0, barW, Strength::barHeight()),
+			   m_revealStrength);
+	int ratingLeft = area.left() + barW + Theme::px(12);
+	Strength::paintRating(p, QRect(ratingLeft, y, qMax(0, area.left() + strength.width() - ratingLeft), lineH), m_revealStrength,
+			      false);
+	p.restore();
+	y += lineH + Strength::gap();
+
+	QVector<QRect> chips;
+	Strength::layoutChips(strength.width(), m_revealStrength, &chips);
+	Strength::paintChips(p, QPoint(area.left(), y), chips, m_revealStrength);
 }
 
 static void drawRing(QPainter &p, const QRectF &box, qreal part, const QColor &ink)
@@ -1667,6 +1792,9 @@ QString EntryList::accessibleRowText(int row) const
 	QString folder = entry->getPath();
 	if (!folder.isEmpty()) {
 		parts << "in " + folder;
+	}
+	if (entry == m_revealEntry && !m_revealPassword.isEmpty()) {
+		parts << "password shown, " + Strength::spokenText(m_revealStrength);
 	}
 	for (int i = row - 1; i >= 0; i--) {
 		if (m_rows.at(i).header) {

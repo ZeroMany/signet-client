@@ -85,7 +85,7 @@ ResetDevice::ResetDevice(bool destructive, QWidget *parent) :
 	setPrimary(destructive ? "Reset" : "Set up", destructive ? ThemeButton::DangerPrimary : ThemeButton::Primary);
 	m_resetButton = primaryButton();
 	setFooterNote("You\u2019ll hold the Signet\u2019s button to confirm.");
-	finish(560, 600, 440);
+	finish(560, 700, 440);
 
 	connect(m_passwordEdit_1, SIGNAL(textEdited(QString)), this, SLOT(passwordTextChanged(QString)));
 	connect(m_passwordEdit_2, SIGNAL(textEdited(QString)), this, SLOT(passwordTextChanged(QString)));

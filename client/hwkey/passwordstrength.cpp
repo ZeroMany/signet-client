@@ -404,4 +404,40 @@ PasswordStrength ratePassword(const QString &password)
 	return r;
 }
 
+namespace {
+
+CharacterType typeOfCodePoint(char32_t u)
+{
+	if (QChar::isDigit(u)) {
+		return CHAR_DIGIT;
+	}
+	if (QChar::isLetter(u)) {
+		return QChar::isUpper(u) || QChar::isTitleCase(u) ? CHAR_UPPER : CHAR_LOWER;
+	}
+	return CHAR_SYMBOL;
+}
+
+} // namespace
+
+CharacterType characterType(QChar c)
+{
+	return typeOfCodePoint(c.unicode());
+}
+
+CharacterCounts countCharacters(const QString &password)
+{
+	CharacterCounts n;
+	for (int i = 0; i < password.size(); i++) {
+		char32_t u = password.at(i).unicode();
+		if (QChar::isHighSurrogate(u) && i + 1 < password.size() && password.at(i + 1).isLowSurrogate()) {
+			// One character outside the first 65,536, like an emoji.
+			u = QChar::surrogateToUcs4(password.at(i), password.at(i + 1));
+			i++;
+		}
+		n.count[typeOfCodePoint(u)]++;
+		n.length++;
+	}
+	return n;
+}
+
 } // namespace HwKey
