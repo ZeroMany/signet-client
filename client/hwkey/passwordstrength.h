@@ -46,6 +46,25 @@ struct PasswordStrength {
 
 PasswordStrength ratePassword(const QString &password);
 
+// The four kinds of character the strength indicator counts. A letter
+// with no capital form (Chinese, say) counts as lowercase; spaces count
+// as symbols, like everything that isn't a letter or a digit.
+enum CharacterType {
+	CHAR_LOWER = 0,
+	CHAR_UPPER = 1,
+	CHAR_DIGIT = 2,
+	CHAR_SYMBOL = 3
+};
+
+CharacterType characterType(QChar c);
+
+struct CharacterCounts {
+	int count[4] = {0, 0, 0, 0}; // by CharacterType
+	int length = 0;              // characters, a pair of surrogates as one
+};
+
+CharacterCounts countCharacters(const QString &password);
+
 } // namespace HwKey
 
 #endif

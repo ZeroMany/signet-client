@@ -65,6 +65,11 @@ struct Palette {
 	QColor knobOff;      // and its knob
 	QColor inset;        // a box set into a panel: a note, the unlock picture
 	QColor sidebarHover; // a sidebar item under the mouse
+	// A shown password's characters, by kind (small letters are in
+	// text), and the strength indicator's chips.
+	QColor charUpper;
+	QColor charDigit;
+	QColor charSymbol;
 };
 
 // Dark is the design's look, and the default. System follows the

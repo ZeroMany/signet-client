@@ -71,7 +71,7 @@ ChangeMasterPassword::ChangeMasterPassword(QWidget *parent) :
 	setPrimary("Change password");
 	m_changePasswordBtn = primaryButton();
 	setFooterNote("You\u2019ll press the Signet\u2019s button once to confirm.");
-	finish(560, 640, 460);
+	finish(560, 740, 460);
 
 	connect(m_changePasswordBtn, SIGNAL(clicked()), this, SLOT(changePasswordUi()));
 	connect(m_newPasswordEdit, SIGNAL(textEdited(QString)), this, SLOT(newPasswordTextEdited(QString)));
