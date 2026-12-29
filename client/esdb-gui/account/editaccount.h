@@ -12,6 +12,7 @@ class QPlainTextEdit;
 class QSpinBox;
 class QVBoxLayout;
 class LinkButton;
+class StrengthIndicator;
 class ThemeButton;
 struct account;
 struct block;
@@ -26,7 +27,6 @@ class FolderPicker;
 }
 namespace EditAccountUi {
 class PasswordBox;
-class StrengthMeter;
 class ExtraFieldRow;
 }
 
@@ -74,9 +74,7 @@ private:
 	QLineEdit *m_usernameEdit;
 	QLineEdit *m_emailEdit;
 	EditAccountUi::PasswordBox *m_password;
-	EditAccountUi::StrengthMeter *m_meter;
-	QLabel *m_strengthLabel;
-	QLabel *m_strengthDetail;
+	StrengthIndicator *m_strength;
 	LinkButton *m_optionsLink;
 	QWidget *m_options;
 	QSpinBox *m_length;

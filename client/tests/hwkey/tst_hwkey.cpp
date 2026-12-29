@@ -650,6 +650,21 @@ private slots:
 		QVERIFY(ratePassword("tulip anchor velvet").bits < ratePassword("tulip anchor velvet orbit").bits);
 	}
 
+	void characterCounts()
+	{
+		CharacterCounts n = countCharacters(QString::fromUtf8("Tulip 42 \u00e9t\u00c9! \xf0\x9f\x94\x91"));
+		QCOMPARE(n.length, 15);
+		QCOMPARE(n.count[CHAR_LOWER], 6);  // u l i p, the accented e, t
+		QCOMPARE(n.count[CHAR_UPPER], 2);  // T and the accented capital E
+		QCOMPARE(n.count[CHAR_DIGIT], 2);
+		QCOMPARE(n.count[CHAR_SYMBOL], 5); // three spaces, "!" and the key emoji
+		QCOMPARE(characterType(' '), CHAR_SYMBOL);
+		QCOMPARE(characterType(QChar(0x4e2d)), CHAR_LOWER); // a letter with no capital
+		CharacterCounts none = countCharacters(QString());
+		QCOMPARE(none.length, 0);
+		QCOMPARE(none.count[CHAR_SYMBOL], 0);
+	}
+
 	void challengeIsStableAndPadded()
 	{
 		QByteArray salt = randomBytes(32);

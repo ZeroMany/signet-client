@@ -347,6 +347,7 @@ SOURCES += desktop/main.cpp \
 	desktop/themebutton.cpp \
 	desktop/sidebar.cpp \
 	desktop/entrylist.cpp \
+	desktop/strengthindicator.cpp \
 	desktop/searchfield.cpp \
 	desktop/toastcard.cpp \
 	desktop/unlockpage.cpp \
@@ -386,6 +387,7 @@ HEADERS +=  desktop/mainwindow.h \
 	desktop/themebutton.h \
 	desktop/sidebar.h \
 	desktop/entrylist.h \
+	desktop/strengthindicator.h \
 	desktop/searchfield.h \
 	desktop/toastcard.h \
 	desktop/unlockpage.h \

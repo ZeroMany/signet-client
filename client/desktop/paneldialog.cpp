@@ -6,6 +6,7 @@
 
 #include "entryform.h"
 #include "pagewidgets.h"
+#include "strengthindicator.h"
 #include "theme.h"
 
 #include <QAction>
@@ -201,51 +202,17 @@ void PanelDialog::styleBars()
 	for (QProgressBar *bar : m_bars) {
 		bar->setStyleSheet(css);
 	}
-	for (QProgressBar *bar : m_meters) {
-		int v = bar->value();
-		QColor color = v <= 25 ? c.danger : (v <= 50 ? c.warning : c.success);
-		bar->setStyleSheet(QString("QProgressBar { background: %1; border: none; border-radius: %2px; } "
-					   "QProgressBar::chunk { background: %3; border-radius: %2px; }")
-				   .arg(c.midlight.name()).arg(Theme::px(3)).arg(color.name()));
-	}
 }
 
 QWidget *PanelDialog::addStrengthMeter(QLineEdit *edit)
 {
-	QWidget *meter = new QWidget();
-	QVBoxLayout *l = new QVBoxLayout(meter);
-	l->setContentsMargins(0, Theme::px(2), 0, 0);
-	l->setSpacing(Theme::px(5));
-	QProgressBar *bar = new QProgressBar();
-	bar->setRange(0, 100);
-	bar->setTextVisible(false);
-	bar->setFixedHeight(Theme::px(6));
-	bar->setAccessibleName("Password strength");
-	l->addWidget(bar);
-	QLabel *text = makeLabel(QString(), 12, 400, Theme::colors().textSoft);
-	l->addWidget(text);
+	StrengthIndicator *meter = new StrengthIndicator(StrengthIndicator::MasterPassword);
 	m_target->addWidget(meter);
-	m_meters.append(bar);
-	meter->hide();
-	auto update = [this, meter, bar, text, edit]() {
+	connect(edit, &QLineEdit::textChanged, meter, [meter, edit]() {
 		QString password = edit->text();
-		if (password.isEmpty()) {
-			meter->hide();
-			return;
-		}
-		HwKey::PasswordStrength r = HwKey::ratePassword(password);
+		meter->setPassword(password);
 		HwKey::wipe(password);
-		bar->setValue(25 * ((int)r.rating + 1));
-		QString line = "Strength: " + r.label + ".";
-		if (!r.advice.isEmpty()) {
-			line += " " + r.advice;
-		}
-		text->setText(line);
-		bar->setAccessibleDescription(r.label);
-		styleBars();
-		meter->show();
-	};
-	connect(edit, &QLineEdit::textChanged, meter, update);
+	});
 	return meter;
 }
 

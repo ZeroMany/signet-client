@@ -58,10 +58,6 @@ static const int mainMinWidth = 776;
 // How long a revealed password stays on screen.
 static const int revealSeconds = 60;
 
-static QString revealLine(const QString &password, int secondsLeft)
-{
-	return password + QString::fromUtf8("   \u00b7   hides in ") + QString::number(secondsLeft) + " s";
-}
 
 LoggedInWidget::typeData::typeData(esdbTypeModule *_module) :
 	module(_module),
@@ -1406,7 +1402,7 @@ void LoggedInWidget::refreshList(bool selectFirst)
 	if (selectFirst || !m_list->selectedEntry()) {
 		m_list->selectFirst();
 	}
-	m_list->setRevealed(m_revealEntry, m_revealEntry ? revealLine(m_revealPassword, m_revealLeft) : QString());
+	m_list->setRevealed(m_revealEntry, m_revealEntry ? m_revealPassword : QString(), m_revealLeft);
 	if (m_rowStateEntry && !m_list->containsEntry(m_rowStateEntry)) {
 		m_list->setActionState(nullptr, EntryList::NoAction, EntryList::Idle);
 	}
@@ -1770,7 +1766,7 @@ void LoggedInWidget::noteRevealed(esdbEntry *entry, const QString &password)
 	m_revealEntry = entry;
 	m_revealPassword = password;
 	m_revealLeft = revealSeconds;
-	m_list->setRevealed(entry, revealLine(m_revealPassword, m_revealLeft));
+	m_list->setRevealed(entry, m_revealPassword, m_revealLeft);
 }
 
 void LoggedInWidget::hideReveal()
@@ -1781,7 +1777,7 @@ void LoggedInWidget::hideReveal()
 	m_revealEntry = nullptr;
 	m_revealPassword.fill(QChar(0));
 	m_revealPassword.clear();
-	m_list->setRevealed(nullptr, QString());
+	m_list->setRevealed(nullptr, QString(), 0);
 }
 
 void LoggedInWidget::tick()
@@ -1801,7 +1797,7 @@ void LoggedInWidget::tick()
 		if (m_revealLeft <= 0) {
 			hideReveal();
 		} else {
-			m_list->setRevealed(m_revealEntry, revealLine(m_revealPassword, m_revealLeft));
+			m_list->setRevealed(m_revealEntry, m_revealPassword, m_revealLeft);
 		}
 	}
 }

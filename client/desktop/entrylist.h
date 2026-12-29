@@ -8,6 +8,7 @@
 #include <QList>
 #include <QPair>
 #include <QString>
+#include "strengthindicator.h"
 
 struct esdbEntry;
 class QKeyEvent;
@@ -87,9 +88,11 @@ public:
 	// How much of the wait for the button is left (1 to 0), for the
 	// ring on a waiting button.
 	void setWaitLeft(qreal part);
-	// Shows a password in place of the username, until cleared with an
-	// empty text.
-	void setRevealed(esdbEntry *entry, const QString &text);
+	// Shows a password in place of the username, each character in the
+	// color of its kind, with "hides in N s" and the password's strength
+	// under it, until cleared with an empty password. The row grows to
+	// make room.
+	void setRevealed(esdbEntry *entry, const QString &password, int secondsLeft);
 	esdbEntry *revealedEntry() const
 	{
 		return m_revealEntry;
@@ -156,7 +159,9 @@ private:
 	State m_state;
 	qreal m_waitLeft;
 	esdbEntry *m_revealEntry;
-	QString m_revealText;
+	QString m_revealPassword;
+	int m_revealLeft;
+	Strength::Summary m_revealStrength;
 	esdbEntry *m_menuEntry;
 	// The row button that has the keyboard focus, in the selected row.
 	// NoAction is the row itself.
@@ -191,6 +196,10 @@ private:
 	int buttonHeightPx() const;
 	int tilePx() const;
 	int rowHeight(int row) const;
+	int entryHeightPx() const;     // a row that isn't showing a password
+	int textWidth(int row) const;  // room for the name and the line under it
+	int revealWidth() const;       // room under a row's buttons
+	bool revealPasswordBelow(int row) const; // too little room beside them
 	QRect rowRect(int row) const;  // in viewport coordinates
 	int rowOf(esdbEntry *entry) const;
 	QList<Action> actionsFor(esdbEntry *entry) const;
@@ -208,6 +217,7 @@ private:
 	void paintButton(QPainter &p, esdbEntry *entry, Action action, const QRect &r, bool selected, bool hover);
 	void paintEmpty(QPainter &p);
 	QString subText(esdbEntry *entry) const;
+	void paintRevealed(QPainter &p, const QRect &passwordArea, int width);
 	QString tooltipFor(esdbEntry *entry, Action action) const;
 };
 
