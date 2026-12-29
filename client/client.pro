@@ -271,7 +271,7 @@ use_sse {
 gnu_linux|macx|win32 {
 
 
-INCLUDEPATH += desktop minizip
+INCLUDEPATH += desktop minizip ../mlkem-native
 
 #
 # Minizip sources
@@ -328,6 +328,7 @@ SOURCES += desktop/main.cpp \
         desktop/appdirs.cpp \
         desktop/unlockmemory.cpp \
         desktop/backupseal.cpp \
+        ../mlkem-native/signet_mlkem1024.c \
         desktop/sealbackups.cpp \
         desktop/safeactions.cpp \
         desktop/systemlockwatcher.cpp \

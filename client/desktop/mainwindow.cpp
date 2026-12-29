@@ -1469,7 +1469,7 @@ void MainWindow::loadSettings()
 		p.sealSalt = QByteArray::fromBase64(seal.value("sealSalt").toString().toLatin1());
 		p.slot = seal.value("slot").toInt();
 		p.padMode = seal.value("padMode").toInt();
-		bool ok = p.publicKey.size() == BackupSeal::KEY_SIZE &&
+		bool ok = BackupSeal::usable(p.publicKey) &&
 			  (p.mode == BackupSeal::MODE_CODE ||
 			   (p.mode == BackupSeal::MODE_YUBIKEY && p.sealSalt.size() == BackupSeal::SEAL_SALT_SIZE &&
 			    (p.slot == 1 || p.slot == 2) &&

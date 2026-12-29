@@ -24,6 +24,7 @@ SOURCES += tst_hwkey.cpp \
         $$CLIENT/hwkey/loginkey.cpp \
         $$CLIENT/desktop/unlockmemory.cpp \
         $$CLIENT/desktop/backupseal.cpp \
+        $$CLIENT/../mlkem-native/signet_mlkem1024.c \
         $$CLIENT/../scrypt/crypto_scrypt.c \
         $$CLIENT/../scrypt/insecure_memzero.c \
         $$CLIENT/../scrypt/sha256.c \
@@ -36,7 +37,7 @@ qt_crypto {
 DEFINES += HWKEY_QT_CRYPTO
 }
 
-INCLUDEPATH += $$CLIENT $$CLIENT/../scrypt
+INCLUDEPATH += $$CLIENT $$CLIENT/../scrypt $$CLIENT/../mlkem-native
 QMAKE_CFLAGS += -std=gnu99
 
 macx {
