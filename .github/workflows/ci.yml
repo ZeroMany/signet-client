@@ -45,6 +45,7 @@ jobs:
           persist-credentials: false
       # The libraries after qt6-static are the ones it was built with. Its
       # package doesn't install them, but a static app has to link them.
+      # (Qt links -latomic; gcc stopped pulling in libatomic on its own.)
       - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
         with:
           msystem: UCRT64
@@ -66,6 +67,7 @@ jobs:
             mingw-w64-ucrt-x86_64-libgcrypt
             mingw-w64-ucrt-x86_64-openssl
             mingw-w64-ucrt-x86_64-zstd
+            mingw-w64-ucrt-x86_64-libatomic
       # MSYS2's static Qt 6 keeps its headers, plugins and tools in
       # folders its qmake doesn't look in by itself; this file tells it.
       - name: Point qmake at MSYS2's Qt 6 folders
