@@ -473,7 +473,7 @@ void MainWindow::signetdevReadBlockResp(signetdevCmdRespInfo info, QByteArray bl
 		}
 		if (rc == -1) {
 			QMessageBox * box = SignetApplication::messageBox(QMessageBox::Critical, "Back up your Signet", "The backup didn\u2019t finish",
-				"Signet couldn\u2019t write to the backup file, so it was removed. Check that the drive isn\u2019t full, then try again.", this);
+				"Signet Vibe couldn\u2019t write to the backup file, so it was removed. Check that the drive isn\u2019t full, then try again.", this);
 			connect(box, SIGNAL(finished(int)), this, SLOT(backupError()));
 			m_backupFile->close();
 			m_backupFile->remove();
@@ -557,7 +557,7 @@ void MainWindow::signetdevCmdResp(signetdevCmdRespInfo info)
 					::signetdev_write_block(nullptr, &m_signetdevCmdToken, m_restoreBlock, block.data());
 				} else {
 					QMessageBox *box = SignetApplication::messageBox(QMessageBox::Critical, "Restore from a backup", "The restore didn\u2019t finish",
-						"Signet couldn\u2019t read the backup file.", this);
+						"Signet Vibe couldn\u2019t read the backup file.", this);
 					connect(box, SIGNAL(finished(int)), this, SLOT(restoreError()));
 				}
 			} else {
@@ -630,7 +630,7 @@ void MainWindow::signetdevCmdResp(signetdevCmdRespInfo info)
 				::signetdev_write_block(nullptr, &m_signetdevCmdToken, m_restoreBlock, block.data());
 			} else {
 				QMessageBox *box = SignetApplication::messageBox(QMessageBox::Critical, "Restore from a backup", "The restore didn\u2019t finish",
-						"Signet couldn\u2019t read the backup file.", this);
+						"Signet Vibe couldn\u2019t read the backup file.", this);
 				connect(box, SIGNAL(finished(int)), this, SLOT(restoreError()));
 			}
 		} else {
@@ -685,9 +685,9 @@ void MainWindow::writeSealedBackup()
 	m_backupFile = nullptr;
 	SignetApplication::messageBox(QMessageBox::Critical, "Back up your Signet", "The backup didn\u2019t finish",
 		sealed.isEmpty() ?
-		QString("Signet couldn\u2019t seal the backup, so nothing was saved. Set up Seal backups again under "
+		QString("Signet Vibe couldn\u2019t seal the backup, so nothing was saved. Set up Seal backups again under "
 			"Device and backups, then try again.") :
-		QString("Signet couldn\u2019t write to the backup file, so it was removed. Check that the drive "
+		QString("Signet Vibe couldn\u2019t write to the backup file, so it was removed. Check that the drive "
 			"isn\u2019t full, then try again."), this);
 }
 
@@ -1340,7 +1340,7 @@ void MainWindow::saveSettings()
 		// Said once: the settings are saved after most changes.
 		m_saveWarned = true;
 		QMessageBox box(QMessageBox::Warning, "Settings", "Couldn\u2019t save the settings", QMessageBox::Ok, this);
-		box.setInformativeText("Signet couldn\u2019t write " + QDir::toNativeSeparators(AppDirs::configFile()) +
+		box.setInformativeText("Signet Vibe couldn\u2019t write " + QDir::toNativeSeparators(AppDirs::configFile()) +
 				       ". Check that the folder exists and isn\u2019t read-only.");
 		box.exec();
 	}
@@ -1349,6 +1349,8 @@ void MainWindow::saveSettings()
 QString MainWindow::backupFileBaseName()
 {
 	QDateTime currentTime = QDateTime::currentDateTime();
+	// Not the app's name: these are backups of the Signet itself, and the
+	// same name as before keeps old and new ones sorted together.
 	return "signet-" +
 	       QString::number(currentTime.date().year()) + "-" +
 	       QString("%1").arg(QString::number(currentTime.date().month()), 2, '0') + "-" +
@@ -1375,9 +1377,9 @@ void MainWindow::loadSettings()
 	AppDirs::moveOldSettings();
 	QString folderProblem = AppDirs::folderProblem();
 	if (!folderProblem.isEmpty()) {
-		QMessageBox box(QMessageBox::Warning, "Settings", "Signet can\u2019t save its settings here",
+		QMessageBox box(QMessageBox::Warning, "Settings", "Signet Vibe can\u2019t save its settings here",
 				QMessageBox::Ok, this);
-		box.setInformativeText(folderProblem + " Until then, changes to Settings last only until Signet closes.");
+		box.setInformativeText(folderProblem + " Until then, changes to Settings last only until Signet Vibe closes.");
 		box.exec();
 	}
 
@@ -1558,8 +1560,8 @@ void MainWindow::loadSettings()
 	// at every start then).
 	bool firstRun = !configFile.exists() && folderProblem.isEmpty();
 	if (firstRun) {
-		QMessageBox *box = new QMessageBox(QMessageBox::Information, "Set up Signet",
-						   "Set up Signet on this computer?", QMessageBox::Yes | QMessageBox::No,
+		QMessageBox *box = new QMessageBox(QMessageBox::Information, "Set up Signet Vibe",
+						   "Set up Signet Vibe on this computer?", QMessageBox::Yes | QMessageBox::No,
 						   this);
 		box->setInformativeText("Check the keyboard layout. Until then, the Signet types as if this "
 					"computer had an English (US) keyboard. You can also do this later in Settings.");
@@ -1678,7 +1680,7 @@ QWidget *MainWindow::makeLockedCorner()
 	m_cornerSettings = cornerButton("Settings", "settings");
 	connect(m_cornerSettings, SIGNAL(clicked()), this, SLOT(openSettingsUi()));
 	ThemeButton *about = cornerButton("About", "info");
-	about->setAccessibleName("About Signet");
+	about->setAccessibleName("About Signet Vibe");
 	connect(about, SIGNAL(clicked()), this, SLOT(aboutUi()));
 	return corner;
 }
@@ -1809,7 +1811,7 @@ void MainWindow::enterDeviceState(int state)
 	case SignetApplication::STATE_DISCONNECTED: {
 		m_loggedIn = false;
 		// Shown for a moment while the app closes.
-		setCentralPage(new UnlockStatusPage(UnlockArt::Signet, "Your Signet is locked", "Closing Signet."));
+		setCentralPage(new UnlockStatusPage(UnlockArt::Signet, "Your Signet is locked", "Closing Signet Vibe."));
 	}
 	break;
 	case SignetApplication::STATE_CONNECTING: {
@@ -1942,8 +1944,8 @@ void MainWindow::enterDeviceState(int state)
 		m_deviceMenu->setDisabled(true);
 		m_fileMenu->setDisabled(false);
 		setCentralPage(new UnlockStatusPage(UnlockArt::SignetAlert, "Your Signet is in firmware update mode",
-						    "A firmware update was started but not finished. This version "
-						    "of the Signet app can\u2019t update firmware. To finish it, use the "
+						    "A firmware update was started but not finished. Signet Vibe "
+						    "can\u2019t update firmware. To finish it, use the "
 						    "original Signet app (version 0.9.17.1)."));
 	} break;
 	case SignetApplication::STATE_UNINITIALIZED: {
@@ -2164,9 +2166,9 @@ void MainWindow::resetDeviceUi()
 
 void MainWindow::abort()
 {
-	QMessageBox *box = SignetApplication::messageBox(QMessageBox::Critical, "Signet", "Something went wrong with the Signet",
-							  "It stopped answering as expected, so Signet will close. Unplug it, plug it back in, and open Signet again.", this);
-	box->button(QMessageBox::Ok)->setText("Close Signet");
+	QMessageBox *box = SignetApplication::messageBox(QMessageBox::Critical, "Signet Vibe", "Something went wrong with the Signet",
+							  "It stopped answering as expected, so Signet Vibe will close. Unplug the Signet, plug it back in, and open Signet Vibe again.", this);
+	box->button(QMessageBox::Ok)->setText("Close Signet Vibe");
 	connect(box, SIGNAL(finished(int)), this, SLOT(quit()));
 }
 
@@ -2176,7 +2178,7 @@ void MainWindow::connectingTimer()
 		return;
 	}
 	m_connectingPage->setTitle("Plug in your Signet");
-	m_connectingPage->setText("Connect it to a USB port on this computer. Signet notices it by itself, "
+	m_connectingPage->setText("Connect it to a USB port on this computer. Signet Vibe notices it by itself, "
 				  "so there is nothing to click.");
 	m_connectingPage->setNote("Works with every Signet model.");
 	m_connectingPage->setFooter(UnlockPage::footerText(m_settings.autoLockMinutes));
@@ -2449,7 +2451,7 @@ void MainWindow::backupNowUi()
 	if (!m_settings.backupSealDamaged.isEmpty()) {
 		QMessageBox ask(QMessageBox::Warning, "Back up your Signet", "Make this backup without sealing?",
 				QMessageBox::NoButton, this);
-		ask.setInformativeText("Signet can\u2019t read the Seal backups setting in its config.json, so it "
+		ask.setInformativeText("Signet Vibe can\u2019t read the Seal backups setting in its config.json, so it "
 				       "can\u2019t seal this backup. To fix it, set sealing up again under Device and "
 				       "backups, Seal backups.");
 		QPushButton *unsealed = ask.addButton("Back up without sealing", QMessageBox::AcceptRole);
@@ -2617,7 +2619,7 @@ void MainWindow::exportCSVUi()
 	m_backupZipFile = zipOpen(QFile::encodeName(sl.first()).constData(), APPEND_STATUS_CREATE);
 	if (!m_backupZipFile) {
 		SignetApplication::messageBox(QMessageBox::Warning, "Export to CSV", "Couldn\u2019t make the file",
-			"Signet couldn\u2019t create the CSV archive there. Choose another folder, then try again.", this);
+			"Signet Vibe couldn\u2019t create the CSV archive there. Choose another folder, then try again.", this);
 		return;
 	}
 	m_exportFileName = sl.first();
@@ -2724,7 +2726,7 @@ QByteArray MainWindow::readBackupFile(const QString &fileName, QString *sealNote
 	BackupSeal::Header header;
 	if (!BackupSeal::readHeader(data, &header)) {
 		SignetApplication::messageBox(QMessageBox::Warning, "Restore from a backup", "Couldn\u2019t open the backup file",
-			"It\u2019s a sealed backup, but it\u2019s damaged or was sealed by a newer version of Signet. "
+			"It\u2019s a sealed backup, but it\u2019s damaged or was sealed by a newer version of Signet Vibe. "
 			"Nothing was restored.", this);
 		return QByteArray();
 	}

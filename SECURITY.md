@@ -1,6 +1,6 @@
 # Security policy
 
-Signet stores passwords, so security reports are taken seriously.
+Signet Vibe handles passwords, so security reports are taken seriously.
 
 ## Reporting a problem
 

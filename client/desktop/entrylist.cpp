@@ -892,9 +892,9 @@ void EntryList::paintButton(QPainter &p, esdbEntry *entry, Action action, const 
 			bg = c.hover;
 		}
 	} else if (state == Waiting) {
-		bg = accent;
-		fg = c.onAccent;
-		bd = accent;
+		bg = Theme::accentFill();
+		fg = Theme::onAccentFill();
+		bd = bg;
 	} else if (state == Done) {
 		QColor s = c.success;
 		bg = Theme::mix(s, c.window, 0.16);

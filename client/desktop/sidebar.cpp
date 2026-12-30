@@ -194,7 +194,7 @@ private:
 	}
 };
 
-// The Signet logo and name at the top.
+// The app's icon and name at the top.
 class BrandRow : public QWidget
 {
 public:
@@ -214,7 +214,7 @@ protected:
 		QFont f = Theme::font(17, QFont::Bold);
 		p.setFont(f);
 		p.setPen(Theme::colors().text);
-		p.drawText(QRect(x, 0, width() - x, height()), Qt::AlignLeft | Qt::AlignVCenter, "Signet");
+		p.drawText(QRect(x, 0, width() - x, height()), Qt::AlignLeft | Qt::AlignVCenter, "Signet Vibe");
 	}
 };
 
@@ -347,7 +347,7 @@ Sidebar::Sidebar(QWidget *parent) :
 
 	QVBoxLayout *fl = new QVBoxLayout();
 	fl->setContentsMargins(0, 0, 0, 0);
-	addItem(fl, Item("about", "About Signet", "info", -1, SidebarItem::Footer));
+	addItem(fl, Item("about", "About Signet Vibe", "info", -1, SidebarItem::Footer));
 	l->addLayout(fl);
 
 	scroll->setWidget(content);

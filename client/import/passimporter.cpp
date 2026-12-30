@@ -64,7 +64,7 @@ void PassImporter::start()
 	if (!m_gpgId.size()) {
 		QMessageBox *box = SignetApplication::messageBox(QMessageBox::Warning, "Import from pass",
 		                   "No password store found",
-		                   "Signet looks for a pass store set up with a GPG key in ~/.password-store, "
+		                   "Signet Vibe looks for a pass store set up with a GPG key in ~/.password-store, "
 		                   "and didn\u2019t find one.",
 		                   m_parent);
 		connect(box, SIGNAL(destroyed(QObject *)), this, SLOT(doneFail()));

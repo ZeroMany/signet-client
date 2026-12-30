@@ -1,5 +1,6 @@
 #include "safeactions.h"
 #include "signetapplication.h"
+#include "theme.h"
 
 #include "crypto/Crypto.h"
 
@@ -57,23 +58,23 @@ int main(int argc, char **argv)
 	Crypto::init();
 
 	if (app->isRunning()) {
-		QIcon signetIcon = QIcon(":/images/signet.png");
-		QMessageBox *box = new QMessageBox(QMessageBox::Information, "Signet",
-						   "Signet is already open",
+		QIcon appIcon = Theme::appIcon();
+		QMessageBox *box = new QMessageBox(QMessageBox::Information, "Signet Vibe",
+						   "Signet Vibe is already open",
 						   QMessageBox::NoButton,
 						   nullptr,
 						   Qt::WindowStaysOnTopHint);
-		box->setInformativeText("Only one Signet can be open at a time. Go to the open one, or close it. "
-					"If you close it, open Signet again yourself.");
+		box->setInformativeText("Only one Signet Vibe can be open at a time. Go to the open one, or close it. "
+					"If you close it, open Signet Vibe again yourself.");
 		QPushButton *closeItButton = box->addButton("Close it", QMessageBox::RejectRole);
 		QPushButton *switchButton = box->addButton("Go to the open one", QMessageBox::AcceptRole);
 		box->setDefaultButton(switchButton);
-		box->setWindowIcon(signetIcon);
+		box->setWindowIcon(appIcon);
 		box->exec();
 		QAbstractButton *clickedButton = box->clickedButton();
 		delete box;
 		if (clickedButton == static_cast<QAbstractButton *>(closeItButton)) {
-			// Closes both the open Signet and this one. Waits so it can say
+			// Closes both the open Signet Vibe and this one. Waits so it can say
 			// so if the open one doesn't close.
 			app->sendMessage("close");
 			int i = 0;
@@ -81,12 +82,12 @@ int main(int argc, char **argv)
 				QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
 				i++;
 				if (i > 200) {
-					box = new QMessageBox(QMessageBox::Information, "Signet",
-                                  "The open Signet didn\u2019t close",
+					box = new QMessageBox(QMessageBox::Information, "Signet Vibe",
+                                  "The open Signet Vibe didn\u2019t close",
                                   QMessageBox::Ok,
                                   nullptr,
                                   Qt::WindowStaysOnTopHint);
-					box->setInformativeText("Close it yourself, then open Signet again.");
+					box->setInformativeText("Close it yourself, then open Signet Vibe again.");
 					box->exec();
 					delete box;
 					break;
