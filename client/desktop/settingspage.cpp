@@ -42,7 +42,7 @@ using namespace PageUi;
 
 namespace {
 
-// One accent color in the row of twelve.
+// One accent color in the row.
 class Swatch : public QAbstractButton
 {
 public:
@@ -81,7 +81,7 @@ protected:
 			p.drawRoundedRect(QRectF(rect()), radius + 2, radius + 2);
 		}
 		p.setPen(Qt::NoPen);
-		QColor shown = Theme::accentFor(m_color);
+		QColor shown = Theme::fillFor(m_color);
 		p.setBrush(isChecked() ? c.window : shown);
 		p.drawRoundedRect(box, radius, radius);
 		if (isChecked()) {
@@ -90,7 +90,7 @@ protected:
 			p.drawRoundedRect(box.adjusted(2, 2, -2, -2), radius - 2, radius - 2);
 			int size = qMin(Theme::px(16), int(box.width() * 0.6));
 			p.drawPixmap(QPointF(box.center().x() - size / 2.0, box.center().y() - size / 2.0),
-				     Theme::pixmap("check", c.onAccent, qRound(size / Theme::scale())));
+				     Theme::pixmap("check", Theme::inkOn(shown), qRound(size / Theme::scale())));
 		}
 	}
 	void keyPressEvent(QKeyEvent *event) override
@@ -124,7 +124,7 @@ private:
 	QColor m_color;
 };
 
-// The twelve swatches in a row that fills the width, each at most 40 px.
+// The swatches in a row that fills the width, each at most 40 px.
 class SwatchRow : public QWidget
 {
 public:
@@ -261,7 +261,7 @@ SettingRow *addFact(QVBoxLayout *into, const QString &title, const QString &text
 
 QStringList SettingsPage::accentNames()
 {
-	return QStringList() << "Brass" << "Tangerine" << "Rose" << "Orchid" << "Violet" << "Blue"
+	return QStringList() << "Vibe green" << "Brass" << "Tangerine" << "Rose" << "Orchid" << "Violet" << "Blue"
 			     << "Sky" << "Teal" << "Green" << "Lime" << "Sand" << "Silver";
 }
 

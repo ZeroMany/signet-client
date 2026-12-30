@@ -44,7 +44,7 @@ struct Palette {
 	QColor tag;          // folder name next to an entry
 	QColor success;
 	QColor danger;
-	QColor onAccent;     // text and icons on an accent-colored button
+	QColor onAccent;     // text on accent()
 	QColor panel;        // the big cards (Device and backups, the unlock card)
 	QColor panelBorder;
 	QColor warning;      // "A CSV file is not encrypted", an old backup
@@ -97,6 +97,14 @@ Mode modeFromName(const QString &name);
 // In the light look it's a deeper shade of the chosen color, so text and
 // lines in it are easy to read on white.
 QColor accent();
+// The accent color as a background: filled buttons, switches, the chosen
+// segment. It's the chosen color itself where accent() has to be lighter to
+// be read as text, like the icon's green in the dark look.
+QColor accentFill();
+QColor fillFor(const QColor &chosen);
+// Text and icons on accentFill().
+QColor onAccentFill();
+QColor inkOn(const QColor &fill);
 // The color that was chosen, one of accentChoices() or the user's own.
 QColor chosenAccent();
 void setAccent(const QColor &color);

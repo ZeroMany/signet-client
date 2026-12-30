@@ -40,8 +40,8 @@ struct localSettings {
 	int sidebarWidth;
 	// Entries pinned to the top of the list, by their id on the Signet.
 	QList<int> pinnedEntries;
-	// The accent color picked in Settings, like "#E3B65C" (empty: the
-	// first one, Brass).
+	// The accent color picked in Settings, like "#E3B65C". A new
+	// install starts with the first one, the green of the app's icon.
 	QString accentColor;
 	QString theme;  // "dark", "light" or "system"
 	// Smaller rows in the list of entries.

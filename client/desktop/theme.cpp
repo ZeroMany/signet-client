@@ -152,6 +152,7 @@ const QVector<QColor> &accentChoices()
 	static QVector<QColor> list;
 	if (list.isEmpty()) {
 		const char *hex[] = {
+			"#28762A", // the green of the app's icon
 			"#E3B65C", "#F4A261", "#F28DB2", "#D59BF6",
 			"#A99BFF", "#7FB2FF", "#5CC8F0", "#5FD4C4",
 			"#7DD37F", "#C2D86A", "#D8C3A5", "#C9CED6"
@@ -181,25 +182,44 @@ static qreal contrast(const QColor &a, const QColor &b)
 QColor accentFor(const QColor &chosen)
 {
 	QColor base = chosen.isValid() ? chosen : accentChoices().first();
-	if (!s_light) {
-		return base;
-	}
-	// The design's accents are light, made for the dark look. On white
-	// they're darkened, keeping their hue, until text in them reads at
-	// 4.5:1 on the tint of a selected sidebar item. White text on them
-	// then reads just as well.
+	// Most accents are light, made for the dark look, and the icon's green
+	// is dark, made for the light one. In the other look they're darkened
+	// or lightened, keeping their hue, until text in them reads at 4.5:1:
+	// on the tint of a selected sidebar item in the light look, on a card
+	// in the dark one.
 	QColor hsl = base.toHsl();
 	qreal h = hsl.hslHueF(), sat = hsl.hslSaturationF(), l = hsl.lightnessF();
 	if (h < 0) {
 		h = 0;
 	}
-	QColor ref("#E6E9EE");
+	QColor ref(s_light ? "#E6E9EE" : "#1F242B");
+	qreal step = s_light ? -0.01 : 0.01;
 	QColor c = base;
-	while (l > 0 && contrast(c, ref) < 4.5) {
-		l = qMax(0.0, l - 0.01);
+	while (l > 0 && l < 1 && contrast(c, ref) < 4.5) {
+		l = qBound(0.0, l + step, 1.0);
 		c = QColor::fromHslF(h, sat, l);
 	}
 	return c.toRgb();
+}
+
+QColor fillFor(const QColor &chosen)
+{
+	return s_light || !chosen.isValid() ? accentFor(chosen) : chosen;
+}
+
+QColor inkOn(const QColor &fill)
+{
+	return contrast(colors().onAccent, fill) >= 4.5 ? colors().onAccent : QColor(Qt::white);
+}
+
+QColor accentFill()
+{
+	return fillFor(chosenAccent());
+}
+
+QColor onAccentFill()
+{
+	return inkOn(accentFill());
 }
 
 QColor chosenAccent()
@@ -685,6 +705,7 @@ static void applyToApp()
 	const QString &legacySheet = s_legacySheet;
 	const Palette &c = colors();
 	QColor acc = accent();
+	QColor fill = accentFill();
 	QPalette pal;
 	QColor dialog = c.panel;
 	QColor disabled = c.disabled;
@@ -743,8 +764,8 @@ static void applyToApp()
 		"color: " + c.buttonText.name() + "; font-size: " + n(14) + "px; font-weight: 600 }\n"
 		"QMessageBox QPushButton:hover { background: " + c.hover.name() + " }\n"
 		"QMessageBox QPushButton:focus { border: 1px solid " + mix(acc, c.field, 0.7).name() + " }\n"
-		"QMessageBox QPushButton:default { background: " + acc.name() + "; border: 1px solid " + acc.name() + "; color: " + c.onAccent.name() + " }\n"
-		"QMessageBox QPushButton:default:hover { background: " + mix(acc, c.text, 0.88).name() + " }\n";
+		"QMessageBox QPushButton:default { background: " + fill.name() + "; border: 1px solid " + fill.name() + "; color: " + onAccentFill().name() + " }\n"
+		"QMessageBox QPushButton:default:hover { background: " + mix(fill, c.text, 0.88).name() + " }\n";
 	app->setStyleSheet(sheet);
 }
 
