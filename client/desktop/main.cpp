@@ -63,17 +63,18 @@ int main(int argc, char **argv)
 						   QMessageBox::NoButton,
 						   nullptr,
 						   Qt::WindowStaysOnTopHint);
-		box->setInformativeText("Only one Signet window can be open at a time. Go to the open one, or "
-					"close it and open a new one.");
-		QPushButton *closeItButton = box->addButton("Close it and open new", QMessageBox::RejectRole);
+		box->setInformativeText("Only one Signet can be open at a time. Go to the open one, or close it. "
+					"If you close it, open Signet again yourself.");
+		QPushButton *closeItButton = box->addButton("Close it", QMessageBox::RejectRole);
 		QPushButton *switchButton = box->addButton("Go to the open one", QMessageBox::AcceptRole);
 		box->setDefaultButton(switchButton);
 		box->setWindowIcon(signetIcon);
 		box->exec();
 		QAbstractButton *clickedButton = box->clickedButton();
-		box->deleteLater();
-		box = nullptr;
+		delete box;
 		if (clickedButton == static_cast<QAbstractButton *>(closeItButton)) {
+			// Closes both the open Signet and this one. Waits so it can say
+			// so if the open one doesn't close.
 			app->sendMessage("close");
 			int i = 0;
 			while(app->isRunning()) {
@@ -87,17 +88,17 @@ int main(int argc, char **argv)
                                   Qt::WindowStaysOnTopHint);
 					box->setInformativeText("Close it yourself, then open Signet again.");
 					box->exec();
-					box->deleteLater();
-					box = NULL;
-					return 0;
+					delete box;
+					break;
 				}
 				QThread::usleep(100000);
 			}
 		} else {
 			app->sendMessage("open");
-			return 0;
 		}
-		box->deleteLater();
+		// Qt 6.12 crashes on the way out if the app object is still there.
+		delete app;
+		return 0;
 	}
 
 	QCommandLineParser parser;
