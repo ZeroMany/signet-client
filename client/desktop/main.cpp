@@ -71,8 +71,7 @@ int main(int argc, char **argv)
 		box->setWindowIcon(signetIcon);
 		box->exec();
 		QAbstractButton *clickedButton = box->clickedButton();
-		box->deleteLater();
-		box = nullptr;
+		delete box;
 		if (clickedButton == static_cast<QAbstractButton *>(closeItButton)) {
 			// Closes both the open Signet and this one. Waits so it can say
 			// so if the open one doesn't close.
@@ -89,15 +88,16 @@ int main(int argc, char **argv)
                                   Qt::WindowStaysOnTopHint);
 					box->setInformativeText("Close it yourself, then open Signet again.");
 					box->exec();
-					box->deleteLater();
-					box = NULL;
-					return 0;
+					delete box;
+					break;
 				}
 				QThread::usleep(100000);
 			}
 		} else {
 			app->sendMessage("open");
 		}
+		// Qt 6.12 crashes on the way out if the app object is still there.
+		delete app;
 		return 0;
 	}
 
