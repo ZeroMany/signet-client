@@ -194,7 +194,7 @@ Rectangle {
                                             visible: swatch.on
                                             anchors.centerIn: parent
                                             name: "check"
-                                            color: "#17130A"
+                                            color: Theme.contrast(Qt.darker("#17130A", 1.0), Qt.darker(modelData, 1.0)) >= 4.5 ? "#17130A" : "#FFFFFF"
                                             size: 18
                                         }
                                     }
@@ -203,8 +203,8 @@ Rectangle {
                         }
                         SgText {
                             width: parent.width
-                            text: Theme.light ? "The same 12 colors as Signet Vibe on your computer, a little darker on the light theme so text stays easy to read." :
-                                                "The same 12 colors as Signet Vibe on your computer."
+                            text: Theme.light ? "The same colors as Signet Vibe on your computer, a little darker on the light theme so text stays easy to read." :
+                                                "The same colors as Signet Vibe on your computer."
                             color: Theme.soft
                             font.pixelSize: 13
                             lineHeight: 19

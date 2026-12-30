@@ -13,6 +13,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSignalSpy>
+#include <QSettings>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 
@@ -354,13 +355,25 @@ void TestPhoneUi::icons()
 
 void TestPhoneUi::accents()
 {
+	// A new install starts with the icon's green, and still has it later.
+	QSettings settings("nthdimtech", "signet-phone");
+	settings.clear();
+	settings.sync();
+	QCOMPARE(PhoneUi().accent(), QString("#28762A"));
+	QCOMPARE(PhoneUi().accent(), QString("#28762A"));
+	// One from before that never picked a color keeps gold.
+	settings.clear();
+	settings.setValue("phone/theme", "dark");
+	settings.sync();
+	QCOMPARE(PhoneUi().accent(), QString("#E3B65C"));
+
 	PhoneUi ui;
-	QCOMPARE(ui.accentChoices().size(), 12);
-	QCOMPARE(ui.accentNames().size(), 12);
+	QCOMPARE(ui.accentChoices().size(), 13);
+	QCOMPARE(ui.accentNames().size(), 13);
 	QSignalSpy spy(&ui, SIGNAL(lookChanged()));
 	ui.setAccent("#a99bff");
 	QCOMPARE(ui.accent(), QString("#A99BFF"));
-	ui.setAccent("#123456"); // not one of the 12
+	ui.setAccent("#123456"); // not one of them
 	QCOMPARE(ui.accent(), QString("#A99BFF"));
 	ui.setThemeMode("light");
 	QVERIFY(ui.light());
@@ -376,7 +389,7 @@ void TestPhoneUi::accents()
 	PhoneUi again;
 	QCOMPARE(again.accent(), QString("#A99BFF"));
 	QCOMPARE(again.themeMode(), QString("dark"));
-	ui.setAccent("#E3B65C");
+	ui.setAccent("#28762A");
 	QVERIFY(ui.versionText().contains(QString::number(SIGNET_VERSION_MAJOR)));
 }
 

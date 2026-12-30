@@ -12,14 +12,18 @@
 
 namespace {
 
-// The same 12 accents as the desktop app (desktop/theme.cpp), first is
-// the default.
+// The same accents as the desktop app (desktop/theme.cpp). The first, the
+// green of the app's icon, is the default in new installs.
 const char *const ACCENTS[][2] = {
+	{"#28762A", "Vibe green"},
 	{"#E3B65C", "Gold"}, {"#F4A261", "Apricot"}, {"#F28DB2", "Pink"}, {"#D59BF6", "Orchid"},
 	{"#A99BFF", "Violet"}, {"#7FB2FF", "Blue"}, {"#5CC8F0", "Sky"}, {"#5FD4C4", "Teal"},
 	{"#7DD37F", "Green"}, {"#C2D86A", "Lime"}, {"#D8C3A5", "Sand"}, {"#C9CED6", "Silver"}
 };
 const int ACCENT_COUNT = sizeof(ACCENTS) / sizeof(ACCENTS[0]);
+
+// The default before 1.0 Beta 10.
+const char OLD_ACCENT[] = "#E3B65C";
 
 // Kept on this phone only.
 QSettings *openSettings()
@@ -54,6 +58,25 @@ bool phoneIsDark()
 	return dark;
 #else
 	return true;
+#endif
+}
+
+// The app was updated since it was first installed, rather than being new.
+bool wasUpdated()
+{
+#ifdef Q_OS_ANDROID
+	QJniObject context = QNativeInterface::QAndroidApplication::context();
+	QJniObject manager = context.callObjectMethod("getPackageManager", "()Landroid/content/pm/PackageManager;");
+	QJniObject name = context.callObjectMethod("getPackageName", "()Ljava/lang/String;");
+	QJniObject info;
+	if (manager.isValid() && name.isValid()) {
+		info = manager.callObjectMethod("getPackageInfo", "(Ljava/lang/String;I)Landroid/content/pm/PackageInfo;",
+						name.object<jstring>(), jint(0));
+	}
+	clearException();
+	return info.isValid() && info.getField<jlong>("firstInstallTime") != info.getField<jlong>("lastUpdateTime");
+#else
+	return false;
 #endif
 }
 
@@ -93,6 +116,13 @@ PhoneUi::PhoneUi(QObject *parent) :
 	m_blockScreenshots(true)
 {
 	QScopedPointer<QSettings> settings(openSettings());
+	if (!settings->contains("phone/accent")) {
+		// Never picked. An install from before 1.0 Beta 10 keeps the gold
+		// it had; only a new one starts with green. Written down now, so a
+		// new install isn't taken for an old one after its next update.
+		bool newInstall = settings->allKeys().isEmpty() && !wasUpdated();
+		settings->setValue("phone/accent", newInstall ? ACCENTS[0][0] : OLD_ACCENT);
+	}
 	m_themeMode = settings->value("phone/theme", "dark").toString();
 	if (m_themeMode != "system" && m_themeMode != "light") {
 		m_themeMode = "dark";
