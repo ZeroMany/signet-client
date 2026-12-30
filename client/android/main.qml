@@ -5,7 +5,7 @@ import "components"
 
 Window {
     visible: true
-    title: qsTr("Signet")
+    title: qsTr("Signet Vibe")
     color: Theme.window
     width: 390
     height: 844

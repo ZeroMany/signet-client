@@ -43,7 +43,7 @@ Item {
             }
             SgText {
                 width: parent.width
-                text: "Set it up with the Signet app on a computer first: it makes your master password and " +
+                text: "Set it up with Signet Vibe on a computer first: it makes your master password and " +
                       "your first backup. Then plug it in here again."
                 color: Theme.soft
                 font.pixelSize: 16

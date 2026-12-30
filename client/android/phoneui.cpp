@@ -12,9 +12,10 @@
 
 namespace {
 
-// The same 12 accents as the desktop app (desktop/theme.cpp), first is
-// the default.
+// The same accents as the desktop app (desktop/theme.cpp). The first, the
+// green of the app's icon, is the default.
 const char *const ACCENTS[][2] = {
+	{"#28762A", "Vibe green"},
 	{"#E3B65C", "Gold"}, {"#F4A261", "Apricot"}, {"#F28DB2", "Pink"}, {"#D59BF6", "Orchid"},
 	{"#A99BFF", "Violet"}, {"#7FB2FF", "Blue"}, {"#5CC8F0", "Sky"}, {"#5FD4C4", "Teal"},
 	{"#7DD37F", "Green"}, {"#C2D86A", "Lime"}, {"#D8C3A5", "Sand"}, {"#C9CED6", "Silver"}

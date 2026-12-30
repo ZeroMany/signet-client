@@ -526,7 +526,7 @@ Item {
                 SgText {
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
-                    text: "Signet locks itself when this phone locks or the Signet is unplugged."
+                    text: "Signet Vibe locks itself when this phone locks or the Signet is unplugged."
                     color: Theme.faint
                     font.pixelSize: 13
                     lineHeight: 19

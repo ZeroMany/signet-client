@@ -597,8 +597,8 @@ Item {
                     SgText {
                         width: parent.width
                         horizontalAlignment: Text.AlignHCenter
-                        text: hasModels && entryModel.total === 0 ? "Add accounts with Signet on a computer." :
-                              "Search looks in names, usernames, websites and folders. New accounts are added with Signet on a computer."
+                        text: hasModels && entryModel.total === 0 ? "Add accounts with Signet Vibe on a computer." :
+                              "Search looks in names, usernames, websites and folders. New accounts are added with Signet Vibe on a computer."
                         color: Theme.soft
                         font.pixelSize: 14
                         lineHeight: 20
