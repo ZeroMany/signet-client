@@ -133,8 +133,12 @@ QIcon icon(const QString &name, const QColor &color, int designPx = 16);
 // Shows a line icon in a label, and keeps it in the right color when the
 // look changes.
 void setIconPixmap(QLabel *label, const QString &name, const QColor &color, int designPx = 16);
-// The Signet mark in the sidebar, in the accent color.
+// The app's icon (images/signet-vibe*), for the sidebar and the unlock
+// screens.
 QPixmap brandPixmap(int designPx = 28);
+// The app's icon for windows, the taskbar and the system tray, in every
+// size they use.
+QIcon appIcon();
 
 // Draws a key name like "Ctrl C" in a small rounded box.
 // Returns the width it used.

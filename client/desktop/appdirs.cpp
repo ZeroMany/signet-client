@@ -24,7 +24,7 @@ QString AppDirs::configDir()
 	if (s_configDir.isEmpty()) {
 		QString dir = QDir::cleanPath(QCoreApplication::applicationDirPath());
 #if defined(Q_OS_MACOS)
-		// .../Signet.app/Contents/MacOS: use the folder that holds Signet.app.
+		// .../Signet Vibe.app/Contents/MacOS: use the folder that holds the .app.
 		if (dir.endsWith(".app/Contents/MacOS")) {
 			dir = QDir::cleanPath(dir + "/../../..");
 		}
@@ -46,7 +46,8 @@ QString AppDirs::configFile()
 	return configDir() + "/" + s_configFile;
 }
 
-// The folder older versions used when portable mode was off.
+// The folder older versions used when portable mode was off. It keeps the
+// app's old name, because that's where those settings are.
 static QString oldUserConfigDir()
 {
 	return QDir::cleanPath(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) +
@@ -104,19 +105,19 @@ QString AppDirs::folderProblem()
 	// macOS runs a downloaded app that hasn't been moved from a hidden,
 	// read-only copy ("App Translocation").
 	if (dir.contains("/AppTranslocation/")) {
-		s_problem = "macOS is running Signet from a temporary copy that can\u2019t be changed, so Signet "
-			    "can\u2019t save its settings. Quit Signet, move Signet.app to another folder in "
+		s_problem = "macOS is running Signet Vibe from a temporary copy that can\u2019t be changed, so Signet Vibe "
+			    "can\u2019t save its settings. Quit Signet Vibe, move Signet Vibe.app to another folder in "
 			    "Finder (for example Applications), then open it from there.";
 		return s_problem;
 	}
 #endif
 	if (QFile::exists(configFile()) && !isSignetConfig(configFile())) {
-		s_problem = "Signet keeps its settings in a file called config.json next to the program, but "
-			    "the config.json in " + where + " belongs to another program. Put Signet in a folder "
+		s_problem = "Signet Vibe keeps its settings in a file called config.json next to the program, but "
+			    "the config.json in " + where + " belongs to another program. Put Signet Vibe in a folder "
 			    "of its own.";
 	} else if (!canWriteTo(dir)) {
-		s_problem = "Signet keeps its settings in config.json next to the program, but it can\u2019t "
-			    "write to " + where + ". Move Signet to a folder you can change, for example one "
+		s_problem = "Signet Vibe keeps its settings in config.json next to the program, but it can\u2019t "
+			    "write to " + where + ". Move Signet Vibe to a folder you can change, for example one "
 			    "in your Documents or on a USB stick.";
 	}
 	return s_problem;

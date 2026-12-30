@@ -660,12 +660,12 @@ public:
 	explicit Brand(QWidget *parent = nullptr) : QWidget(parent)
 	{
 		setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-		setAccessibleName("Signet");
+		setAccessibleName("Signet Vibe");
 	}
 	QSize sizeHint() const override
 	{
 		QFontMetrics fm(Theme::font(18, QFont::Bold));
-		return QSize(Theme::px(30 + 10) + fm.horizontalAdvance("Signet") + Theme::px(2), Theme::px(30));
+		return QSize(Theme::px(30 + 10) + fm.horizontalAdvance("Signet Vibe") + Theme::px(2), Theme::px(30));
 	}
 protected:
 	void paintEvent(QPaintEvent *event) override
@@ -676,7 +676,7 @@ protected:
 		p.drawPixmap(0, 0, Theme::brandPixmap(30));
 		p.setFont(Theme::font(18, QFont::Bold));
 		p.setPen(Theme::colors().text);
-		p.drawText(QRect(Theme::px(40), 0, width() - Theme::px(40), height()), Qt::AlignLeft | Qt::AlignVCenter, "Signet");
+		p.drawText(QRect(Theme::px(40), 0, width() - Theme::px(40), height()), Qt::AlignLeft | Qt::AlignVCenter, "Signet Vibe");
 	}
 };
 
@@ -772,7 +772,7 @@ void UnlockPage::setFooter(const QString &text)
 
 QString UnlockPage::footerText(int autoLockMinutes)
 {
-	QString text = "Signet works fully offline. Your passwords stay on the device";
+	QString text = "Signet Vibe works fully offline. Your passwords stay on the device";
 	if (autoLockMinutes <= 0) {
 		return text + ".";
 	}

@@ -6,12 +6,12 @@
 //
 // Decides where Signet keeps its own files. The desktop app is portable:
 // every setting is in one file, config.json, in the folder that holds the
-// Signet program, so the program and its settings stay together (on a USB
+// program, so the program and its settings stay together (on a USB
 // stick, for example). An imported icon pack goes in icon-pack/ next to it.
 //
-//   Windows and Linux: the folder of signet.exe or signet
+//   Windows and Linux: the folder of signet-vibe.exe or signet-vibe
 //   Linux AppImage:    the folder of the .AppImage file
-//   Mac:               the folder that holds Signet.app (writing inside
+//   Mac:               the folder that holds Signet Vibe.app (writing inside
 //                      the app would break its signature)
 //
 // Before 1.0 Beta 3, the settings could also be in a per-user folder

@@ -1,6 +1,7 @@
 #include "theme.h"
 
 #include <QApplication>
+#include <QFile>
 #include <QLabel>
 #include <QProcess>
 #include <QRegularExpression>
@@ -605,18 +606,35 @@ QIcon icon(const QString &name, const QColor &color, int designPx)
 	return icn;
 }
 
+// The icon has a simpler drawing for 24 pixels and smaller. The large one
+// is a picture made by images/make-icons.sh, because Qt leaves out the dots
+// along the key when it draws the .svg file.
+static QPixmap appIconPixmap(int size)
+{
+	if (size <= 24) {
+		QFile f(":/images/signet-vibe-small.svg");
+		return f.open(QFile::ReadOnly) ? renderSvg(f.readAll(), size) : QPixmap();
+	}
+	static const QImage large(":/images/signet-vibe.png");
+	qreal dpr = qApp ? qApp->devicePixelRatio() : 1;
+	int side = qRound(size * dpr);
+	QPixmap pm = QPixmap::fromImage(large.scaled(side, side, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+	pm.setDevicePixelRatio(dpr);
+	return pm;
+}
+
 QPixmap brandPixmap(int designPx)
 {
-	QString a = accent().name(QColor::HexRgb);
-	QString ink = colors().onAccent.name(QColor::HexRgb);
-	int size = px(designPx);
-	QString svg = QString("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28' width='%1' height='%1'>"
-			      "<circle cx='14' cy='14' r='13' fill='%2'/>"
-			      "<circle cx='14' cy='14' r='8.5' fill='none' stroke='%3' stroke-width='1.6'/>"
-			      "<circle cx='14' cy='12.2' r='2.2' fill='%3'/>"
-			      "<path d='M12.9 13.5h2.2l.7 4.3h-3.6z' fill='%3'/></svg>")
-			.arg(size).arg(a).arg(ink);
-	return renderSvg(svg.toUtf8(), size);
+	return appIconPixmap(px(designPx));
+}
+
+QIcon appIcon()
+{
+	QIcon icn;
+	for (int size : {16, 20, 22, 24, 32, 40, 48, 64, 128, 256}) {
+		icn.addPixmap(appIconPixmap(size));
+	}
+	return icn;
 }
 
 QString keyText(const QKeySequence &keys)

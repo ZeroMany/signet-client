@@ -410,7 +410,7 @@ void LoggedInWidget::signetdevReadAllUIdsResp(signetdevCmdRespInfo info, int uid
 			SignetApplication::messageBox(QMessageBox::Warning, "Some entries can\u2019t be opened",
 				n == 1 ? QString("1 entry can\u2019t be opened") :
 					 QString("%1 entries can\u2019t be opened").arg(n),
-				"A newer version of the Signet app wrote them. They\u2019re kept on your Signet as they "
+				"A newer version of the app wrote them. They\u2019re kept on your Signet as they "
 				"are; update this app to open them.",
 				this);
 		}

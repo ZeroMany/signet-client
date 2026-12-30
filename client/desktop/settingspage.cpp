@@ -379,7 +379,7 @@ SettingsPage::SettingsPage(MainWindow *mainWindow, QWidget *parent) :
 	m_lockChoice->setMetrics(38, 10, 14, 12);
 	m_lockChoice->setTrailingIcon("chevron");
 	connect(m_lockChoice, SIGNAL(clicked()), this, SLOT(showLockMenu()));
-	addRow(lc, rowWords("Lock after", "When you haven\u2019t used Signet for this long."), m_lockChoice, false, 200);
+	addRow(lc, rowWords("Lock after", "When you haven\u2019t used Signet Vibe for this long."), m_lockChoice, false, 200);
 	addFact(lc, "Locks with the computer",
 		"Your Signet also locks when you lock the computer, switch to another user or it goes to sleep.",
 		false);
@@ -424,10 +424,10 @@ SettingsPage::SettingsPage(MainWindow *mainWindow, QWidget *parent) :
 	if (tray) {
 		m_tray = new ToggleSwitch("Minimize to the system tray");
 		connect(m_tray, SIGNAL(toggled(bool)), this, SLOT(trayToggled(bool)));
-		addRow(ap, rowWords("Minimize to the system tray", "Minimizing the window puts Signet in the "
+		addRow(ap, rowWords("Minimize to the system tray", "Minimizing the window puts Signet Vibe in the "
 				    "system tray instead of the taskbar."), m_tray, false, 160);
 	}
-	// Signet is portable: every setting is in config.json next to the
+	// The app is portable: every setting is in config.json next to the
 	// program (see appdirs.h), so moving the folder moves the settings.
 	ThemeButton *showFolder = rowButton("Show folder");
 	showFolder->setMetrics(36, 10, 13, 13);
@@ -436,7 +436,7 @@ SettingsPage::SettingsPage(MainWindow *mainWindow, QWidget *parent) :
 	});
 	QLabel *settingsText = nullptr;
 	addRow(ap, rowWords("Settings file", QString(), nullptr, &settingsText), showFolder, true, 160);
-	settingsText->setText("Every setting is kept in config.json, in the same folder as the Signet program, "
+	settingsText->setText("Every setting is kept in config.json, in the same folder as the Signet Vibe program, "
 			      "so the two stay together, for example on a USB stick. Now in " +
 			      QDir::toNativeSeparators(AppDirs::configDir()) + ".");
 	settingsText->setWordWrap(true);
@@ -485,11 +485,11 @@ void SettingsPage::setStandalone(bool standalone)
 void SettingsPage::updateHeaderText()
 {
 	if (m_standalone) {
-		m_headerText->setText("Changes apply right away. These settings stay with the Signet program, not on the "
+		m_headerText->setText("Changes apply right away. These settings stay with the Signet Vibe program, not on the "
 				      "Signet.");
 		return;
 	}
-	m_headerText->setText(QString("Changes apply right away. These settings stay with the Signet program, not on the "
+	m_headerText->setText(QString("Changes apply right away. These settings stay with the Signet Vibe program, not on the "
 				      "Signet. YubiKey and unlock options are under <a href=\"device\" style=\"color: %1; "
 				      "font-weight: 600; text-decoration: none\">Device and backups</a>.")
 			      .arg(Theme::accent().name()));
@@ -732,7 +732,7 @@ void SettingsPage::trayToggled(bool on)
 SettingsWindow::SettingsWindow(MainWindow *mainWindow, bool firstRun) :
 	QDialog(mainWindow)
 {
-	setWindowTitle(firstRun ? "Set up Signet on this computer" : "Settings");
+	setWindowTitle(firstRun ? "Set up Signet Vibe on this computer" : "Settings");
 	setAttribute(Qt::WA_StyledBackground, false);
 	QVBoxLayout *outer = new QVBoxLayout(this);
 	outer->setContentsMargins(0, 0, 0, 0);
