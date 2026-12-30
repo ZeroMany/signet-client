@@ -33,6 +33,21 @@ void KeePassImporter::traverse(QString path, Group *g)
 		if (e->notes().size()) {
 			a->fields.addField(genericField("notes", "text block", e->notes()));
 		}
+		// The fields people added themselves. The ones KeePass protects
+		// stay hidden here too.
+		for (const QString &key : e->attributes()->keys()) {
+			QString value = e->attributes()->value(key);
+			if (EntryAttributes::isDefaultAttribute(key) || value.isEmpty()) {
+				continue;
+			}
+			QString type = value.contains('\n') ? "Text block" : "Text";
+			if (e->attributes()->isProtected(key)) {
+				type.prepend('.');
+			}
+			// A second "notes" would hide the first one.
+			QString name = key.compare("notes", Qt::CaseInsensitive) ? key : key + " 2";
+			a->fields.addField(genericField(name, type, value));
+		}
 		a->setPath(path);
 		m_accountType->append(a);
 	}
