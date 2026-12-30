@@ -3,7 +3,11 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleExecutable</key>
-	<string>signet</string>
+	<string>signet-vibe</string>
+	<key>CFBundleName</key>
+	<string>Signet Vibe</string>
+	<key>CFBundleDisplayName</key>
+	<string>Signet Vibe</string>
 	<key>CFBundleGetInfoString</key>
 	<string>$${SIGNET_VERSION_NUMBERS}</string>
 	<key>CFBundleShortVersionString</key>
@@ -11,7 +15,9 @@
 	<key>CFBundleVersion</key>
 	<string>$${SIGNET_VERSION_NUMBERS}</string>
 	<key>CFBundleIconFile</key>
-	<string>signet.icns</string>
+	<string>signet-vibe.icns</string>
+	<!-- The original app's identifier, kept so macOS sees an update of the
+	     same app and keeps what you allowed it to do. -->
 	<key>CFBundleIdentifier</key>
 	<string>com.nth-dimension.signet</string>
 	<key>CFBundlePackageType</key>

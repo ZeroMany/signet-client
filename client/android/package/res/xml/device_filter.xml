@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- USB devices that open Signet when plugged in (IDs are in decimal) -->
+<!-- USB devices that open Signet Vibe when plugged in (IDs are in decimal) -->
 <resources>
     <!-- Original Signet: 5E2A:0001 -->
     <usb-device vendor-id="24106" product-id="1"/>

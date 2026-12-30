@@ -13,6 +13,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSignalSpy>
+#include <QSettings>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 
@@ -344,20 +345,29 @@ void TestPhoneUi::icons()
 	QCOMPARE(size, QSize(600, 352));
 	QVERIFY(!plug.isNull());
 	// The colors are used.
-	QImage brand = p.requestImage("brand/E3B65C/17130A", &size, QSize(64, 64));
-	QCOMPARE(QColor(brand.pixel(4, 32)).name(), QString("#e3b65c"));
+	QImage press = p.requestImage("press/A4ABB6/3A414B/E3B65C", &size, QSize(300, 380));
+	QCOMPARE(QColor(press.pixel(150, 240)).name(), QString("#e3b65c"));
+	// The app's icon keeps its own.
+	QImage brand = p.requestImage("brand", &size, QSize(64, 64));
+	QCOMPARE(QColor(brand.pixel(4, 32)).name(), QString("#28762a"));
 	QVERIFY(PhoneIconProvider::svgFor("nope", QStringList()).isEmpty());
 }
 
 void TestPhoneUi::accents()
 {
+	// The icon's green until another color is picked.
+	QSettings settings("nthdimtech", "signet-phone");
+	settings.clear();
+	settings.sync();
+	QCOMPARE(PhoneUi().accent(), QString("#28762A"));
+
 	PhoneUi ui;
-	QCOMPARE(ui.accentChoices().size(), 12);
-	QCOMPARE(ui.accentNames().size(), 12);
+	QCOMPARE(ui.accentChoices().size(), 13);
+	QCOMPARE(ui.accentNames().size(), 13);
 	QSignalSpy spy(&ui, SIGNAL(lookChanged()));
 	ui.setAccent("#a99bff");
 	QCOMPARE(ui.accent(), QString("#A99BFF"));
-	ui.setAccent("#123456"); // not one of the 12
+	ui.setAccent("#123456"); // not one of them
 	QCOMPARE(ui.accent(), QString("#A99BFF"));
 	ui.setThemeMode("light");
 	QVERIFY(ui.light());
@@ -373,7 +383,7 @@ void TestPhoneUi::accents()
 	PhoneUi again;
 	QCOMPARE(again.accent(), QString("#A99BFF"));
 	QCOMPARE(again.themeMode(), QString("dark"));
-	ui.setAccent("#E3B65C");
+	ui.setAccent("#28762A");
 	QVERIFY(ui.versionText().contains(QString::number(SIGNET_VERSION_MAJOR)));
 }
 

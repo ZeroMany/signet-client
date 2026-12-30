@@ -372,7 +372,7 @@ QString statusMessage(Status status, int slot)
 		return "That is the same YubiKey. Take it away and use your backup YubiKey instead.";
 	case STATUS_ACCESS_DENIED:
 		return "Android didn't let the app use the USB YubiKey. Unplug it, plug it back in, and allow "
-		       "Signet to use it when asked. Or unplug it and hold it to the phone (NFC) instead.";
+		       "Signet Vibe to use it when asked. Or unplug it and hold it to the phone (NFC) instead.";
 #else
 	case STATUS_NO_KEY:
 		return "No YubiKey found. Plug it in and try again. (Its smart-card interface, CCID, must be "
@@ -412,7 +412,7 @@ QString statusMessage(Status status, int slot)
 	case STATUS_ACCESS_DENIED:
 #if defined(__APPLE__)
 		return "macOS didn't let the app open your YubiKey. Open System Settings, Privacy & Security, "
-		       "Input Monitoring, switch Signet on, then restart the app and try again.";
+		       "Input Monitoring, switch Signet Vibe on, then restart the app and try again.";
 #elif defined(__linux__)
 		return "Linux didn't let the app open your YubiKey's keyboard interface. Install Yubico's "
 		       "device rules (for example: sudo apt install yubikey-personalization, or the "

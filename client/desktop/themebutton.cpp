@@ -72,8 +72,9 @@ void ThemeButton::paintEvent(QPaintEvent *event)
 	QColor ink = c.text;
 	switch (m_kind) {
 	case Primary:
-		fill = down ? accent.darker(115) : (m_hover ? accent.lighter(108) : accent);
-		ink = c.onAccent;
+		fill = Theme::accentFill();
+		fill = down ? fill.darker(115) : (m_hover ? fill.lighter(108) : fill);
+		ink = Theme::onAccentFill();
 		break;
 	case Outline:
 		border = c.buttonBorder;
@@ -108,8 +109,11 @@ void ThemeButton::paintEvent(QPaintEvent *event)
 	if (!isEnabled()) {
 		ink = c.textFaint;
 		if (m_kind == Primary) {
-			fill = Theme::mix(accent, c.window, 0.55);
-			ink = c.onAccent;
+			fill = Theme::mix(Theme::accentFill(), c.window, 0.55);
+			ink = Theme::onAccentFill();
+			if (!Theme::isLight() && ink == QColor(Qt::white)) {
+				ink = Theme::mix(ink, fill, 0.6);
+			}
 		} else if (m_kind == DangerPrimary) {
 			fill = Theme::mix(c.dangerFill, c.panel, 0.4);
 			ink = Theme::mix(QColor(Qt::white), fill, 0.6);

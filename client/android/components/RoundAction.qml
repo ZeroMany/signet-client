@@ -20,9 +20,9 @@ AbstractButton {
     readonly property bool done: phase === "done"
     readonly property bool waiting: phase === "waiting"
     readonly property color fg: done ? Theme.success : waiting ? Theme.accentInk : accented ? Theme.accent : Theme.btnText
-    readonly property color bg: done ? Theme.tint(Theme.success, 16) : waiting ? Theme.accent :
+    readonly property color bg: done ? Theme.tint(Theme.success, 16) : waiting ? Theme.accentFill :
                                 accented ? Theme.tint(Theme.accent, 14) : "transparent"
-    readonly property color bd: done ? Theme.tint(Theme.success, 40) : waiting ? Theme.accent :
+    readonly property color bd: done ? Theme.tint(Theme.success, 40) : waiting ? Theme.accentFill :
                                 accented ? Theme.tint(Theme.accent, 38) : Theme.btnBorder
 
     implicitWidth: 44

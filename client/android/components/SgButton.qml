@@ -33,7 +33,7 @@ Button {
     }
     readonly property color bg: {
         if (kind === "primary")
-            return off ? Theme.disabled : Theme.accent
+            return off ? Theme.disabled : Theme.accentFill
         if (kind === "solid")
             return Theme.text
         return "transparent"

@@ -32,7 +32,7 @@ public:
 	explicit SettingsPage(MainWindow *mainWindow, QWidget *parent = nullptr);
 	// Reads the settings again.
 	void refresh();
-	// "Brass", "Tangerine", ... for the accent colors, in the order of
+	// "Vibe green", "Brass", ... for the accent colors, in the order of
 	// Theme::accentChoices().
 	static QStringList accentNames();
 	// In its own window, while the Signet is locked or on the first

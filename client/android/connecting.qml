@@ -29,7 +29,7 @@ Item {
         SgText {
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
-            text: "If Android asks whether Signet may use the USB device, tap Allow."
+            text: "If Android asks whether Signet Vibe may use the USB device, tap Allow."
             color: Theme.soft
             lineHeight: 22
             lineHeightMode: Text.FixedHeight

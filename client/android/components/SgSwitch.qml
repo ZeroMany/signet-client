@@ -25,7 +25,7 @@ AbstractButton {
             width: 52
             height: 32
             radius: 16
-            color: toggle.on ? Theme.accent : Theme.inset
+            color: toggle.on ? Theme.accentFill : Theme.inset
             border.width: toggle.visualFocus ? 2 : (toggle.on ? 0 : 2)
             border.color: toggle.visualFocus ? Theme.text : Theme.btnBorder
             Behavior on color { ColorAnimation { duration: 120 } }

@@ -21,13 +21,13 @@ If you downloaded the source from an archive then the submodules are already inc
 
 ### GNU/Linux build steps
 
-On Debian-based systems (Ubuntu, Linux Mint, etc.), install Signet's build dependencies:
+On Debian-based systems (Ubuntu, Linux Mint, etc.), install Signet Vibe's build dependencies:
 
 	$ sudo apt-get install qt6-base-dev qt6-base-dev-tools qt6-svg-dev qmake6 libgl-dev libgcrypt20-dev zlib1g-dev libx11-dev libpcsclite-dev
 
 On other systems, install the equivalent libraries for Qt 6 (with Svg), zlib, libX11, libgcrypt and pcsc-lite.
 
-To use a YubiKey with Signet, the smart-card service must also be installed and running (see [YUBIKEY.md](YUBIKEY.md)):
+To use a YubiKey with Signet Vibe, the smart-card service must also be installed and running (see [YUBIKEY.md](YUBIKEY.md)):
 
 	$ sudo apt-get install pcscd
 	$ sudo systemctl enable --now pcscd.socket
@@ -38,9 +38,9 @@ To build, run qmake6 and then make:
 
 	$ make
 
-`make` will create a `signet` binary that you can move elsewhere.
+`make` will create a `signet-vibe` binary that you can move elsewhere.
 
-You will need to install Signet's `udev` rule before the client will work. You can find the `udev` rule in `signet-base/signetdev/host/linux/50-signet.rules`. Use `sudo` to copy it to `/etc/udev/rules.d`:
+You will need to install the Signet's `udev` rule before the client will work. You can find the `udev` rule in `signet-base/signetdev/host/linux/50-signet.rules`. Use `sudo` to copy it to `/etc/udev/rules.d`:
 
 	$ sudo cp signet-base/signetdev/host/linux/50-signet.rules /etc/udev/rules.d
 
@@ -53,22 +53,23 @@ First install [Homebrew](https://brew.sh). Then run:
 
 	$ brew install qt libgcrypt
 
-To build Signet run:
+To build Signet Vibe run:
 
 	$ export PATH="$(brew --prefix qt)/bin:$PATH"
 	$ qmake client/client.pro CONFIG+=release
 	$ make
-	$ macdeployqt signet.app
-	$ codesign --force --deep --sign - signet.app
+	$ macdeployqt signet-vibe.app
+	$ mv signet-vibe.app "Signet Vibe.app"
+	$ codesign --force --deep --sign - "Signet Vibe.app"
 
-The build creates a `signet.app` folder that you can move to Applications.
+The build creates `Signet Vibe.app`, which you can move to Applications.
 Because the app isn't signed by Apple, the first time you open it macOS
 will refuse. Open **System Settings → Privacy & Security**, scroll down,
-and click **Open Anyway** next to the message about Signet.
+and click **Open Anyway** next to the message about Signet Vibe.
 
 ### Windows build steps
 
-First install [MSYS2](https://www.msys2.org). MSYS2 will provide a build environment and a package manager to download Signet's dependencies. Once MSYS2 is installed, launch the "MSYS2 UCRT64" shell and run:
+First install [MSYS2](https://www.msys2.org). MSYS2 will provide a build environment and a package manager to download Signet Vibe's dependencies. Once MSYS2 is installed, launch the "MSYS2 UCRT64" shell and run:
 
 	$ pacman -S mingw-w64-ucrt-x86_64-make mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-libatomic mingw-w64-ucrt-x86_64-qt6-static mingw-w64-ucrt-x86_64-harfbuzz mingw-w64-ucrt-x86_64-libtiff mingw-w64-ucrt-x86_64-libwebp mingw-w64-ucrt-x86_64-libpng mingw-w64-ucrt-x86_64-libjpeg-turbo mingw-w64-ucrt-x86_64-pcre2 mingw-w64-ucrt-x86_64-brotli mingw-w64-ucrt-x86_64-bzip2 mingw-w64-ucrt-x86_64-libb2 mingw-w64-ucrt-x86_64-zlib mingw-w64-ucrt-x86_64-libgcrypt mingw-w64-ucrt-x86_64-openssl mingw-w64-ucrt-x86_64-zstd
 
@@ -83,7 +84,7 @@ doesn't find by itself. The `qt.conf` file tells it where they are. For the
 tests below, give `qmake6` the same `-qtconf` with the full path to that file.
 	$ mingw32-make
 
-This will build `signet.exe` in the `release` subdirectory. This executable is self-contained and you can copy it anywhere and run it.
+This will build `signet-vibe.exe` in the `release` subdirectory. This executable is self-contained and you can copy it anywhere and run it.
 
 ### Running the tests
 
@@ -121,4 +122,4 @@ the same Qt 6.12). On Ubuntu 24.04: `qt6-declarative-dev`, `qt6-svg-dev`,
 
 `./phone_ui_tests --shots DIR` saves a picture of every screen in `DIR`
 instead. The automatic Android build does both, and its
-`signet-android-screens` download holds the pictures.
+`signet-vibe-android-screens` download holds the pictures.

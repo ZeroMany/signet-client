@@ -66,7 +66,7 @@ public class SignetClipboard {
 				if (cm == null) {
 					return;
 				}
-				ClipData clip = ClipData.newPlainText("Signet", text);
+				ClipData clip = ClipData.newPlainText("Signet Vibe", text);
 				if (secret) {
 					PersistableBundle extras = new PersistableBundle();
 					extras.putBoolean(EXTRA_IS_SENSITIVE, true);

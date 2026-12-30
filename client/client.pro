@@ -16,10 +16,16 @@ QT += quick
 
 # Every app (Windows, Linux, Mac and Android) is built with Qt 6.
 lessThan(QT_MAJOR_VERSION, 6) {
-error("Signet needs Qt 6. See HOW-TO-BUILD.md.")
+error("Signet Vibe needs Qt 6. See HOW-TO-BUILD.md.")
 }
 
+# The program's file name. The Android app keeps the old one: it's only the
+# name of a library inside the app.
+android {
 TARGET = signet
+} else {
+TARGET = signet-vibe
+}
 TEMPLATE = app
 
 include(version.pri)
@@ -57,7 +63,7 @@ QMAKE_CXXFLAGS += -msse4.1 -DUSE_SSE
 #QMAKE_EXTRA_TARGETS += gitver gitver_cleanup distclean about.o
 
 macx {
-ICON = images/signet.icns
+ICON = images/signet-vibe.icns
 LIBS += -framework CoreFoundation -framework IOKit
 # Libraries come from Homebrew, which lives in /opt/homebrew on
 # Apple M-chip Macs.
@@ -519,11 +525,11 @@ HEADERS += ../keepassx/src/core/AutoTypeAssociations.h \
 win32 {
 # qmake writes the Windows resource file, with the icon and the version
 # from version.pri (shown in the file's Properties > Details).
-RC_ICONS = images/signet.ico
-QMAKE_TARGET_PRODUCT = Signet
+RC_ICONS = images/signet-vibe.ico
+QMAKE_TARGET_PRODUCT = Signet Vibe
 # The file details only take plain numbers as a version, so the
-# description carries the full one, like "Signet client 1.0 Beta 1".
-QMAKE_TARGET_DESCRIPTION = Signet client $$SIGNET_VERSION_TEXT
+# description carries the full one, like "Signet Vibe 1.0 Beta 9".
+QMAKE_TARGET_DESCRIPTION = Signet Vibe $$SIGNET_VERSION_TEXT
 }
 
 include(hwkey/hwkey.pri)
@@ -555,19 +561,13 @@ INCLUDEPATH+=../qtcsv/include \
 RESOURCES = resources.qrc icons/icons.qrc
 }
 
-DISTFILES += signet.rc \
-    images/signet.iconset/icon_128x128.png \
-    images/signet.iconset/icon_16x16.png \
-    images/signet.iconset/icon_256x256.png \
-    images/signet.iconset/icon_32x32.png \
-    images/signet.iconset/icon_512x512.png \
-    images/signet.iconset/icon_64x64.png \
-    images/chase_bank.png \
+DISTFILES += images/chase_bank.png \
     images/clipboard.svg \
-    images/signet.ico \
+    images/make-icons.sh \
+    images/signet-vibe.ico \
+    images/signet-vibe.svg \
     images/button_press.xcf \
     images/keyboard.xcf \
-    images/signet.xcf \
     images/vault.xcf \
     images/vault_open.xcf
 
@@ -609,6 +609,9 @@ DISTFILES += \
     android/package/AndroidManifest.xml \
     android/package/build.gradle \
     android/package/res/xml/device_filter.xml \
+    android/package/res/drawable/icon_foreground.xml \
+    android/package/res/mipmap-anydpi/icon.xml \
+    android/package/res/values/icon.xml \
     android/package/src/com/nthdimtech/SignetActivity.java \
     android/package/src/com/nthdimtech/SignetClipboard.java \
     android/package/src/com/nthdimtech/ClipboardClearService.java \

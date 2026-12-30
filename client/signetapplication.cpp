@@ -57,6 +57,8 @@ SignetApplication::SignetApplication(int &argc, char **argv) :
 #ifdef Q_OS_ANDROID
 	QApplication(argc, argv),
 #else
+	// Finds an open copy of the app. It stays the same across the change of
+	// name, so Signet Vibe and an older Signet are never open together.
 	QtSingleApplication("signetdev-1209-df11", argc, argv),
 #endif
 	m_signetAsyncListener(nullptr),
@@ -384,8 +386,8 @@ void SignetApplication::init(bool startInTray)
 			 this, SLOT(trayActivated(QSystemTrayIcon::ActivationReason)));
 	QObject::connect(this, SIGNAL(signetdevEvent(int)), m_main_window, SLOT(signetDevEvent(int)));
 
-	m_main_window->setWindowTitle("Signet");
-	QIcon app_icon = QIcon(":/images/signet.png");
+	m_main_window->setWindowTitle("Signet Vibe");
+	QIcon app_icon = Theme::appIcon();
 	m_main_window->setWindowIcon(app_icon);
 	m_systray->setIcon(app_icon);
 	m_systray->show();
@@ -446,7 +448,7 @@ void SignetApplication::trayActivated(QSystemTrayIcon::ActivationReason reason)
 	switch(reason) {
 	case QSystemTrayIcon::Context: {
 		QMenu *popup = new QMenu();
-		QAction *open_action = popup->addAction("&Open Signet");
+		QAction *open_action = popup->addAction("&Open Signet Vibe");
 		QAction *quit_action = popup->addAction("Lock and e&xit");
 		connect(open_action, SIGNAL(triggered(bool)), m_main_window, SLOT(open()));
 		connect(quit_action, SIGNAL(triggered(bool)), m_main_window, SLOT(quit()));

@@ -1,6 +1,8 @@
 <?xml version="1.0"?>
 <!-- Based on Qt 6.12's Android manifest template. Lines with "%%" are
      filled in by Qt's build tool (androiddeployqt). -->
+<!-- The package name stays the original app's: Android only updates an app,
+     and keeps its settings, when the name is the same. -->
 <manifest package="com.nthdimtech.SignetClient" xmlns:android="http://schemas.android.com/apk/res/android" android:versionName="-- %%INSERT_VERSION_NAME%% --" android:versionCode="-- %%INSERT_VERSION_CODE%% --" android:installLocation="auto">
     <!-- %%INSERT_PERMISSIONS -->
     <!-- %%INSERT_FEATURES -->
@@ -18,13 +20,13 @@
     <supports-screens android:largeScreens="true" android:normalScreens="true" android:anyDensity="true" android:smallScreens="true"/>
     <!-- enableOnBackInvokedCallback: Android 13 and later show where the
          back gesture leads before it's finished (Qt handles it). -->
-    <application android:hardwareAccelerated="true" android:name="org.qtproject.qt.android.bindings.QtApplication" android:label="Signet" android:icon="@drawable/icon" android:allowBackup="false" android:enableOnBackInvokedCallback="true">
-        <activity android:configChanges="orientation|uiMode|screenLayout|screenSize|smallestScreenSize|layoutDirection|locale|fontScale|keyboard|keyboardHidden|navigation|mcc|mnc|density" android:name="com.nthdimtech.SignetActivity" android:label="Signet" android:screenOrientation="unspecified" android:launchMode="singleTop" android:exported="true">
+    <application android:hardwareAccelerated="true" android:name="org.qtproject.qt.android.bindings.QtApplication" android:label="Signet Vibe" android:icon="@mipmap/icon" android:allowBackup="false" android:enableOnBackInvokedCallback="true">
+        <activity android:configChanges="orientation|uiMode|screenLayout|screenSize|smallestScreenSize|layoutDirection|locale|fontScale|keyboard|keyboardHidden|navigation|mcc|mnc|density" android:name="com.nthdimtech.SignetActivity" android:label="Signet Vibe" android:screenOrientation="unspecified" android:launchMode="singleTop" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
-            <!-- Offer to open Signet when the device is plugged in -->
+            <!-- Offer to open the app when the device is plugged in -->
             <intent-filter>
                 <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"/>
             </intent-filter>
@@ -34,7 +36,7 @@
             <meta-data android:name="android.app.arguments" android:value="-- %%INSERT_APP_ARGUMENTS%% --"/>
         </activity>
         <!-- Qt's template also has a file provider, for sharing files with
-             other apps. Signet never shares files, so it's left out. -->
+             other apps. Signet Vibe never shares files, so it's left out. -->
         <service android:name="com.nthdimtech.ClipboardClearService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Clears a copied password from the clipboard after 30 seconds"/>
         </service>

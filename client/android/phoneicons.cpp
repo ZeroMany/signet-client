@@ -65,11 +65,19 @@ const QHash<QString, Picture> &pictures()
 {
 	static QHash<QString, Picture> s;
 	if (s.isEmpty()) {
-		// The Signet logo: accent, ink.
-		s.insert("brand", {"<circle cx='16' cy='16' r='15' fill='%1'/>"
-				   "<circle cx='16' cy='16' r='10.5' fill='none' stroke='%2' stroke-width='2.2'/>"
-				   "<circle cx='16' cy='13.6' r='3' fill='%2'/>"
-				   "<path d='M14.7 15.6h2.6l.9 5.4h-4.4z' fill='%2'/>", 32, 32, 2});
+		// The app's icon, in its own colors. The home screen icon is the
+		// same drawing: package/res/drawable/icon_foreground.xml.
+		s.insert("brand", {"<rect width='100' height='100' rx='23' fill='#28762A'/>"
+				   "<rect x='38' y='11' width='24' height='22' rx='3' fill='#CDEBCE'/>"
+				   "<rect x='43' y='17' width='4.5' height='6' fill='#28762A'/>"
+				   "<rect x='52.5' y='17' width='4.5' height='6' fill='#28762A'/>"
+				   "<rect x='26' y='28' width='48' height='61' rx='14' fill='#FFFFFF'/>"
+				   "<rect x='37.5' y='35' width='25' height='22' rx='7' fill='#1C5220'/>"
+				   "<rect x='44.5' y='40' width='11' height='4.5' rx='2.25' fill='#FFFFFF'/>"
+				   "<rect x='45' y='55' width='10' height='28' rx='4' fill='#1C5220'/>"
+				   "<circle cx='50' cy='63' r='2' fill='#FFFFFF'/>"
+				   "<circle cx='50' cy='70' r='2' fill='#FFFFFF'/>"
+				   "<circle cx='50' cy='77' r='2' fill='#FFFFFF'/>", 100, 100, 0});
 		// A phone with a Signet on a cable: field, line, window, soft,
 		// device, success, accent. The pulse around the Signet's button
 		// (210, 88) is drawn by the screen.
