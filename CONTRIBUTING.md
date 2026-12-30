@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for your interest in Signet! This is a hobby fork of the original
+Thanks for your interest in Signet Vibe! This is an unofficial hobby fork of the original
 [nthdimtech/signet-client](https://github.com/nthdimtech/signet-client), which
 is no longer maintained.
 

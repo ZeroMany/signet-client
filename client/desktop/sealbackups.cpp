@@ -236,7 +236,7 @@ void SealBackupsDialog::updateVisibility()
 			   QString());
 		break;
 	case BackupSeal::MODE_CODE:
-		m_note->setText("Signet shows a backup code once, for you to write down and keep away from this "
+		m_note->setText("Signet Vibe shows a backup code once, for you to write down and keep away from this "
 				"computer. Making a backup needs nothing more; restoring one asks for the code. The "
 				"app doesn\u2019t keep it: if the code is lost, backups sealed with it can\u2019t be "
 				"restored by anyone. Keep it as long as you keep any of those backups.");
@@ -300,7 +300,7 @@ void SealBackupsDialog::apply()
 		BackupSeal::wipe(key);
 		m_existing->clear();
 		if (p.publicKey.isEmpty()) {
-			setError(m_error, "Signet couldn’t set up sealing. Try again.");
+			setError(m_error, "Signet Vibe couldn’t set up sealing. Try again.");
 			return;
 		}
 		const BackupSeal::Padlock &before = m_mainWindow->getSettings()->backupSeal;
@@ -440,7 +440,7 @@ OpenSealedBackupDialog::OpenSealedBackupDialog(const QByteArray &file, QWidget *
 		setPrimary("Open");
 	}
 	m_error = addError();
-	setFooterNote("Signet checks the whole file before anything is written to the Signet.", "lock");
+	setFooterNote("Signet Vibe checks the whole file before anything is written to the Signet.", "lock");
 	finish(560, 460, 340);
 	if (m_recovery) {
 		EntryForm::styleInput(m_recovery);

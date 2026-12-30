@@ -202,7 +202,7 @@ void ToggleSwitch::paintEvent(QPaintEvent *event)
 	p.setRenderHint(QPainter::Antialiasing);
 	QRectF track(3, 3, width() - 6, height() - 6);
 	qreal r = track.height() / 2;
-	QColor bg = isChecked() ? accent : c.switchOff;
+	QColor bg = isChecked() ? Theme::accentFill() : c.switchOff;
 	if (!isEnabled()) {
 		bg = Theme::mix(bg, c.panel, 0.4);
 	} else if (m_hover) {
@@ -214,7 +214,7 @@ void ToggleSwitch::paintEvent(QPaintEvent *event)
 	qreal knob = Theme::px(20);
 	qreal inset = (track.height() - knob) / 2;
 	qreal x = isChecked() ? track.right() - inset - knob : track.left() + inset;
-	p.setBrush(isChecked() ? c.onAccent : c.knobOff);
+	p.setBrush(isChecked() ? Theme::onAccentFill() : c.knobOff);
 	p.drawEllipse(QRectF(x, track.top() + inset, knob, knob));
 	if (hasFocus()) {
 		p.setBrush(Qt::NoBrush);
@@ -311,7 +311,6 @@ void Segmented::paintEvent(QPaintEvent *event)
 {
 	Q_UNUSED(event);
 	const Theme::Palette &c = Theme::colors();
-	QColor accent = Theme::accent();
 	QPainter p(this);
 	p.setRenderHint(QPainter::Antialiasing);
 	p.setPen(QPen(c.fieldBorder, 1));
@@ -324,10 +323,10 @@ void Segmented::paintEvent(QPaintEvent *event)
 		bool on = (i == m_current);
 		if (on || i == m_hover) {
 			p.setPen(Qt::NoPen);
-			p.setBrush(on ? accent : c.hover);
+			p.setBrush(on ? Theme::accentFill() : c.hover);
 			p.drawRoundedRect(r, Theme::px(8), Theme::px(8));
 		}
-		p.setPen(on ? c.onAccent : (i == m_hover ? c.text : c.buttonText));
+		p.setPen(on ? Theme::onAccentFill() : (i == m_hover ? c.text : c.buttonText));
 		p.drawText(r, Qt::AlignCenter, m_labels.at(i));
 		if (on && hasFocus()) {
 			p.setBrush(Qt::NoBrush);

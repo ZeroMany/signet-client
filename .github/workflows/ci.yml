@@ -1,4 +1,4 @@
-# Builds the Signet client for Windows, Linux and Mac for every pull request and
+# Builds Signet Vibe for Windows, Linux and Mac for every pull request and
 # every change to main. The finished programs appear under "Artifacts" on
 # the run's page (GitHub -> Actions tab -> pick a run).
 name: CI
@@ -85,8 +85,8 @@ jobs:
           ./release/hwkey_tests.exe
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: signet-windows
-          path: release/signet.exe
+          name: signet-vibe-windows
+          path: release/signet-vibe.exe
 
   linux:
     runs-on: ubuntu-24.04
@@ -121,9 +121,9 @@ jobs:
           ./hwkey_tests
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: signet-linux
+          name: signet-vibe-linux
           path: |
-            signet
+            signet-vibe
             signet-base/signetdev/host/linux/50-signet.rules
             client/hwkey/linux/70-yubikey.rules
 
@@ -143,16 +143,17 @@ jobs:
           export PATH="$(brew --prefix qt)/bin:$PATH"
           qmake client/client.pro CONFIG+=release
           make -j3
-          # Copy Qt and the other libraries into signet.app so it runs on
+          # Copy Qt and the other libraries into the app so it runs on
           # Macs without Homebrew, then re-sign it (unsigned apps don't run
           # on M-chip Macs; this is a local signature, not an Apple one).
-          macdeployqt signet.app
-          codesign --force --deep --sign - signet.app
-          ditto -c -k --keepParent signet.app signet-macos.zip
+          macdeployqt signet-vibe.app
+          mv signet-vibe.app "Signet Vibe.app"
+          codesign --force --deep --sign - "Signet Vibe.app"
+          ditto -c -k --keepParent "Signet Vibe.app" signet-vibe-macos.zip
       - name: Check the app's version
         run: |
           want=$(sh .github/scripts/version-text.sh numbers)
-          got=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' signet.app/Contents/Info.plist)
+          got=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "Signet Vibe.app/Contents/Info.plist")
           echo "version.pri: $want, Info.plist: $got"
           test "$want" = "$got"
       - name: Test YubiKey unlock
@@ -164,5 +165,5 @@ jobs:
           ./hwkey_tests
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: signet-macos
-          path: signet-macos.zip
+          name: signet-vibe-macos
+          path: signet-vibe-macos.zip

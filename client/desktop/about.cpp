@@ -21,10 +21,10 @@ static QString versionOf(int major, int minor, int step)
 }
 
 About::About(bool connectedDevice, QWidget *parent) :
-	PanelDialog("About Signet", "info", "The Signet app for this computer.", parent)
+	PanelDialog("About Signet Vibe", "info", "An unofficial app for the Signet password device.", parent)
 {
 	setWindowModality(Qt::WindowModal);
-	setWindowTitle("About Signet");
+	setWindowTitle("About Signet Vibe");
 
 	SignetApplication *app = SignetApplication::get();
 	QDate date = app->getReleaseDate();
@@ -54,9 +54,11 @@ About::About(bool connectedDevice, QWidget *parent) :
 		       versionOf(deviceFirwmareMajVer, deviceFirwmareMinVer, deviceFirwmareStepVer), false);
 	}
 	body()->addLayout(rows);
+	addText("Based on signet-client by nthdimtech. Signet Vibe is a personal project and isn\u2019t made or "
+		"supported by the makers of the Signet. It\u2019s free software under the GNU GPL, version 3.");
 
 	cancelButton()->setText("Close");
-	finish(480, 400, 340);
+	finish(480, 460, 340);
 	cancelButton()->setFocus();
 }
 
