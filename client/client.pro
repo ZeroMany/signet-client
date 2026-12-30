@@ -609,6 +609,9 @@ DISTFILES += \
     android/package/AndroidManifest.xml \
     android/package/build.gradle \
     android/package/res/xml/device_filter.xml \
+    android/package/res/drawable/icon_foreground.xml \
+    android/package/res/mipmap-anydpi/icon.xml \
+    android/package/res/values/icon.xml \
     android/package/src/com/nthdimtech/SignetActivity.java \
     android/package/src/com/nthdimtech/SignetClipboard.java \
     android/package/src/com/nthdimtech/ClipboardClearService.java \

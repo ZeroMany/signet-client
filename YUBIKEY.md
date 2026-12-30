@@ -87,7 +87,7 @@ Signet unlocks on both.
 
 If your phone has no NFC, or you prefer a cable, a YubiKey plugged in
 over USB also works, as long as the Signet stays plugged in too (through a
-USB hub). Android asks once whether Signet may use the YubiKey. Swapping
+USB hub). Android asks once whether Signet Vibe may use the YubiKey. Swapping
 the Signet and the YubiKey in the one port doesn't work, because the app
 needs the Signet while it talks to the key.
 

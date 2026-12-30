@@ -344,8 +344,11 @@ void TestPhoneUi::icons()
 	QCOMPARE(size, QSize(600, 352));
 	QVERIFY(!plug.isNull());
 	// The colors are used.
-	QImage brand = p.requestImage("brand/E3B65C/17130A", &size, QSize(64, 64));
-	QCOMPARE(QColor(brand.pixel(4, 32)).name(), QString("#e3b65c"));
+	QImage press = p.requestImage("press/A4ABB6/3A414B/E3B65C", &size, QSize(300, 380));
+	QCOMPARE(QColor(press.pixel(150, 240)).name(), QString("#e3b65c"));
+	// The app's icon keeps its own.
+	QImage brand = p.requestImage("brand", &size, QSize(64, 64));
+	QCOMPARE(QColor(brand.pixel(4, 32)).name(), QString("#28762a"));
 	QVERIFY(PhoneIconProvider::svgFor("nope", QStringList()).isEmpty());
 }
 

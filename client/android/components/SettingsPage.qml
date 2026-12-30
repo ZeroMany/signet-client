@@ -203,8 +203,8 @@ Rectangle {
                         }
                         SgText {
                             width: parent.width
-                            text: Theme.light ? "The same 12 colors as Signet on your computer, a little darker on the light theme so text stays easy to read." :
-                                                "The same 12 colors as Signet on your computer."
+                            text: Theme.light ? "The same 12 colors as Signet Vibe on your computer, a little darker on the light theme so text stays easy to read." :
+                                                "The same 12 colors as Signet Vibe on your computer."
                             color: Theme.soft
                             font.pixelSize: 13
                             lineHeight: 19
@@ -306,7 +306,7 @@ Rectangle {
                                 SgText {
                                     width: parent.width
                                     text: shotSwitch.on ?
-                                              "Screenshots and screen recordings of Signet come out black, and the recent apps list shows a blank card." :
+                                              "Screenshots and screen recordings of Signet Vibe come out black, and the recent apps list shows a blank card." :
                                               "Screenshots and screen recordings can show your account names and usernames."
                                     color: Theme.soft
                                     font.pixelSize: 13
@@ -350,12 +350,13 @@ Rectangle {
                         SgText {
                             objectName: "versionText"
                             width: parent.width
-                            text: "Signet " + (hasPhone ? phoneUi.versionText : "")
+                            text: "Signet Vibe " + (hasPhone ? phoneUi.versionText : "")
                             font.weight: Font.DemiBold
                         }
                         SgText {
                             width: parent.width
-                            text: "Read-only on the phone: add and change accounts with Signet on a computer."
+                            text: "Read-only on the phone: add and change accounts with Signet Vibe on a computer.\n" +
+                                  "An unofficial personal project, based on signet-client by nthdimtech."
                             color: Theme.soft
                             font.pixelSize: 13
                             lineHeight: 18

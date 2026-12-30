@@ -121,4 +121,4 @@ the same Qt 6.12). On Ubuntu 24.04: `qt6-declarative-dev`, `qt6-svg-dev`,
 
 `./phone_ui_tests --shots DIR` saves a picture of every screen in `DIR`
 instead. The automatic Android build does both, and its
-`signet-android-screens` download holds the pictures.
+`signet-vibe-android-screens` download holds the pictures.

@@ -63,7 +63,7 @@ public class ClipboardClearService extends Service {
 			b = new Notification.Builder(this);
 		}
 		return b.setSmallIcon(android.R.drawable.ic_lock_lock)
-			.setContentTitle("Signet")
+			.setContentTitle("Signet Vibe")
 			.setContentText("The copied password will be cleared from the clipboard in " + seconds + " seconds.")
 			.setOngoing(true)
 			.build();

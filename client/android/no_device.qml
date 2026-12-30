@@ -52,7 +52,7 @@ Item {
                 SgText {
                     Layout.fillWidth: true
                     text: "Connect it to this phone’s USB port. Most phones need a small USB OTG adapter or " +
-                          "cable. Signet opens by itself when it sees the device."
+                          "cable. Signet Vibe opens by itself when it sees the device."
                     color: Theme.soft
                     font.pixelSize: 16
                     lineHeight: 24
@@ -70,7 +70,7 @@ Item {
                     width: parent.width - 32
                     spacing: 12
                     Repeater {
-                        model: ["Plug the Signet in. Android may ask to let Signet use it: tap Allow.",
+                        model: ["Plug the Signet in. Android may ask to let Signet Vibe use it: tap Allow.",
                                 "Keep it plugged in while you use your accounts."]
                         Row {
                             width: steps.width
@@ -107,7 +107,7 @@ Item {
                 SgText {
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
-                    text: "Signet works fully offline. Your passwords stay on the device."
+                    text: "Signet Vibe works fully offline. Your passwords stay on the device."
                     color: Theme.faint
                     font.pixelSize: 13
                     lineHeight: 19

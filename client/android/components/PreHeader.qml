@@ -15,7 +15,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
         }
         SgText {
-            text: "Signet"
+            text: "Signet Vibe"
             font.pixelSize: 20
             font.weight: Font.Bold
             anchors.verticalCenter: parent.verticalCenter
