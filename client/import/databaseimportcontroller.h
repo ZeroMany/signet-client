@@ -12,6 +12,7 @@ class ButtonWaitWidget;
 class esdbGenericModule;
 class QDialog;
 class QLabel;
+class QPlainTextEdit;
 class PanelDialog;
 class QProgressBar;
 class QStackedWidget;
@@ -33,7 +34,6 @@ class DatabaseImportController : public QObject
 	QString sourceName();
 	void importPageShown(int page);
 	int m_signetdevCmdToken;
-	bool m_updatePending;
 	bool iteratorsAtEnd();
 	bool m_useUpdateUids;
 
@@ -43,6 +43,8 @@ class DatabaseImportController : public QObject
 	QLabel *m_importProgressLabel;
 	QLabel *m_importConflictLabel;
 	QLabel *m_importDoneText;
+	QLabel *m_tooBigText;
+	QPlainTextEdit *m_tooBigList;
 
 	enum conflictResponse {
 		CONFLICT_RESPONSE_NONE,
@@ -56,6 +58,13 @@ class DatabaseImportController : public QObject
 	enum conflictResponse m_conflictResponse;
 	void conflictResponse();
 	bool m_importCancel;
+	bool m_finished;
+	int m_writtenCount;
+	QString m_stopReason; // why it ended early; empty if it didn't
+	QStringList m_tooBig; // entries left out because they don't fit
+	QSet<QString> m_tooBigTypes;
+	void stopImport(const QString &reason);
+	static bool isTooBig(const esdbEntry *entry);
 	QSet<int> m_reservedIds;
 	QSet<int> m_reservedTypeIds;
 	esdbEntry *m_entry;
@@ -121,7 +130,6 @@ signals:
 	void entryCreated(QString,esdbEntry*);
 	void done(bool success);
 	void entryChanged(int);
-	void abort();
 
 public slots:
 	void importDone(bool success);

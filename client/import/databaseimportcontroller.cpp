@@ -3,6 +3,7 @@
 #include "esdb.h"
 #include "signetapplication.h"
 #include "account.h"
+#include "entryform.h"
 #include "entryrenamedialog.h"
 #include "loggedinwidget.h"
 #include "buttonwaitwidget.h"
@@ -14,6 +15,7 @@
 #include "theme.h"
 #include "themebutton.h"
 
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QDialog>
 #include <QProgressBar>
@@ -27,12 +29,13 @@ DatabaseImportController::DatabaseImportController(DatabaseImporter *importer, L
 	m_importer(importer),
 	m_overwriteAll(false),
 	m_skipAll(false),
-	m_updatePending(false),
 	m_useUpdateUids(useUpdateUids),
 	m_importProgressDialog(nullptr),
 	m_importProgressStack(nullptr),
 	m_conflictResponse(CONFLICT_RESPONSE_NONE),
 	m_importCancel(false),
+	m_finished(false),
+	m_writtenCount(0),
 	m_importState(IMPORT_STATE_NO_SOURCE),
 	m_typeIdMapBuilt(false)
 {
@@ -115,22 +118,34 @@ void DatabaseImportController::importPageShown(int page)
 						    "answer for the rest of this import too.");
 		break;
 	case 3: {
-		m_importProgressDialog->setTitle("Import finished");
-		// Entry types made for the entries don't count as entries.
-		int count = 0;
-		for (esdbEntry *e : m_importEntries) {
-			if (e->type != ESDB_TYPE_GENERIC_TYPE_DESC) {
-				count++;
-			}
-		}
+		bool stopped = !m_stopReason.isEmpty();
+		m_importProgressDialog->setTitle(stopped ? "Import stopped" : "Import finished");
+		int count = m_writtenCount;
+		QString text;
 		if (!count) {
-			m_importProgressDialog->setSubtitle(QString("Nothing new came from %1.").arg(source));
-			m_importDoneText->setText("Every entry was skipped, so your Signet is as it was.");
+			m_importProgressDialog->setSubtitle(stopped ?
+							    QString("Nothing was imported from %1.").arg(source) :
+							    QString("Nothing new came from %1.").arg(source));
+			text = stopped ? m_stopReason + " Your Signet is as it was." :
+			       QString("Every entry was skipped, so your Signet is as it was.");
 		} else {
 			m_importProgressDialog->setSubtitle(count == 1 ?
 							    QString("Imported 1 entry from %1.").arg(source) :
 							    QString("Imported %1 entries from %2.").arg(count).arg(source));
-			m_importDoneText->setText("They\u2019re on your Signet now, in the list with the rest.");
+			text = stopped ? m_stopReason + " The entries imported before that are on your Signet; the rest aren\u2019t." :
+			       QString("They\u2019re on your Signet now, in the list with the rest.");
+		}
+		m_importDoneText->setText(text);
+		bool tooBig = !m_tooBig.isEmpty();
+		m_tooBigText->setVisible(tooBig);
+		m_tooBigList->setVisible(tooBig);
+		if (tooBig) {
+			m_tooBigText->setText(m_tooBig.size() == 1 ?
+				QString("1 entry is too big for the Signet, so it was left out. Keep the original "
+					"file until you\u2019ve shortened it and added it yourself.") :
+				QString("%1 entries are too big for the Signet, so they were left out. Keep the original "
+					"file until you\u2019ve shortened them and added them yourself.").arg(m_tooBig.size()));
+			m_tooBigList->setPlainText(m_tooBig.join('\n'));
 		}
 		primary->setFocus();
 		break;
@@ -154,23 +169,53 @@ bool DatabaseImportController::iteratorsAtEnd()
 	return false;
 }
 
+// The window closed, however that came about. This is the only place that
+// says the import is over once the window has been shown: done() makes the
+// main window delete this object, so it must be said exactly once.
 void DatabaseImportController::importFinished(int code)
 {
 	Q_UNUSED(code);
-	switch(m_importState) {
-	case IMPORT_STATE_CONFLICT_RESOLUTION:
-		m_importState = IMPORT_STATE_CONFLICT_RESOLUTION_CANCEL;
-		done(true);
-		break;
-	case IMPORT_STATE_WRITING:
-		m_importState = IMPORT_STATE_WRITE_CANCEL;
-		done(true);
-		break;
-	default:
-		break;
+	if (m_finished) {
+		return;
 	}
+	m_finished = true;
+	if (m_importState == IMPORT_STATE_CONFLICT_RESOLUTION) {
+		m_importState = IMPORT_STATE_CONFLICT_RESOLUTION_CANCEL;
+	} else if (m_importState == IMPORT_STATE_WRITING) {
+		if (m_importProgressStack->currentIndex() == 2) {
+			// The Signet is still waiting for its button.
+			::signetdev_cancel_button_wait();
+		}
+		m_importState = IMPORT_STATE_WRITE_CANCEL;
+	}
+	// An answer still on its way from the Signet isn't for anyone now.
+	m_signetdevCmdToken = -1;
 	m_importProgressDialog->deleteLater();
 	m_importProgressDialog = nullptr;
+	m_importProgressStack = nullptr;
+	emit done(true);
+}
+
+// Ends the import before the last entry, and says why and how far it got.
+void DatabaseImportController::stopImport(const QString &reason)
+{
+	m_signetdevCmdToken = -1;
+	m_stopReason = reason;
+	m_importState = IMPORT_STATE_WRITE_COMPLETE;
+	m_importProgressStack->setCurrentIndex(3);
+}
+
+// Whether the entry is more than the Signet can keep in one place.
+bool DatabaseImportController::isTooBig(const esdbEntry *entry)
+{
+	unsigned int max = ::signetdev_max_entry_data_size();
+	if (!max) {
+		// No Signet to ask; writing will say so.
+		return false;
+	}
+	block blk;
+	entry->toBlock(&blk);
+	return (unsigned int)blk.data.size() > max;
 }
 
 void DatabaseImportController::importCancel()
@@ -183,15 +228,12 @@ bool DatabaseImportController::nextEntry()
 	if (m_importState == IMPORT_STATE_WRITING) {
 		m_importProgressStack->setCurrentIndex(0);
 		if (m_importIndex == m_importEntries.size() || m_importCancel) {
-			if (m_importCancel) {
-				m_importState = IMPORT_STATE_WRITE_CANCEL;
+			if (m_importCancel && m_importIndex < m_importEntries.size()) {
+				stopImport("You stopped it.");
 			} else {
 				m_importState = IMPORT_STATE_WRITE_COMPLETE;
 				m_importProgressStack->setCurrentIndex(3);
-				return true;
 			}
-			done(true);
-			m_importProgressDialog->done(QDialog::Accepted);
 			return true;
 		}
 		m_entry = m_importEntries[m_importIndex];
@@ -212,20 +254,24 @@ bool DatabaseImportController::nextEntry()
 
 		block blk;
 		m_entry->toBlock(&blk);
+		int rc;
 		if (m_useUpdateUids) {
-			::signetdev_update_uids(nullptr, &m_signetdevCmdToken,
+			rc = ::signetdev_update_uids(nullptr, &m_signetdevCmdToken,
 						m_entry->id,
 						blk.data.size(),
 						(const u8 *)blk.data.data(),
 						(const u8 *)blk.mask.data(), m_importEntries.size() - m_importIndex - 1);
 		} else {
-			::signetdev_update_uid(nullptr, &m_signetdevCmdToken,
+			rc = ::signetdev_update_uid(nullptr, &m_signetdevCmdToken,
 					       m_entry->id,
 					       blk.data.size(),
 					       (const u8 *)blk.data.data(),
 					       (const u8 *)blk.mask.data());
 		}
-		m_updatePending = true;
+		if (rc) {
+			// Nothing was sent, so no answer will come.
+			stopImport(QString("\u201c%1\u201d couldn\u2019t be sent to the Signet.").arg(m_entry->getTitle()));
+		}
 		return true;
 	} else if (m_importState == IMPORT_STATE_CONFLICT_RESOLUTION) {
 		if (iteratorsAtEnd()) {
@@ -251,8 +297,18 @@ bool DatabaseImportController::nextEntry()
 					}
 				}
 		}
-		m_importProgressStack->setCurrentIndex(1);
 		esdbEntry *importEntry = *m_dbTypeIter;
+		if (m_tooBigTypes.contains(typeName) || isTooBig(importEntry)) {
+			// Left out, and listed at the end. Entries of a type that's
+			// left out have nothing to belong to, so they are too.
+			if (importEntry->type == ESDB_TYPE_GENERIC_TYPE_DESC) {
+				m_tooBigTypes.insert(importEntry->getTitle());
+			}
+			QString title = importEntry->getFullTitle();
+			m_tooBig.append(title.startsWith('/') ? title.mid(1) : title);
+			return false;
+		}
+		m_importProgressStack->setCurrentIndex(1);
 		const esdbEntry *existingEntry = m_loggedInWidget->findEntry(typeName, importEntry->getFullTitle());
 
 		bool overwrite = false;
@@ -277,9 +333,11 @@ bool DatabaseImportController::nextEntry()
 				if (m_conflictResponse == CONFLICT_RESPONSE_OVERWRITE_ALL) {
 					m_overwriteAll = true;
 				}
+				if (m_conflictResponse == CONFLICT_RESPONSE_SKIP_ALL) {
+					m_skipAll = true;
+				}
 				if (m_conflictResponse == CONFLICT_RESPONSE_CANCEL) {
 					m_importState = IMPORT_STATE_CONFLICT_RESOLUTION_CANCEL;
-					done(true);
 					m_importProgressDialog->done(QDialog::Accepted);
 					return true;
 				}
@@ -367,17 +425,18 @@ bool DatabaseImportController::nextEntry()
 
 void DatabaseImportController::buttonCanceled()
 {
-	m_importProgressStack->setCurrentIndex(0);
-	::signetdev_cancel_button_wait();
-	m_importState = IMPORT_STATE_WRITE_CANCEL;
-	m_importProgressDialog->done(QDialog::Rejected);
+	if (m_importProgressDialog) {
+		// Closing the window calls off the wait for the button.
+		m_importProgressDialog->done(QDialog::Rejected);
+	}
 }
 
 void DatabaseImportController::buttonTimeout()
 {
-	m_importProgressStack->setCurrentIndex(0);
-	m_importState = IMPORT_STATE_WRITE_CANCEL;
-	m_importProgressDialog->done(QDialog::Rejected);
+	// The countdown runs for every wait, so make sure it's this one's.
+	if (m_importState == IMPORT_STATE_WRITING && m_importProgressStack->currentIndex() == 2) {
+		stopImport("The button on your Signet wasn\u2019t held in time.");
+	}
 }
 
 void DatabaseImportController::importDone(bool success)
@@ -488,6 +547,15 @@ void DatabaseImportController::importDone(bool success)
 		vbox->setAlignment(Qt::AlignTop);
 		m_importProgressDialog->beginParts(vbox);
 		m_importDoneText = m_importProgressDialog->addText(QString());
+		m_importProgressDialog->addSpacing(8);
+		m_tooBigText = m_importProgressDialog->addText(QString());
+		m_tooBigList = new QPlainTextEdit();
+		m_tooBigList->setReadOnly(true);
+		m_tooBigList->setTabChangesFocus(true);
+		m_tooBigList->setAccessibleName("Entries left out");
+		m_tooBigList->setFixedHeight(Theme::px(21 * 5 + 22));
+		EntryForm::styleInput(m_tooBigList, 14);
+		vbox->addWidget(m_tooBigList);
 		m_importProgressDialog->endSection();
 		m_importProgressStack->addWidget(importCompleteWidget);
 
@@ -540,7 +608,10 @@ void DatabaseImportController::signetdevCmdResp(signetdevCmdRespInfo info)
 		return;
 	}
 	m_signetdevCmdToken = -1;
-	m_updatePending = false;
+	if (m_importState != IMPORT_STATE_WRITING || !m_importProgressStack) {
+		// The import was over before the answer came.
+		return;
+	}
 
 	m_importProgressStack->setCurrentIndex(0);
 
@@ -553,6 +624,10 @@ void DatabaseImportController::signetdevCmdResp(signetdevCmdRespInfo info)
 		switch (info.cmd) {
 		case SIGNETDEV_CMD_UPDATE_UIDS:
 		case SIGNETDEV_CMD_UPDATE_UID:
+			// Entry types made for the entries don't count as entries.
+			if (m_entry->type != ESDB_TYPE_GENERIC_TYPE_DESC) {
+				m_writtenCount++;
+			}
 			if (!overwrite) {
 				entryCreated(m_typeName, m_entry);
 			} else {
@@ -563,16 +638,21 @@ void DatabaseImportController::signetdevCmdResp(signetdevCmdRespInfo info)
 		}
 	}
 	break;
+	// Don't go on to the next entry after any of these: without a press of
+	// the button, nothing more may be written.
 	case BUTTON_PRESS_TIMEOUT:
+		stopImport("The button on your Signet wasn\u2019t held in time.");
+		break;
 	case BUTTON_PRESS_CANCELED:
+		stopImport("The wait for the Signet\u2019s button was called off.");
+		break;
 	case SIGNET_ERROR_DISCONNECT:
 	case SIGNET_ERROR_QUIT:
-		while (!nextEntry()) advanceDbTypeIter();
+		stopImport("The Signet was disconnected.");
 		break;
-	default: {
-		abort();
-	}
-	break;
+	default:
+		stopImport(QString("The Signet couldn\u2019t save \u201c%1\u201d.").arg(m_entry->getTitle()));
+		break;
 	}
 }
 

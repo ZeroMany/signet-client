@@ -83,8 +83,12 @@ void KeePassUnlockDialog::okayPressed()
 	}
 	m_databaseFile->reset();
 	m_keePassDatabase = r->readDatabase(m_databaseFile, k);
+	bool newerFormat = !m_keePassDatabase && r->errorString().contains("Unsupported KeePass database version");
 	delete r;
-	if (!m_keePassDatabase) {
+	if (newerFormat) {
+		setError(m_warnLabel, "This file is in the newer KeePass 4 format, which this app can\u2019t read. "
+			 "Export it from KeePass as a CSV file and import that instead.");
+	} else if (!m_keePassDatabase) {
 		setError(m_warnLabel, "That didn\u2019t open it. Check the password and key file, and try again.");
 		m_passwordEdit->setFocus();
 		m_passwordEdit->selectAll();
