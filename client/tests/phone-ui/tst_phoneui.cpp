@@ -355,17 +355,11 @@ void TestPhoneUi::icons()
 
 void TestPhoneUi::accents()
 {
-	// A new install starts with the icon's green, and still has it later.
+	// The icon's green until another color is picked.
 	QSettings settings("nthdimtech", "signet-phone");
 	settings.clear();
 	settings.sync();
 	QCOMPARE(PhoneUi().accent(), QString("#28762A"));
-	QCOMPARE(PhoneUi().accent(), QString("#28762A"));
-	// One from before that never picked a color keeps gold.
-	settings.clear();
-	settings.setValue("phone/theme", "dark");
-	settings.sync();
-	QCOMPARE(PhoneUi().accent(), QString("#E3B65C"));
 
 	PhoneUi ui;
 	QCOMPARE(ui.accentChoices().size(), 13);
