@@ -1384,7 +1384,6 @@ void MainWindow::loadSettings()
 	}
 
 	QFile configFile(AppDirs::configFile());
-	bool newInstall = !configFile.exists();
 	QJsonDocument doc;
 	if (configFile.open(QFile::ReadOnly)) {
 		doc = QJsonDocument::fromJson(configFile.readAll());
@@ -1451,9 +1450,7 @@ void MainWindow::loadSettings()
 	QJsonValue accentColor = obj.value("accentColor");
 	m_settings.accentColor = accentColor.isString() ? accentColor.toString() : QString();
 	if (!QColor(m_settings.accentColor).isValid()) {
-		// Never picked. Before 1.0 Beta 9 the default was brass, so an
-		// install from then keeps it; only new ones start with green.
-		m_settings.accentColor = newInstall ? Theme::accentChoices().first().name() : QString("#e3b65c");
+		m_settings.accentColor.clear();
 	}
 	Theme::setAccent(QColor(m_settings.accentColor));
 	QJsonValue theme = obj.value("theme");
